@@ -630,10 +630,38 @@ a {
   width: 26px;
   height: 26px;
   stroke-width: 2;
+  transition: transform .12s ease, fill .15s ease;
 }
 
-.nav-item.active svg {
-  stroke-width: 2.6;
+.nav-item.active svg,
+.nav-item:active svg {
+  stroke-width: 2.4;
+  fill: currentColor;
+}
+
+.nav-item:active svg,
+.btn-post-action:active svg {
+  transform: scale(0.9);
+}
+
+#nav-search.active svg,
+#nav-search:active svg,
+#nav-desafios.active svg,
+#nav-desafios:active svg,
+#nav-playlists.active svg,
+#nav-playlists:active svg {
+  fill: none;
+  stroke-width: 2.7;
+}
+
+.btn-post-action:active svg,
+.btn-post-action.bookmarked svg,
+.btn-post-action.commented svg {
+  fill: currentColor;
+}
+
+.btn-post-action.commented {
+  color: var(--accent);
 }
 
 .nav-badge {
@@ -3592,33 +3620,74 @@ a.top-artists-service-badge:hover {
   z-index: 2100;
   display: grid;
   place-items: center;
+  background: rgba(0, 0, 0, 0);
+  transition: background .24s ease;
+  touch-action: none;
+  user-select: none;
+}
+
+.photo-viewer.open {
   background: rgba(0, 0, 0, .92);
 }
 
+.photo-viewer-stage {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
 .photo-viewer img {
-  max-width: min(96vw, 1400px);
-  max-height: 88vh;
+  max-width: min(94vw, 1400px);
+  max-height: 84vh;
   object-fit: contain;
   border-radius: 6px;
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+.photo-viewer-top {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .photo-viewer-close,
+.photo-viewer-btn,
 .photo-viewer-nav {
-  position: absolute;
   width: 44px;
   height: 44px;
   display: grid;
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, .12);
+  background: rgba(255, 255, 255, .14);
   color: #fff;
   cursor: pointer;
+  font-size: 18px;
+  font-weight: 700;
+  transition: background .15s, transform .12s;
 }
 
-.photo-viewer-close {
-  top: 16px;
-  right: 16px;
+.photo-viewer-close:hover,
+.photo-viewer-btn:hover,
+.photo-viewer-nav:hover {
+  background: rgba(255, 255, 255, .24);
+}
+
+.photo-viewer-close:active,
+.photo-viewer-btn:active {
+  transform: scale(0.92);
+}
+
+.photo-viewer-nav {
+  position: absolute;
+  z-index: 3;
 }
 
 .photo-viewer-nav.prev {
@@ -3633,11 +3702,41 @@ a.top-artists-service-badge:hover {
   transform: translateY(-50%);
 }
 
-.photo-viewer-count {
+.photo-viewer-bar {
   position: absolute;
   bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, .55);
+  padding: 4px 8px;
+  border-radius: 999px;
+}
+
+.photo-viewer-bar .photo-viewer-btn {
+  width: 34px;
+  height: 34px;
+  font-size: 16px;
+}
+
+.photo-viewer-zoom-label {
+  border: 0;
+  background: none;
+  color: #fff;
+  font-size: var(--fs-detail);
+  font-weight: 700;
+  min-width: 36px;
+  cursor: pointer;
+}
+
+.photo-viewer-count {
+  position: absolute;
+  top: 24px;
+  left: 20px;
+  z-index: 3;
   color: #fff;
   font-size: var(--fs-detail);
   background: rgba(0, 0, 0, .5);

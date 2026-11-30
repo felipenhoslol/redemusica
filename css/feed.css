@@ -570,12 +570,48 @@
   overflow: hidden;
 }
 
-.post-song-info { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
-.post-song-meta, .post-song-info > div:last-child { flex: 1; min-width: 0; }
-.post-song-cover { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex-shrink: 0; }
-.post-song-title { font-size: var(--fs-text); font-weight: 800; color: var(--white); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.post-song-artist { font-size: var(--fs-detail); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.post-attached-song .doodle-btn { flex-shrink: 0; }
+.post-song-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+
+.post-song-meta,
+.post-song-info>div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.post-song-cover {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.post-song-title {
+  font-size: var(--fs-text);
+  font-weight: 800;
+  color: var(--white);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.post-song-artist {
+  font-size: var(--fs-detail);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.post-attached-song .doodle-btn {
+  flex-shrink: 0;
+}
 
 .post-song-cover {
   width: 44px;

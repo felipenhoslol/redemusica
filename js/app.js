@@ -1092,6 +1092,8 @@ function bindGlobalHandlers() {
     document.querySelectorAll('.post-options-dropdown').forEach(d => setPopover(d, false));
     document.querySelectorAll(`.post-card[data-post-id="${CSS.escape(postId)}"] .btn-post-action[onclick*="_bookmarkPost"]`).forEach(b => {
       b.classList.toggle('bookmarked', saved);
+      const icon = b.querySelector('svg');
+      if (icon) icon.outerHTML = saved ? ICONS.bookmarkFilled : ICONS.bookmark;
       if (saved) popIcon(b);
     });
     if (activeTab === 'profile') refreshPostsView();

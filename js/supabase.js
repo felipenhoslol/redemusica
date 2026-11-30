@@ -260,3 +260,15 @@ export async function adminAddAdmin(email) {
 export async function adminRemoveAdmin(email) {
   return run(getSupabase().from('app_admins').delete().eq('email', email));
 }
+
+export async function adminDeleteAccount(userId) {
+  return run(getSupabase().rpc('admin_delete_account', { target_user_id: userId }));
+}
+
+export async function adminListConversations() {
+  return run(getSupabase().rpc('admin_list_conversations'));
+}
+
+export async function adminDeleteConversation(userA, userB) {
+  return run(getSupabase().rpc('admin_delete_conversation', { user_a: userA, user_b: userB }));
+}

@@ -15,6 +15,7 @@ import { rankingPostHtml, openRankingView } from './rankingCard.js';
 import { auth } from './auth.js';
 import { adminBadge } from './badges.js';
 import { linkMentions, attachMentionAutocomplete } from './mentions.js';
+import { downloadBlob } from './storyImage.js';
 import { openLyricPicker, EXCERPT_MAX_LINES, EXCERPT_MAX_CHARS } from './lyricPicker.js';
 
 // ──────────────────────────────────────────
@@ -67,7 +68,7 @@ function renderPostPlaylistCard(post) {
   // Top tracks preview
   const songsPreviewHtml = songs.slice(0, 3).map((s, idx) => `
     <div style="display:flex;align-items:center;gap:6px;font-size:var(--fs-detail);color:var(--white);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;">
-      <span style="color:var(--purple-light);font-weight:800;font-size:var(--fs-detail);min-width:14px;">${idx+1}.</span>
+      <span style="color:var(--purple-light);font-weight:800;font-size:var(--fs-detail);min-width:14px;">${idx + 1}.</span>
       <span style="font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(s.title)}</span>
       <span style="color:var(--muted);font-size:var(--fs-detail);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">— ${esc(s.artist)}</span>
     </div>
@@ -110,7 +111,7 @@ export const MUSIC_GIFS = [
   { category: 'dance', title: 'Dança Maluca', url: 'https://media.giphy.com/media/l0HlvtIPzPdt2usKs/giphy.gif' },
   { category: 'dance', title: 'Passinhos', url: 'https://media.giphy.com/media/3oKIPnAiaMCws8nOsE/giphy.gif' },
   { category: 'dance', title: 'Dança na Sala', url: 'https://media.giphy.com/media/bcKmIWkUMCjVm/giphy.gif' },
-  
+
   // Rock & Instrumental
   { category: 'rock', title: 'Headbang Rock', url: 'https://media.giphy.com/media/gui6OTCcE8x21vzhmT/giphy.gif' },
   { category: 'rock', title: 'Solo de Guitarra', url: 'https://media.giphy.com/media/xT39CXg70nNS0MFNzb/giphy.gif' },
@@ -213,9 +214,9 @@ export function renderCommentRow(c, postId, isMaximized = false) {
         ${imageAttachmentHtml}
         ${gifAttachmentHtml}
         ${(() => {
-          const detectedCommentUrl = extractFirstUrl(c.text);
-          return c.link ? renderRichLinkCard(c.link) : (detectedCommentUrl ? renderRichLinkCard(detectedCommentUrl) : '');
-        })()}
+      const detectedCommentUrl = extractFirstUrl(c.text);
+      return c.link ? renderRichLinkCard(c.link) : (detectedCommentUrl ? renderRichLinkCard(detectedCommentUrl) : '');
+    })()}
         <div class="comment-actions">
           ${likeBtnHtml}
           ${c.id && postId ? `<button type="button" class="comment-reply-btn" onclick="event.stopPropagation();window._replyToComment('${postId}', '${c.id}', this)">Responder</button>` : ''}
@@ -319,12 +320,12 @@ export function renderPostCard(post, options = {}) {
   const gallery = (post.images || []).filter(Boolean);
   const imageHtml = gallery.length > 1
     ? `<div class="post-gallery post-gallery-${Math.min(gallery.length, 4)}">${gallery.map((u, i) => `
-        <button type="button" class="post-gallery-item" onclick="event.stopPropagation();window._openPhotoViewer(${jsArg(gallery)}, ${i})" aria-label="Ver foto ${i + 1} de ${gallery.length}">
+        <button type="button" class="post-gallery-item" onclick="event.stopPropagation();window._openPhotoViewer(${jsArg(gallery)}, ${i}, this.querySelector('img'))" aria-label="Ver foto ${i + 1} de ${gallery.length}">
           <img src="${safeUrl(u)}" alt="" loading="lazy" decoding="async">
         </button>`).join('')}</div>`
     : post.imageUrl
-    ? `<img class="post-attached-image" style="${postPhotoStyle(post)}" src="${safeUrl(post.imageUrl)}" alt="Foto do post de ${esc(author.name)}" loading="lazy" decoding="async" onclick="event.stopPropagation();window._openPhotoViewer(${jsArg([post.imageUrl])}, 0)">`
-    : post.imageLazy ? `<img class="post-attached-image lazy-picture" style="${postPhotoStyle(post)}" data-lazy-img="posts:${esc(post.id)}" alt="Foto do post de ${esc(author.name)}" decoding="async">` : '';
+      ? `<img class="post-attached-image" style="${postPhotoStyle(post)}" src="${safeUrl(post.imageUrl)}" alt="Foto do post de ${esc(author.name)}" loading="lazy" decoding="async" onclick="event.stopPropagation();window._openPhotoViewer(${jsArg([post.imageUrl])}, 0, this)">`
+      : post.imageLazy ? `<img class="post-attached-image lazy-picture" style="${postPhotoStyle(post)}" data-lazy-img="posts:${esc(post.id)}" alt="Foto do post de ${esc(author.name)}" decoding="async">` : '';
   const detectedPostUrl = extractFirstUrl(post.text);
   const linkHtml = post.link ? renderRichLinkCard(post.link) : (detectedPostUrl ? renderRichLinkCard(detectedPostUrl) : '');
 
@@ -400,7 +401,7 @@ export function renderPostCard(post, options = {}) {
           <span class="repost-count" role="button" tabindex="0" title="Ver quem repostou" onclick="event.stopPropagation();window._showPostPeople('${post.id}', 'reposts')">${(post.reposts || []).length}</span>
         </button>
         <button class="btn-post-action${bookmarked ? ' bookmarked' : ''}" onclick="window._bookmarkPost('${post.id}')">
-          ${ICONS.bookmark || ICONS.attach}
+          ${(bookmarked ? ICONS.bookmarkFilled : ICONS.bookmark) || ICONS.attach}
         </button>
       </div>
 
@@ -535,9 +536,9 @@ export function renderPostCreator(containerEl) {
     creatorState.selectedLyricsTrack = track;
 
     const songInp = document.getElementById('creator-lyrics-song');
-    const artInp  = document.getElementById('creator-lyrics-art');
+    const artInp = document.getElementById('creator-lyrics-art');
     if (songInp) songInp.value = creatorState.lyricsSong;
-    if (artInp)  artInp.value  = creatorState.lyricsArt;
+    if (artInp) artInp.value = creatorState.lyricsArt;
 
     // Rebuild the song-info chip to show the cover thumbnail
     const songInfo = document.getElementById('creator-lyrics-song-info');
@@ -567,8 +568,8 @@ export function renderPostCreator(containerEl) {
   window._creatorLyricsChanged = () => {
     creatorState.lyricsText = document.getElementById('creator-lyrics')?.value || '';
     creatorState.lyricsSong = document.getElementById('creator-lyrics-song')?.value || '';
-    creatorState.lyricsArt  = document.getElementById('creator-lyrics-art')?.value  || '';
-    
+    creatorState.lyricsArt = document.getElementById('creator-lyrics-art')?.value || '';
+
     const prevTitle = document.getElementById('creator-lyrics-preview-title');
     const prevImg = document.getElementById('creator-lyrics-preview-img');
     if (prevTitle && creatorState.lyricsSong) prevTitle.textContent = creatorState.lyricsSong;
@@ -707,16 +708,16 @@ function renderCreatorRating(el) {
       <!-- 5 Interactive Stars with Half-Star Click Zones -->
       <div id="creator-stars-row" style="display:flex;gap:6px;align-items:center;padding:4px 0;">
         ${[1, 2, 3, 4, 5].map(n => {
-          const fill = currentRating >= n ? 1 : (currentRating >= n - 0.5 ? 0.5 : 0);
-          return `
-            <div style="position:relative;display:inline-block;cursor:pointer;line-height:0;" title="${n-0.5} ou ${n}">
+    const fill = currentRating >= n ? 1 : (currentRating >= n - 0.5 ? 0.5 : 0);
+    return `
+            <div style="position:relative;display:inline-block;cursor:pointer;line-height:0;" title="${n - 0.5} ou ${n}">
               ${getStarSVG(fill, 28)}
               <!-- Left half click target (.5) -->
               <div onclick="window._pickStar(${n - 0.5})" style="position:absolute;top:0;left:0;width:50%;height:100%;z-index:2;" title="Nota ${n - 0.5}"></div>
               <!-- Right half click target (.0) -->
               <div onclick="window._pickStar(${n})" style="position:absolute;top:0;right:0;width:50%;height:100%;z-index:2;" title="Nota ${n}.0"></div>
             </div>`;
-        }).join('')}
+  }).join('')}
       </div>
 
       <!-- Quick Decimal Rating Preset Pills -->
@@ -1179,6 +1180,11 @@ window._toggleComments = (postId, btn, event) => {
   const isHidden = !isCollapseOpen(commentsSection);
   // Opens and closes like an accordion: the posts below move with it instead of jumping
   toggleCollapse(commentsSection, isHidden, 'flex');
+  if (btn) {
+    btn.classList.toggle('commented', isHidden);
+    const icon = btn.querySelector('svg');
+    if (icon) icon.outerHTML = isHidden ? ICONS.chatFilled : ICONS.chat;
+  }
   if (isHidden) attachMentionAutocomplete(commentsSection.querySelector('input[id^="comment-input-"]'));
 
   if (isHidden) {
@@ -1398,18 +1404,21 @@ document.addEventListener('click', (e) => {
   if (!src) return;
   e.preventDefault();
   e.stopPropagation();
-  window._openPhotoViewer([src], 0);
+  window._openPhotoViewer([src], 0, el);
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches?.('[data-zoom-src]')) e.target.click();
 });
 
-// ─── Photo viewer: tap a post picture to see it big (swipe or arrows between a post's photos) ───
-window._openPhotoViewer = (urls, start = 0) => {
+// ─── Photo viewer: tap a post picture to see it big (zoom animation, pan/drag, pinch & wheel zoom, download) ───
+window._openPhotoViewer = (urls, start = 0, fromEl = null) => {
   const list = (urls || []).filter(u => /^(https:\/\/|data:image\/)/.test(u));
   if (!list.length) return;
   document.getElementById('photo-viewer')?.remove();
   let i = Math.min(Math.max(0, start), list.length - 1);
+  const MAX_ZOOM = 5;
+  let scale = 1, tx = 0, ty = 0;
+
   const root = document.createElement('div');
   root.id = 'photo-viewer';
   root.className = 'photo-viewer';
@@ -1417,40 +1426,221 @@ window._openPhotoViewer = (urls, start = 0) => {
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', 'Foto do post');
   root.innerHTML = `
-    <button type="button" class="photo-viewer-close" data-close aria-label="Fechar">${ICONS.close}</button>
+    <div class="photo-viewer-top">
+      <button type="button" class="photo-viewer-btn" data-download aria-label="Baixar imagem" title="Baixar imagem">${ICONS.download}</button>
+      <button type="button" class="photo-viewer-close" data-close aria-label="Fechar">${ICONS.close}</button>
+    </div>
     ${list.length > 1 ? `<button type="button" class="photo-viewer-nav prev" data-step="-1" aria-label="Foto anterior">${ICONS.chevronLeft}</button>
     <button type="button" class="photo-viewer-nav next" data-step="1" aria-label="Próxima foto">${ICONS.chevronRight}</button>` : ''}
-    <img alt="">
+    <div class="photo-viewer-stage">
+      <img alt="" draggable="false">
+    </div>
+    <div class="photo-viewer-bar">
+      <button type="button" class="photo-viewer-btn" data-zoom="-0.6" aria-label="Diminuir zoom">−</button>
+      <button type="button" class="photo-viewer-zoom-label" data-zoom-reset aria-label="Resetar zoom">1x</button>
+      <button type="button" class="photo-viewer-btn" data-zoom="0.6" aria-label="Aumentar zoom">+</button>
+    </div>
     ${list.length > 1 ? '<div class="photo-viewer-count"></div>' : ''}`;
+
+  const stage = root.querySelector('.photo-viewer-stage');
   const img = root.querySelector('img');
+  const zoomLabel = root.querySelector('.photo-viewer-zoom-label');
+
+  const clampPan = () => {
+    if (scale <= 1) { tx = 0; ty = 0; return; }
+    const w = img.clientWidth || 0;
+    const h = img.clientHeight || 0;
+    const maxX = Math.max(0, (w * scale - Math.min(window.innerWidth, w)) / 2 + 40);
+    const maxY = Math.max(0, (h * scale - Math.min(window.innerHeight, h)) / 2 + 40);
+    tx = Math.min(maxX, Math.max(-maxX, tx));
+    ty = Math.min(maxY, Math.max(-maxY, ty));
+  };
+
+  const applyTransform = (animate = false) => {
+    clampPan();
+    img.style.transition = animate ? 'transform .24s cubic-bezier(0.22, 1, 0.36, 1)' : 'none';
+    img.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
+    img.style.cursor = scale > 1 ? 'grab' : 'zoom-in';
+    if (zoomLabel) zoomLabel.textContent = `${scale.toFixed(1).replace(/\.0$/, '')}x`;
+  };
+
+  const setZoom = (nextScale, cx = window.innerWidth / 2, cy = window.innerHeight / 2, animate = false) => {
+    const clamped = Math.min(MAX_ZOOM, Math.max(1, nextScale));
+    if (clamped === 1) {
+      scale = 1; tx = 0; ty = 0;
+      applyTransform(animate);
+      return;
+    }
+    const dx = cx - window.innerWidth / 2;
+    const dy = cy - window.innerHeight / 2;
+    const ratio = clamped / scale;
+    tx = dx - (dx - tx) * ratio;
+    ty = dy - (dy - ty) * ratio;
+    scale = clamped;
+    applyTransform(animate);
+  };
+
   const show = () => {
+    scale = 1; tx = 0; ty = 0;
     img.src = list[i];
+    applyTransform(false);
     const c = root.querySelector('.photo-viewer-count');
     if (c) c.textContent = `${i + 1} / ${list.length}`;
   };
+
   const step = (d) => { i = (i + d + list.length) % list.length; show(); };
-  const close = () => { document.removeEventListener('keydown', onKey); root.remove(); };
+
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener('keydown', onKey);
+    root.classList.remove('open');
+    img.style.transition = 'transform .22s cubic-bezier(0.22, 1, 0.36, 1), opacity .2s ease';
+    img.style.transform = 'translate3d(0, 0, 0) scale(0.88)';
+    img.style.opacity = '0';
+    setTimeout(() => root.remove(), 220);
+  };
+
   const onKey = (e) => {
     if (e.key === 'Escape') close();
     if (e.key === 'ArrowRight') step(1);
     if (e.key === 'ArrowLeft') step(-1);
+    if (e.key === '+' || e.key === '=') setZoom(scale + 0.5, undefined, undefined, true);
+    if (e.key === '-') setZoom(scale - 0.5, undefined, undefined, true);
+    if (e.key === '0') setZoom(1, undefined, undefined, true);
   };
-  root.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-step], [data-close]');
+
+  root.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-step], [data-close], [data-zoom], [data-zoom-reset], [data-download]');
     if (b?.dataset.step) step(Number(b.dataset.step));
-    else if (b || e.target === root) close();
+    else if (b?.dataset.zoom) setZoom(scale + Number(b.dataset.zoom), undefined, undefined, true);
+    else if (b?.hasAttribute('data-zoom-reset')) setZoom(1, undefined, undefined, true);
+    else if (b?.hasAttribute('data-download')) {
+      const src = list[i];
+      try {
+        const res = await fetch(src);
+        const blob = await res.blob();
+        const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+        await downloadBlob(blob, `redemusica-imagem.${ext}`);
+      } catch {
+        window.open(src, '_blank', 'noopener');
+      }
+    }
+    else if (b?.hasAttribute('data-close') || e.target === root || e.target === stage) close();
   });
-  let touchX = null;
-  root.addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
-  root.addEventListener('touchend', (e) => {
-    if (touchX === null || list.length < 2) return;
-    const dx = e.changedTouches[0].clientX - touchX;
-    if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1);
-    touchX = null;
+
+  // Mouse wheel zoom
+  stage.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+    setZoom(scale * factor, e.clientX, e.clientY, false);
+  }, { passive: false });
+
+  // Double-click to toggle zoom
+  let lastTap = 0;
+  img.addEventListener('dblclick', (e) => {
+    e.stopPropagation();
+    setZoom(scale > 1.2 ? 1 : 2.5, e.clientX, e.clientY, true);
   });
+
+  // Mouse drag to pan when zoomed
+  let drag = null;
+  img.addEventListener('mousedown', (e) => {
+    if (scale <= 1 || e.button !== 0) return;
+    e.preventDefault();
+    drag = { x: e.clientX - tx, y: e.clientY - ty };
+    img.style.cursor = 'grabbing';
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!drag) return;
+    tx = e.clientX - drag.x;
+    ty = e.clientY - drag.y;
+    applyTransform(false);
+  });
+  window.addEventListener('mouseup', () => {
+    if (!drag) return;
+    drag = null;
+    img.style.cursor = scale > 1 ? 'grab' : 'zoom-in';
+  });
+
+  // Touch: pinch-to-zoom, 1-finger pan when zoomed, swipe when 1x, double-tap to zoom
+  let touchX = null, touchPan = null, pinch = null;
+  stage.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 2) {
+      const [a, b] = e.touches;
+      pinch = { dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), scale };
+      touchPan = null;
+      touchX = null;
+    } else if (e.touches.length === 1) {
+      const t = e.touches[0];
+      const now = Date.now();
+      if (now - lastTap < 280) {
+        lastTap = 0;
+        setZoom(scale > 1.2 ? 1 : 2.5, t.clientX, t.clientY, true);
+        return;
+      }
+      lastTap = now;
+      if (scale > 1) touchPan = { x: t.clientX - tx, y: t.clientY - ty };
+      else touchX = t.clientX;
+    }
+  }, { passive: true });
+
+  stage.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 2 && pinch) {
+      e.preventDefault();
+      const [a, b] = e.touches;
+      const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      setZoom(pinch.scale * (dist / pinch.dist), (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2, false);
+    } else if (e.touches.length === 1 && touchPan && scale > 1) {
+      e.preventDefault();
+      const t = e.touches[0];
+      tx = t.clientX - touchPan.x;
+      ty = t.clientY - touchPan.y;
+      applyTransform(false);
+    }
+  }, { passive: false });
+
+  stage.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) pinch = null;
+    if (e.touches.length === 0) {
+      touchPan = null;
+      if (touchX !== null && list.length > 1 && scale === 1) {
+        const dx = e.changedTouches[0].clientX - touchX;
+        if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1);
+      }
+      touchX = null;
+    }
+  }, { passive: true });
+
   document.addEventListener('keydown', onKey);
   document.body.appendChild(root);
   show();
+
+  // Zoom-in entrance animation from the clicked thumbnail (or center scale-in)
+  const rect = fromEl?.getBoundingClientRect?.();
+  if (rect && rect.width > 0 && rect.height > 0) {
+    const startScale = Math.max(0.15, Math.min(0.95, rect.width / Math.min(window.innerWidth * 0.9, 600)));
+    const dx = rect.left + rect.width / 2 - window.innerWidth / 2;
+    const dy = rect.top + rect.height / 2 - window.innerHeight / 2;
+    img.style.transition = 'none';
+    img.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${startScale})`;
+    img.style.opacity = '0.4';
+  } else {
+    img.style.transition = 'none';
+    img.style.transform = 'translate3d(0, 0, 0) scale(0.84)';
+    img.style.opacity = '0';
+  }
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      root.classList.add('open');
+      img.style.transition = 'transform .28s cubic-bezier(0.22, 1, 0.36, 1), opacity .22s ease';
+      img.style.transform = 'translate3d(0, 0, 0) scale(1)';
+      img.style.opacity = '1';
+    });
+  });
+
   root.querySelector('[data-close]').focus({ preventScroll: true });
 };
 

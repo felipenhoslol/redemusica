@@ -268,19 +268,47 @@ export async function renderRankingStory(ranking, items, username) {
   return canvas;
 }
 
+const isMobileDevice = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || !!window.Capacitor?.isNativePlatform?.();
+
+/**
+ * Download a Blob as a file, using native Web Share on mobile (since <a download> fails on iOS/Android WebViews)
+ * and falling back to an <a download> link on desktop.
+ */
+export async function downloadBlob(blob, filename = 'imagem.png') {
+  if (!blob) throw new Error('empty blob');
+  const file = typeof File !== 'undefined' ? new File([blob], filename, { type: blob.type || 'image/png' }) : null;
+  if (isMobileDevice() && file && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: filename, rel: 'noopener' });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // iOS Safari ignores <a download> on blob URLs when Web Share isn't used; open the image so the user can save it
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+    window.open(url, '_blank', 'noopener');
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 /** canvas → PNG file download. Refuses a canvas that didn't paint (its opaque background is missing). */
 export function downloadCanvas(canvas, filename) {
   // A dead canvas exports a fully transparent PNG, which viewers show as all black
   if (canvas.getContext('2d').getImageData(0, 0, 1, 1).data[3] !== 255) return Promise.reject(new Error('blank canvas'));
-  return new Promise((resolve, reject) => canvas.toBlob(blob => {
+  return new Promise((resolve, reject) => canvas.toBlob(async blob => {
     if (!blob) return reject(new Error('toBlob'));
-    const url = URL.createObjectURL(blob);
-    const a = Object.assign(document.createElement('a'), { href: url, download: filename });
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    resolve();
+    try {
+      await downloadBlob(blob, filename);
+      resolve();
+    } catch (err) {
+      reject(err);
+    }
   }, 'image/png'));
 }
 

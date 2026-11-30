@@ -19,7 +19,9 @@ const state = {
   profiles: [],
   admins: [],
   userQuery: '',
-  editingUserId: null
+  editingUserId: null,
+  conversations: [],
+  conversationQuery: ''
 };
 
 let root = null;
@@ -52,7 +54,8 @@ function renderShell() {
   const tabs = [
     ['feedback', 'Feedback'],
     ['lyrics', 'Letras do dia'],
-    ['users', 'Usuários']
+    ['users', 'Usuários'],
+    ['conversations', 'Conversas']
   ];
   root.innerHTML = `
     <div class="admin-wrap">
@@ -70,7 +73,7 @@ function renderShell() {
   mountTabIndicator(root.querySelector('.admin-tabs'), { key: 'admin' });
 }
 
-const SECTION_ORDER = ['feedback', 'lyrics', 'users'];
+const SECTION_ORDER = ['feedback', 'lyrics', 'users', 'conversations'];
 
 async function loadSection(section) {
   const direction = tabDirection(SECTION_ORDER.indexOf(state.section), SECTION_ORDER.indexOf(section));
@@ -85,6 +88,9 @@ async function loadSection(section) {
     } else if (section === 'lyrics') {
       state.lyrics = await sb.adminListLyrics();
       renderLyrics();
+    } else if (section === 'conversations') {
+      state.conversations = await sb.adminListConversations();
+      renderConversations();
     } else {
       [state.profiles, state.admins] = await Promise.all([sb.adminListProfiles(), sb.adminListAdmins()]);
       renderUsers();
@@ -242,7 +248,7 @@ function renderUsers() {
           ${state.admins.map(a => `
             <li><span>${esc(a.email)}</span>
               ${a.email === (auth.user?.email || '').toLowerCase() ? '<span class="admin-meta">você</span>'
-                : `<button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm admin-danger" data-action="delete" data-kind="admin" data-id="${esc(a.email)}">Remover</button>`}
+      : `<button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm admin-danger" data-action="delete" data-kind="admin" data-id="${esc(a.email)}">Remover</button>`}
             </li>`).join('')}
         </ul>
         <form data-form="admin" class="admin-row" novalidate>
@@ -274,12 +280,55 @@ function userRow(p) {
     <div class="admin-user ${p.banned ? 'is-banned' : ''}">
       <div class="admin-user-main">
         <b>${esc(p.name)}</b> <span class="admin-meta">${esc(p.handle)}</span>
-        ${p.banned ? '<span class="admin-chip admin-chip-bug">Suspenso</span>' : ''}
+        ${p.banned ? '<span class="admin-chip admin-chip-bug">Bloqueado</span>' : ''}
         <div class="admin-meta">Desde ${new Date(p.created_at).toLocaleDateString('pt-BR')}</div>
       </div>
       <div class="admin-card-actions">
         <button type="button" class="doodle-btn doodle-btn-secondary doodle-btn-sm" data-action="user-edit" data-id="${p.id}">Editar</button>
-        ${p.id === auth.user?.id ? '' : `<button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm ${p.banned ? '' : 'admin-danger'}" data-action="user-ban" data-id="${p.id}" data-banned="${p.banned}">${p.banned ? 'Reativar' : 'Suspender'}</button>`}
+        ${p.id === auth.user?.id ? '' : `
+          <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm ${p.banned ? '' : 'admin-danger'}" data-action="user-ban" data-id="${p.id}" data-banned="${p.banned}">${p.banned ? 'Desbloquear' : 'Bloquear'}</button>
+          <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm admin-danger" data-action="delete" data-kind="account" data-id="${p.id}">Excluir conta</button>
+        `}
+      </div>
+    </div>`;
+}
+
+// ──────────────────────────────────────────
+// CONVERSATIONS
+// ──────────────────────────────────────────
+
+function renderConversations() {
+  const el = root.querySelector('#admin-section');
+  const q = state.conversationQuery.trim().toLowerCase();
+  const list = q
+    ? state.conversations.filter(c =>
+      c.user_a_name.toLowerCase().includes(q) || c.user_a_handle.toLowerCase().includes(q) ||
+      c.user_b_name.toLowerCase().includes(q) || c.user_b_handle.toLowerCase().includes(q))
+    : state.conversations;
+
+  el.innerHTML = `
+    <div class="admin-col">
+      <div class="admin-toolbar">
+        <label class="admin-grow">Buscar conversa
+          <input class="doodle-input" data-action="conversation-search" value="${esc(state.conversationQuery)}" placeholder="Nome ou @usuário">
+        </label>
+        <span class="admin-meta">${list.length} de ${state.conversations.length}</span>
+      </div>
+      ${list.length ? list.map(conversationRow).join('') : `<div class="admin-empty">Nenhuma conversa encontrada.</div>`}
+    </div>`;
+}
+
+function conversationRow(c) {
+  return `
+    <div class="admin-user">
+      <div class="admin-user-main">
+        <b>${esc(c.user_a_name)}</b> <span class="admin-meta">${esc(c.user_a_handle)}</span>
+        <span class="admin-meta">↔</span>
+        <b>${esc(c.user_b_name)}</b> <span class="admin-meta">${esc(c.user_b_handle)}</span>
+        <div class="admin-meta">${c.message_count} ${c.message_count === 1 ? 'mensagem' : 'mensagens'} · ${fmtDateTime(c.last_at)}${c.last_preview ? ` · "${esc(c.last_preview)}"` : ''}</div>
+      </div>
+      <div class="admin-card-actions">
+        <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm admin-danger" data-action="delete" data-kind="conversation" data-user-a="${c.user_a}" data-user-b="${c.user_b}">Apagar conversa</button>
       </div>
     </div>`;
 }
@@ -347,7 +396,7 @@ function bindEvents() {
         await sb.adminUpdateProfile(id, { banned: ban });
         const p = state.profiles.find(x => x.id === id); if (p) p.banned = ban;
         renderUsers();
-        showToast(ban ? 'Usuário suspenso.' : 'Usuário reativado.');
+        showToast(ban ? 'Usuário bloqueado.' : 'Usuário desbloqueado.');
       });
     }
 
@@ -369,6 +418,15 @@ function bindEvents() {
           await sb.adminRemoveAdmin(id);
           state.admins = state.admins.filter(a => a.email !== id);
           renderUsers();
+        } else if (kind === 'account') {
+          await sb.adminDeleteAccount(id);
+          state.profiles = state.profiles.filter(p => p.id !== id);
+          renderUsers();
+        } else if (kind === 'conversation') {
+          const { userA, userB } = btn.dataset;
+          await sb.adminDeleteConversation(userA, userB);
+          state.conversations = state.conversations.filter(c => !(c.user_a === userA && c.user_b === userB));
+          renderConversations();
         }
         showToast('Excluído.');
       });
@@ -401,6 +459,13 @@ function bindEvents() {
       const pos = el.selectionStart;
       renderUsers();
       const again = tab.querySelector('[data-action="user-search"]');
+      again?.focus(); again?.setSelectionRange(pos, pos);
+    }
+    if (el.dataset.action === 'conversation-search') {
+      state.conversationQuery = el.value;
+      const pos = el.selectionStart;
+      renderConversations();
+      const again = tab.querySelector('[data-action="conversation-search"]');
       again?.focus(); again?.setSelectionRange(pos, pos);
     }
     if (el.name === 'excerpt') {
