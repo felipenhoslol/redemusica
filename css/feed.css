@@ -38,8 +38,14 @@
   transition-duration: 0.15s;
 }
 
-.feed-filter-btn:hover { color: var(--white); }
-.feed-filter-btn.active { color: var(--white); border-bottom-color: var(--purple-accent); }
+.feed-filter-btn:hover {
+  color: var(--white);
+}
+
+.feed-filter-btn.active {
+  color: var(--white);
+  border-bottom-color: var(--purple-accent);
+}
 
 /* ─── Post Creator ─── */
 .create-post-card {
@@ -186,7 +192,9 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .star-pick-btn:hover { transform: scale(1.2); }
+  .star-pick-btn:hover {
+    transform: scale(1.2);
+  }
 }
 
 /* Apagar comentário: mesmo tamanho visual, área de toque de 40px sem a linha crescer */
@@ -205,6 +213,7 @@
   transition-duration: var(--spring-press-dur, 160ms), 150ms, 150ms;
   transition-timing-function: var(--spring-press, var(--ease-out)), ease, ease;
 }
+
 .comment-delete-btn::before {
   content: "";
   position: absolute;
@@ -214,7 +223,12 @@
   top: 50%;
   translate: -50% -50%;
 }
-.comment-delete-btn:active { opacity: 1; color: var(--danger); transform: scale(.94); }
+
+.comment-delete-btn:active {
+  opacity: 1;
+  color: var(--danger);
+  transform: scale(.94);
+}
 
 /* Estrelas do modal de review: 32px + 4px de cada lado = 40px de toque */
 .review-star {
@@ -225,14 +239,26 @@
   cursor: pointer;
   transition: transform var(--spring-press-dur, 160ms) var(--spring-press, var(--ease-out));
 }
-.review-star:active { transform: scale(.9); }
 
-@media (hover: hover) and (pointer: fine) {
-  .comment-delete-btn:hover { opacity: 1; color: var(--danger); }
-  .review-star:hover { transform: scale(1.15); }
+.review-star:active {
+  transform: scale(.9);
 }
 
-.rating-value-badge { font-size: var(--fs-detail); color: var(--muted); }
+@media (hover: hover) and (pointer: fine) {
+  .comment-delete-btn:hover {
+    opacity: 1;
+    color: var(--danger);
+  }
+
+  .review-star:hover {
+    transform: scale(1.15);
+  }
+}
+
+.rating-value-badge {
+  font-size: var(--fs-detail);
+  color: var(--muted);
+}
 
 /* Creator action bar (toolbar) */
 .creator-action-bar {
@@ -269,8 +295,8 @@
   transition-duration: 0.15s;
 }
 
-.btn-attach:hover { 
-  border-color: var(--purple-accent); 
+.btn-attach:hover {
+  border-color: var(--purple-accent);
   color: var(--white);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
@@ -282,9 +308,9 @@
 }
 
 /* ─── Post Cards ─── */
-.feed-posts-list { 
-  display: flex; 
-  flex-direction: column; 
+.feed-posts-list {
+  display: flex;
+  flex-direction: column;
   gap: 14px;
 }
 
@@ -297,7 +323,7 @@
   position: relative;
 }
 
-.post-card:hover { 
+.post-card:hover {
   background: var(--bg-card-hover);
   border-color: var(--purple-mid);
 }
@@ -369,7 +395,10 @@
   color: var(--muted);
 }
 
-.post-meta { font-size: var(--fs-detail); color: var(--dimmed); }
+.post-meta {
+  font-size: var(--fs-detail);
+  color: var(--dimmed);
+}
 
 /* Repost banner on top of post */
 .repost-header-banner {
@@ -438,19 +467,32 @@
 
 /* Grows from the "⋯" (setPopover sets transform-origin); closing is quicker and counts as closed at once */
 .post-options-dropdown {
-  opacity: 0; transform: scale(.96); visibility: hidden; pointer-events: none;
+  opacity: 0;
+  transform: scale(.96);
+  visibility: hidden;
+  pointer-events: none;
   transition: transform var(--spring-press-dur, 160ms) var(--spring-press, var(--ease-out)),
-              opacity var(--spring-press-dur, 160ms) var(--spring-press, var(--ease-out)),
-              visibility 0s var(--spring-press-dur, 160ms);
+    opacity var(--spring-press-dur, 160ms) var(--spring-press, var(--ease-out)),
+    visibility 0s var(--spring-press-dur, 160ms);
 }
+
 .post-options-dropdown[data-open="true"] {
-  opacity: 1; transform: none; visibility: visible; pointer-events: auto;
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
   transition: transform var(--spring-snappy-dur, 220ms) var(--spring-snappy, var(--ease-out)),
-              opacity var(--spring-snappy-dur, 220ms) var(--spring-snappy, var(--ease-out)),
-              visibility 0s;
+    opacity var(--spring-snappy-dur, 220ms) var(--spring-snappy, var(--ease-out)),
+    visibility 0s;
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .post-options-dropdown, .post-options-dropdown[data-open="true"] { transform: none; transition: none; }
+
+  .post-options-dropdown,
+  .post-options-dropdown[data-open="true"] {
+    transform: none;
+    transition: none;
+  }
 }
 
 .post-options-item {
@@ -468,8 +510,13 @@
   transition: background 0.1s;
 }
 
-.post-options-item:hover { background: var(--bg-card); }
-.post-options-item.danger { color: var(--pink); }
+.post-options-item:hover {
+  background: var(--bg-card);
+}
+
+.post-options-item.danger {
+  color: var(--pink);
+}
 
 /* Post body */
 .post-text {
@@ -519,12 +566,37 @@
   border-radius: var(--radius-md);
   padding: 10px 14px;
   margin-bottom: 12px;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .post-song-info { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
-.post-song-cover { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; }
+.post-song-meta, .post-song-info > div:last-child { flex: 1; min-width: 0; }
+.post-song-cover { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex-shrink: 0; }
 .post-song-title { font-size: var(--fs-text); font-weight: 800; color: var(--white); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.post-song-artist { font-size: var(--fs-detail); color: var(--muted); }
+.post-song-artist { font-size: var(--fs-detail); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.post-attached-song .doodle-btn { flex-shrink: 0; }
+
+.post-song-cover {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.post-song-title {
+  font-size: var(--fs-text);
+  font-weight: 800;
+  color: var(--white);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.post-song-artist {
+  font-size: var(--fs-detail);
+  color: var(--muted);
+}
 
 /* Post image */
 .post-attached-image {
@@ -571,10 +643,22 @@
   height: 18px;
 }
 
-.btn-post-action:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--white); }
-.btn-post-action.liked { color: var(--pink); }
-.btn-post-action.bookmarked { color: var(--purple-light); }
-.btn-post-action.reposted { color: var(--success); }
+.btn-post-action:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--white);
+}
+
+.btn-post-action.liked {
+  color: var(--pink);
+}
+
+.btn-post-action.bookmarked {
+  color: var(--purple-light);
+}
+
+.btn-post-action.reposted {
+  color: var(--success);
+}
 
 /* Comments */
 .post-comments-section {
@@ -619,15 +703,37 @@
   display: block;
 }
 
-.comment-content { flex: 1; min-width: 0; background: var(--bg-surface); border-radius: var(--radius-md); padding: 8px 12px; border: 1px solid var(--tint-1); }
-.comment-name { font-size: var(--fs-detail); font-weight: 800; color: var(--purple-light); }
-.comment-text { font-size: var(--fs-detail); color: var(--white); margin-top: 2px; }
-.comment-input-row { display: flex; gap: 6px; }
+.comment-content {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-surface);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  border: 1px solid var(--tint-1);
+}
+
+.comment-name {
+  font-size: var(--fs-detail);
+  font-weight: 800;
+  color: var(--purple-light);
+}
+
+.comment-text {
+  font-size: var(--fs-detail);
+  color: var(--white);
+  margin-top: 2px;
+}
+
+.comment-input-row {
+  display: flex;
+  gap: 6px;
+}
 
 /* ─── Rich Comment Attachments & Media ─── */
 .comment-attached-song {
   transition: background 0.15s ease;
 }
+
 .comment-attached-song:hover {
   background: color-mix(in srgb, var(--accent) 20%, transparent) !important;
 }
@@ -641,6 +747,7 @@
   cursor: pointer;
   transition: transform 0.2s ease;
 }
+
 @media (hover: hover) and (pointer: fine) {
   .comment-attached-media img:hover {
     transform: scale(1.02);
@@ -656,7 +763,12 @@
 }
 
 /* Tag pill */
-.post-tag { font-size: var(--fs-detail); color: var(--purple-light); margin-left: 6px; font-weight: 800; }
+.post-tag {
+  font-size: var(--fs-detail);
+  color: var(--purple-light);
+  margin-left: 6px;
+  font-weight: 800;
+}
 
 /* ─── Right Sidebar Widgets ─── */
 .sidebar-widget {
@@ -690,8 +802,13 @@
   border-bottom: var(--border);
 }
 
-.friend-item:last-child { border-bottom: none; }
-.friend-item:hover { background: var(--bg-card-hover); }
+.friend-item:last-child {
+  border-bottom: none;
+}
+
+.friend-item:hover {
+  background: var(--bg-card-hover);
+}
 
 .friend-item .post-author-avatar,
 .friend-item img,
@@ -727,64 +844,163 @@
   text-overflow: ellipsis;
 }
 
-.friend-online-dot { 
-  width: 7px; 
-  height: 7px; 
-  border-radius: 50%; 
-  background: var(--purple-light); 
-  flex-shrink: 0; 
+.friend-online-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--purple-light);
+  flex-shrink: 0;
 }
 
 /* Foto antiga carregando sob demanda */
-.lazy-picture { min-height: 180px; width: 100%; background: var(--tint-2, rgba(127,127,127,.15)); border-radius: 12px; animation: lazy-pulse 1.2s ease-in-out infinite; }
-@keyframes lazy-pulse { 50% { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { .lazy-picture { animation: none; } }
+.lazy-picture {
+  min-height: 180px;
+  width: 100%;
+  background: var(--tint-2, rgba(127, 127, 127, .15));
+  border-radius: 12px;
+  animation: lazy-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes lazy-pulse {
+  50% {
+    opacity: .55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lazy-picture {
+    animation: none;
+  }
+}
 
 /* Playlist anexada ao post: card clicável (o afundar no toque e as transições estão em motion.css) */
 .post-attached-playlist {
-  margin: 10px 0; padding: 12px 14px; display: flex; gap: 14px; position: relative; overflow: hidden; cursor: pointer;
+  margin: 10px 0;
+  padding: 12px 14px;
+  display: flex;
+  gap: 14px;
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
   background-color: var(--surface);
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: var(--radius-md);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
+
 @media (hover: hover) and (pointer: fine) {
-  .post-attached-playlist:hover { background-color: var(--hover); border-color: var(--accent); }
+  .post-attached-playlist:hover {
+    background-color: var(--hover);
+    border-color: var(--accent);
+  }
 }
 
 /* "N novos posts": floats just under the feed header, out of the flow (showing it moves nothing) */
 .new-posts-pill {
-  position: absolute; top: calc(100% + 10px); left: 0; right: 0; z-index: 1;
-  width: max-content; margin: 0 auto;
-  display: flex; align-items: center; gap: 8px;
-  min-height: 36px; padding: 4px 14px 4px 6px;
-  border: 0; border-radius: var(--pill);
-  background: var(--accent); color: var(--on-accent);
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  right: 0;
+  z-index: 1;
+  width: max-content;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 14px 4px 6px;
+  border: 0;
+  border-radius: var(--pill);
+  background: var(--accent);
+  color: var(--on-accent);
   font: 700 var(--fs-detail) var(--f-ui);
-  box-shadow: 0 0 0 2px var(--bg); /* a ring, not a cast shadow: it separates the pill from the posts under it */
+  box-shadow: 0 0 0 2px var(--bg);
+  /* a ring, not a cast shadow: it separates the pill from the posts under it */
   cursor: pointer;
   transition: transform var(--spring-snappy-dur, 220ms) var(--spring-snappy, var(--ease-out));
 }
-.new-posts-pill:active { transform: scale(.96); }
-.new-posts-pill.leaving { pointer-events: none; }
-.new-posts-pill:has(.new-posts-faces:empty) { padding-left: 14px; }
-.new-posts-faces { display: flex; }
-.new-posts-faces:empty { display: none; }
+
+.new-posts-pill:active {
+  transform: scale(.96);
+}
+
+.new-posts-pill.leaving {
+  pointer-events: none;
+}
+
+.new-posts-pill:has(.new-posts-faces:empty) {
+  padding-left: 14px;
+}
+
+.new-posts-faces {
+  display: flex;
+}
+
+.new-posts-faces:empty {
+  display: none;
+}
+
 .new-posts-face {
-  width: 26px; height: 26px; margin-left: -8px; overflow: hidden;
-  display: grid; place-items: center; border-radius: 50%;
-  border: 2px solid var(--accent); background: var(--surface); color: var(--text);
+  width: 26px;
+  height: 26px;
+  margin-left: -8px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--surface);
+  color: var(--text);
   font-size: 11px;
 }
-.new-posts-face:first-child { margin-left: 0; }
+
+.new-posts-face:first-child {
+  margin-left: 0;
+}
 
 /* Música do post: mesmo vinil do destaque do perfil, em escala de card (prefixo dá especificidade sobre profile.css) */
-.post-attached-song .post-song-info .featured-vinyl-stage { width: 72px; height: 48px; cursor: default; }
-.post-attached-song .post-song-info .featured-album-sleeve { width: 48px; height: 48px; border-radius: 8px; }
-.post-attached-song .post-song-info .featured-vinyl-disk { left: 20px; width: 48px; height: 48px; }
-.post-attached-song .post-song-info .featured-vinyl-stage .featured-vinyl-disk.playing { translate: 6px 0; }
-@media (hover: hover) and (pointer: fine) {
-  .post-attached-song .post-song-info .featured-vinyl-stage:hover .featured-vinyl-disk { translate: 6px 0; }
+.post-attached-song .post-song-info .featured-vinyl-stage {
+  width: 72px;
+  height: 48px;
+  cursor: default;
 }
-.post-attached-song .post-song-info .vinyl-center-label { width: 20px; height: 20px; border-width: 1.5px; }
-.post-attached-song .post-song-info .vinyl-spindle-hole { width: 4px; height: 4px; border-width: 1px; }
-.post-attached-song .post-song-info .post-song-cover { width: 100%; height: 100%; border-radius: 0; }
+
+.post-attached-song .post-song-info .featured-album-sleeve {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+}
+
+.post-attached-song .post-song-info .featured-vinyl-disk {
+  left: 20px;
+  width: 48px;
+  height: 48px;
+}
+
+.post-attached-song .post-song-info .featured-vinyl-stage .featured-vinyl-disk.playing {
+  translate: 6px 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .post-attached-song .post-song-info .featured-vinyl-stage:hover .featured-vinyl-disk {
+    translate: 6px 0;
+  }
+}
+
+.post-attached-song .post-song-info .vinyl-center-label {
+  width: 20px;
+  height: 20px;
+  border-width: 1.5px;
+}
+
+.post-attached-song .post-song-info .vinyl-spindle-hole {
+  width: 4px;
+  height: 4px;
+  border-width: 1px;
+}
+
+.post-attached-song .post-song-info .post-song-cover {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}

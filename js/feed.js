@@ -160,15 +160,15 @@ export function renderCommentRow(c, postId, isMaximized = false) {
     : esc(c.userAvatar || c.userName?.[0] || 'U');
 
   const songAttachmentHtml = c.song ? `
-    <div class="comment-attached-song" style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:color-mix(in srgb, var(--accent) 16%, transparent);border:1px solid var(--purple-accent);padding:6px 10px;border-radius:8px;margin-top:6px;">
-      <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-        ${c.song.artwork ? `<img alt="" src="${safeUrl(c.song.artwork)}" style="width:28px;height:28px;border-radius:4px;object-fit:cover;">` : ''}
-        <div style="min-width:0;">
+    <div class="comment-attached-song" style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:color-mix(in srgb, var(--accent) 16%, transparent);border:1px solid var(--purple-accent);padding:6px 10px;border-radius:8px;margin-top:6px;max-width:100%;overflow:hidden;">
+      <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+        ${c.song.artwork ? `<img alt="" src="${safeUrl(c.song.artwork)}" style="width:28px;height:28px;border-radius:4px;object-fit:cover;flex-shrink:0;">` : ''}
+        <div style="min-width:0;flex:1;">
           <div style="font-size:var(--fs-detail);font-weight:800;color:var(--white);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(c.song.title)}</div>
           <div style="font-size:var(--fs-detail);color:var(--purple-light);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(c.song.artist)}</div>
         </div>
       </div>
-      <button class="doodle-btn doodle-btn-primary doodle-btn-sm" style="padding:0;border-radius:50%;width:26px;height:26px;min-width:26px;display:flex;align-items:center;justify-content:center;" onclick="window._playTrack(${jsArg(c.song)})" title="Tocar prévia" ${playAttr(c.song)}>${playIcon(c.song)}</button>
+      <button class="doodle-btn doodle-btn-primary doodle-btn-sm" style="padding:0;border-radius:50%;width:26px;height:26px;min-width:26px;flex-shrink:0;display:flex;align-items:center;justify-content:center;" onclick="window._playTrack(${jsArg(c.song)})" title="Tocar prévia" ${playAttr(c.song)}>${playIcon(c.song)}</button>
     </div>` : '';
 
   const imageAttachmentHtml = !c.imageUrl && c.imageLazy ? `
@@ -307,7 +307,7 @@ export function renderPostCard(post, options = {}) {
     <div class="post-attached-song">
       <div class="post-song-info">
         ${vinylStage(post.song, { coverClass: 'post-song-cover' })}
-        <div>
+        <div class="post-song-meta">
           <div class="post-song-title">${esc(post.song.title)}</div>
           <div class="post-song-artist">${esc(post.song.artist)}${Number(post.song.startAt) > 0 ? ` · a partir de 0:${String(Math.round(post.song.startAt)).padStart(2, '0')}` : ''}</div>
         </div>
