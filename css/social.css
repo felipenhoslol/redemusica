@@ -644,20 +644,34 @@ a {
   transform: scale(0.9);
 }
 
-#nav-search.active svg,
-#nav-search:active svg,
-#nav-desafios.active svg,
-#nav-desafios:active svg,
-#nav-playlists.active svg,
-#nav-playlists:active svg {
+/* Ícones de traço aberto (lupa, linhas de playlist, paleta) ficam mais encorpados em vez de virar um círculo sólido */
+#nav-search:is(.active, :active) svg,
+#nav-playlists:is(.active, :active) svg,
+#nav-display:is(.active, :active) svg {
   fill: none;
   stroke-width: 2.7;
 }
 
-.btn-post-action:active svg,
-.btn-post-action.bookmarked svg,
-.btn-post-action.commented svg {
+/* Ícones com detalhes internos: preenche só o contorno externo e recorta os traços de dentro */
+#nav-account:is(.active, :active) svg path {
+  fill: none;
+}
+
+#nav-admin:is(.active, :active) svg path:last-child,
+#nav-feedback:is(.active, :active) svg path:last-child {
+  fill: none;
+  stroke: var(--yt-active-bg, var(--bg));
+}
+
+.btn-action-like:active svg,
+.btn-action-comment:is(:active, .commented) svg,
+.btn-action-bookmark:is(:active, .bookmarked) svg {
   fill: currentColor;
+}
+
+.btn-action-repost:active svg {
+  fill: none;
+  stroke-width: 2.6;
 }
 
 .btn-post-action.commented {
@@ -1168,8 +1182,9 @@ a {
 }
 
 .post-attached-image {
-  border-radius: var(--radius);
-  border: 1px solid var(--line);
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  margin-top: 6px;
   margin-bottom: 10px;
 }
 
@@ -3568,36 +3583,31 @@ a.top-artists-service-badge:hover {
 }
 
 .post-gallery {
-  display: grid;
-  gap: 3px;
-  margin-top: 10px;
-  border-radius: 14px;
-  overflow: hidden;
-  aspect-ratio: 16 / 10;
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  margin-bottom: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 12px;
 }
 
-.post-gallery-2 {
-  grid-template-columns: 1fr 1fr;
-}
-
-.post-gallery-3 {
-  grid-template-columns: 2fr 1fr;
-  grid-template-rows: 1fr 1fr;
-}
-
-.post-gallery-3 .post-gallery-item:first-child {
-  grid-row: span 2;
-}
-
-.post-gallery-4 {
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
+.post-gallery::-webkit-scrollbar {
+  display: none;
 }
 
 .post-gallery-item {
+  flex: 0 0 68%;
+  max-width: 280px;
+  height: 260px;
+  scroll-snap-align: start;
   padding: 0;
-  border: 0;
-  background: var(--tint-2);
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface);
   cursor: zoom-in;
   min-height: 0;
 }

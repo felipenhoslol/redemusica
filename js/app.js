@@ -900,6 +900,7 @@ function toggleNotifPanel() {
     setCatMood('alert', 1400);
     renderNotifBadge(); // clear badge
   }
+  document.getElementById('nav-notif')?.classList.toggle('active', !isActive);
   // Phone tab bar: the bell is the current "page" while the panel is open
   syncMobileNav();
   if (!isActive) {
@@ -1818,8 +1819,8 @@ function bindGlobalHandlers() {
 
   // Close overlays on outside click
   document.getElementById('notif-overlay')?.addEventListener('click', (e) => {
-    if (!e.target.closest('.notifications-panel')) {
-      document.getElementById('notif-overlay')?.classList.remove('active');
+    if (!e.target.closest('.notifications-panel') && e.currentTarget.classList.contains('active')) {
+      toggleNotifPanel();
     }
   });
 

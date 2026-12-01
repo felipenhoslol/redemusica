@@ -197,3 +197,35 @@ test('a failed vote restores the previous option', async () => {
   assert.equal(Storage.getPostById(id).votes.user_me, 0);
   delete answer.post_votes;
 });
+
+test('refreshProfiles and removeUserCache purge deleted/banned accounts from local cache', async () => {
+  const meId = '11111111-1111-4111-8111-111111111111';
+  const goneId = '22222222-2222-4222-8222-222222222222';
+  const keptId = '33333333-3333-4333-8333-333333333333';
+  answer.profiles = () => ({ data: [{ id: meId, name: 'Eu', handle: '@eu' }, { id: keptId, name: 'Fica', handle: '@fica' }], error: null });
+  await Sync.startSync(meId, { onError: m => errors.push(m) });
+
+  Storage.mergeRemoteProfiles([
+    { id: meId, name: 'Eu', handle: '@eu' },
+    { id: goneId, name: 'Apagado', handle: '@apagado' },
+    { id: keptId, name: 'Fica', handle: '@fica' }
+  ]);
+  Storage.replacePostsCache([
+    { id: 'post_gone', authorId: goneId, text: 'oi', likes: [], reposts: [], comments: [] },
+    { id: 'post_kept', authorId: keptId, text: 'tudo bem', likes: [goneId, keptId], reposts: [goneId], comments: [{ id: 'c_1', userId: goneId, text: 'x' }, { id: 'c_2', userId: keptId, text: 'y', likes: [goneId] }] }
+  ]);
+  Storage.replaceFollows({ [meId]: [goneId, keptId], [goneId]: [meId] });
+
+  await Sync.refreshProfiles({ force: true });
+
+  assert.equal(Storage.getUserById(goneId), null);
+  assert.ok(Storage.getUserById(keptId));
+  assert.equal(Storage.getPostById('post_gone'), null);
+  const keptPost = Storage.getPostById('post_kept');
+  assert.deepEqual(keptPost.likes, [keptId]);
+  assert.deepEqual(keptPost.reposts, []);
+  assert.equal(keptPost.comments.length, 1);
+  assert.deepEqual(keptPost.comments[0].likes, []);
+  assert.deepEqual(Storage.getFollowing(meId), [keptId]);
+  delete answer.profiles;
+});

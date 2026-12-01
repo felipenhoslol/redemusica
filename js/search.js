@@ -6,7 +6,7 @@ import { ICONS } from './icons.js';
 import { searchTracks, searchArtists, searchAlbums, lookupArtist, lookupAlbum } from './api.js';
 import { organizeAlbums } from './musicResults.js';
 import { fetchLastFmTrendingTracks, getArtistImage } from './lastfm.js';
-import { searchPeople, searchPosts } from './sync.js';
+import { searchPeople, searchPosts, refreshProfiles } from './sync.js';
 import { renderPostCard } from './feed.js';
 import { adminBadge } from './badges.js';
 import { mountTabIndicator, tabDirection, animatePanel } from './tabs.js';
@@ -74,7 +74,7 @@ async function findPeople(q, limit = 30) {
   try { ids = await searchPeople(q, limit); } catch { /* fall back to the cache */ }
   const term = q.replace(/^@/, '');
   const all = Storage.getAllUsers();
-  const found = ids ? all.filter(u => ids.includes(u.id) || matches(term, u.name, u.handle)) : all.filter(u => matches(term, u.name, u.handle));
+  const found = ids ? all.filter(u => ids.includes(u.id)) : all.filter(u => matches(term, u.name, u.handle));
   // Other people first; your own profile still shows up when you search for it
   return found.sort((a, b) => (a.id === me) - (b.id === me)).slice(0, limit);
 }
@@ -218,16 +218,20 @@ function paint(html, mySeq) {
 // Everyone on the network: people you don't follow yet first, then the rest
 const PEOPLE_PAGE = 50;
 function renderPeopleView(view, mySeq) {
-  const me = Storage.getActiveUser()?.id;
-  const people = Storage.getAllUsers().filter(u => u.id !== me && !/^user_me$/.test(u.id))
-    .sort((a, b) => (Storage.isFollowing(a.id) - Storage.isFollowing(b.id)) || (a.name || '').localeCompare(b.name || '', 'pt-BR'));
-  const shown = view.shown || PEOPLE_PAGE;
-  paint(`
-    <section class="search-section">
-      <div class="search-section-head"><h2>Pessoas</h2><span class="search-row-sub">${people.length}</span></div>
-      ${people.length ? people.slice(0, shown).map(personRow).join('') : '<div class="search-empty"><div class="search-empty-title">Ainda não há outras pessoas por aqui.</div></div>'}
-      ${people.length > shown ? `<button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm search-more-people" data-more-people>Ver mais pessoas</button>` : ''}
-    </section>`, mySeq);
+  const draw = () => {
+    const me = Storage.getActiveUser()?.id;
+    const people = Storage.getAllUsers().filter(u => u.id !== me && !/^user_me$/.test(u.id))
+      .sort((a, b) => (Storage.isFollowing(a.id) - Storage.isFollowing(b.id)) || (a.name || '').localeCompare(b.name || '', 'pt-BR'));
+    const shown = view.shown || PEOPLE_PAGE;
+    paint(`
+      <section class="search-section">
+        <div class="search-section-head"><h2>Pessoas</h2><span class="search-row-sub">${people.length}</span></div>
+        ${people.length ? people.slice(0, shown).map(personRow).join('') : '<div class="search-empty"><div class="search-empty-title">Ainda não há outras pessoas por aqui.</div></div>'}
+        ${people.length > shown ? `<button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm search-more-people" data-more-people>Ver mais pessoas</button>` : ''}
+      </section>`, mySeq);
+  };
+  draw();
+  refreshProfiles().then(changed => { if (changed && mySeq === seq && state.view?.type === 'people') draw(); }).catch(() => {});
 }
 
 async function renderExplore(mySeq) {
@@ -246,15 +250,24 @@ async function renderExplore(mySeq) {
           </span>`).join('')}
         </div>
       </section>` : ''}
-    ${suggestions.length ? `
-      <section class="search-section">
-        ${sectionHead('Pessoas para seguir', 'pessoas')}
-        ${suggestions.map(personRow).join('')}
-      </section>` : ''}
+    <section class="search-section" id="search-suggestions"${suggestions.length ? '' : ' hidden'}>
+      ${sectionHead('Pessoas para seguir', 'pessoas')}
+      <div id="search-suggestions-list">${suggestions.map(personRow).join('')}</div>
+    </section>
     <section class="search-section">
       ${sectionHead('Em alta no mundo')}
       <div id="search-trending">${loading('Carregando as mais ouvidas…')}</div>
     </section>`, mySeq);
+
+  refreshProfiles().then(changed => {
+    if (!changed || mySeq !== seq || state.view || state.q.trim()) return;
+    const box = root?.querySelector('#search-suggestions');
+    const listEl = root?.querySelector('#search-suggestions-list');
+    if (!box || !listEl) return;
+    const next = Storage.getAllUsers().filter(u => u.id !== me && !Storage.isFollowing(u.id)).slice(0, 5);
+    box.hidden = !next.length;
+    listEl.innerHTML = next.map(personRow).join('');
+  }).catch(() => {});
 
   const tracks = await fetchLastFmTrendingTracks(10).catch(() => []);
   const el = root?.querySelector('#search-trending');

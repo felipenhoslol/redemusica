@@ -65,14 +65,18 @@
     border: 0; background: none; color: var(--text-2); cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  .mobile-tab svg { width: 25px; height: 25px; }
+  .mobile-tab svg { width: 25px; height: 25px; transition: transform .12s ease, fill .15s ease; }
   .mobile-tab.active { color: var(--text); }
-  .mobile-tab.active svg { stroke-width: 2.7; }
+  .mobile-tab.active svg,
+  .mobile-tab:active svg { stroke-width: 2.4; fill: currentColor; }
+  .mobile-tab:active svg { transform: scale(0.9); }
+  .mobile-tab[data-tab="search"]:is(.active, :active) svg { fill: none; stroke-width: 2.7; }
   .mobile-tab:active { background: var(--hover); }
   .mobile-tab-me .post-author-avatar {
     position: static; width: 30px; height: 30px; min-width: 0; font-size: var(--fs-detail); margin: 0;
-    transition: box-shadow .15s;
+    transition: box-shadow .15s, transform .12s ease;
   }
+  .mobile-tab-me:active .post-author-avatar { transform: scale(0.92); }
   .mobile-tab-me.active .post-author-avatar { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
   .mobile-badge {
     position: absolute; top: 7px; left: calc(50% + 3px);
@@ -113,9 +117,16 @@
     display: flex; align-items: center; gap: 16px; width: 100%; min-height: 52px; padding: 0 20px;
     border: 0; background: none; color: var(--text); font: 800 var(--fs-name) var(--f-ui); cursor: pointer; text-align: left;
   }
-  .me-sheet-item svg { width: 22px; height: 22px; color: var(--text-2); }
+  .me-sheet-item svg { width: 22px; height: 22px; color: var(--text-2); transition: transform .12s ease, fill .15s ease; }
   .me-sheet-item.active { color: var(--accent); }
   .me-sheet-item.active svg { color: var(--accent); }
+  .me-sheet-item:active svg { transform: scale(0.9); }
+  .me-sheet-item[data-go="desafios"]:is(.active, :active) svg { fill: currentColor; stroke-width: 2.4; }
+  .me-sheet-item[data-go="admin"]:is(.active, :active) svg path:first-child { fill: currentColor; }
+  .me-sheet-item[data-go="admin"]:is(.active, :active) svg path:last-child { fill: none; stroke: var(--bg); }
+  .me-sheet-item[data-go="account"]:active svg rect { fill: currentColor; }
+  .me-sheet-item[data-go="feedback"]:active svg path:first-child { fill: currentColor; }
+  .me-sheet-item[data-go="feedback"]:active svg path:last-child { fill: none; stroke: var(--bg); }
   .me-sheet-item:active, .me-sheet-user:active { background: var(--hover); }
 
   /* Notificações ocupam a tela como uma página */
@@ -132,6 +143,7 @@
   /* Feed */
   .timeline-title { font-size: var(--fs-name); padding: 12px 16px 2px; }
   .post-card { padding-right: 12px; }
+  .post-gallery-item { flex: 0 0 74%; max-width: 240px; height: 220px; }
 
   /* Perfil: abas roláveis, sem estouro */
   .profile-subtabs { overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
@@ -200,6 +212,7 @@
 
 @media (max-width: 700px) and (prefers-reduced-motion: reduce) {
   .me-sheet-panel, .me-sheet-scrim { transition: none; }
+  .mobile-tab:active svg, .me-sheet-item:active svg, .mobile-tab-me:active .post-author-avatar { transform: none; }
 }
 
 /* Editar perfil: botões das fotos lado a lado */
@@ -209,7 +222,7 @@
 
 /* Linhas que rolam de lado: com mouse dá para arrastar (js/dragScroll.js) */
 @media (hover: hover) and (pointer: fine) {
-  .search-tabs, .search-artist-row, .profile-subtabs, .playlists-filter-pills, #challenge-pills { cursor: grab; }
+  .search-tabs, .search-artist-row, .profile-subtabs, .playlists-filter-pills, #challenge-pills, .post-gallery { cursor: grab; }
 }
 .is-drag-scrolling, .is-drag-scrolling * { cursor: grabbing !important; user-select: none; }
 

@@ -492,21 +492,28 @@ function flushPostOutbox(db, rows) {
 }
 
 // Profiles come in full once, then only the ones changed since (updated_at); a full re-read every
-// ~10 pulls catches anything missed. Each profile's last version is remembered to tell real changes.
-const FULL_PROFILES_EVERY = 10;
+// ~4 pulls catches deleted/banned accounts and anything missed. Each profile's last version is remembered.
+const FULL_PROFILES_EVERY = 4;
 let profilePulls = 0;
 let profilesSince = null;
 const profileVersions = new Map(); // id → hash of the shared fields
 let profilesVersion = 0;
 let legacyProfileChecked = false;
 
-function trackProfiles(rows) {
+function trackProfiles(rows, isFull = false) {
   let changed = false;
   rows.forEach(p => {
     const hash = JSON.stringify([p.name, p.handle, p.avatar_url, p.banner_url, p.bio, p.status, p.extras]);
     if (profileVersions.get(p.id) !== hash) { profileVersions.set(p.id, hash); changed = true; }
     if (p.updated_at && (!profilesSince || p.updated_at > profilesSince)) profilesSince = p.updated_at;
   });
+  if (isFull && rows.length > 0 && rows.length < 1000) {
+    const present = new Set(rows.map(p => p.id));
+    for (const id of [...profileVersions.keys()]) {
+      if (!present.has(id)) { profileVersions.delete(id); changed = true; }
+    }
+    if (Storage.getAllUsers().some(u => isAccountId(u.id) && u.id !== me && !present.has(u.id))) changed = true;
+  }
   if (changed) profilesVersion++;
   return changed;
 }
@@ -621,7 +628,8 @@ export function pullNow() {
         if (pendingReposts.has(p.id)) p.reposts = overlay(p.reposts, pendingReposts.get(p.id));
       });
     }
-    const profilesChanged = trackProfiles(profiles);
+    const fullDone = fullProfiles && profilesRes.status === 'fulfilled';
+    const profilesChanged = trackProfiles(profiles, fullDone);
     const others = presence.filter(p => p.id !== me);
 
     // Same data as last time (the usual case): nothing to write, nothing to redraw
@@ -636,7 +644,12 @@ export function pullNow() {
     ]);
     if (signature !== lastSignature) {
       lastSignature = signature;
-      if (profilesChanged) Storage.mergeRemoteProfiles(profiles, { skipId: profileDirty ? me : null });
+      if (profilesChanged) {
+        Storage.mergeRemoteProfiles(profiles, { skipId: profileDirty ? me : null });
+        if (fullDone && profiles.length > 0 && profiles.length < 1000) {
+          Storage.pruneRemoteProfiles(profiles.map(p => p.id), me);
+        }
+      }
       Storage.setPresence(Object.fromEntries(others.map(p => [p.id, p.last_seen_at])));
       if (follows) {
         const graph = {};
@@ -965,6 +978,22 @@ export async function searchPeople(q, limit = 30) {
     .limit(limit));
   Storage.mergeRemoteProfiles(rows, { skipId: profileDirty ? me : null });
   return rows.map(r => r.id);
+}
+
+let lastProfileRefresh = 0;
+/** Re-fetch all active profiles and prune deleted/banned ones from local cache. */
+export async function refreshProfiles({ force = false } = {}) {
+  if (!isSyncing()) return false;
+  const now = Date.now();
+  if (!force && now - lastProfileRefresh < 20000) return false;
+  lastProfileRefresh = now;
+  const rows = await fetchProfiles(getSupabase(), q => q.eq('banned', false).limit(1000));
+  const changed = trackProfiles(rows, true);
+  let pruned = false;
+  if (changed) Storage.mergeRemoteProfiles(rows, { skipId: profileDirty ? me : null });
+  if (rows.length > 0 && rows.length < 1000) pruned = Storage.pruneRemoteProfiles(rows.map(p => p.id), me);
+  if (changed || pruned) handlers.onUpdate?.();
+  return changed || pruned;
 }
 
 /** Posts whose text, lyric, song, artist or #tag contains the term; results also land in the cache. */

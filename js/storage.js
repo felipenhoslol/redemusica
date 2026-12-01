@@ -316,6 +316,101 @@ export function mergeRemoteProfiles(profiles, opts = {}) {
   lsSet(STORAGE_KEYS.USERS, JSON.stringify(users));
 }
 
+const isAccountUuid = (id) => /^[0-9a-f-]{36}$/i.test(id || '');
+
+/** Remove deleted/banned accounts and all their cached content from local storage. */
+export function removeUsersFromCache(userIds) {
+  const drop = new Set((userIds || []).filter(Boolean));
+  if (!drop.size) return false;
+  let changed = false;
+
+  const users = getAllUsers();
+  const keptUsers = users.filter(u => !drop.has(u.id));
+  if (keptUsers.length !== users.length) {
+    lsSet(STORAGE_KEYS.USERS, JSON.stringify(keptUsers));
+    changed = true;
+  }
+
+  const posts = cachedJson(STORAGE_KEYS.POSTS, null);
+  if (Array.isArray(posts)) {
+    const nextPosts = posts.filter(p => !drop.has(p.authorId)).map(p => {
+      let dirty = false;
+      const likes = Array.isArray(p.likes) ? p.likes.filter(id => !drop.has(id)) : p.likes;
+      if (Array.isArray(likes) && likes.length !== p.likes.length) dirty = true;
+      const reposts = Array.isArray(p.reposts) ? p.reposts.filter(id => !drop.has(id)) : p.reposts;
+      if (Array.isArray(reposts) && reposts.length !== p.reposts.length) dirty = true;
+      const comments = Array.isArray(p.comments)
+        ? p.comments.filter(c => !drop.has(c.userId)).map(c => (Array.isArray(c.likes) && c.likes.some(id => drop.has(id))
+          ? { ...c, likes: c.likes.filter(id => !drop.has(id)) } : c))
+        : p.comments;
+      if (Array.isArray(comments) && (comments.length !== p.comments.length || comments.some((c, i) => c !== p.comments[i]))) dirty = true;
+      let votes = p.votes;
+      if (votes && typeof votes === 'object' && Object.keys(votes).some(id => drop.has(id))) {
+        votes = Object.fromEntries(Object.entries(votes).filter(([id]) => !drop.has(id)));
+        dirty = true;
+      }
+      return dirty ? { ...p, likes, reposts, comments, votes } : p;
+    });
+    if (nextPosts.length !== posts.length || nextPosts.some((p, i) => p !== posts[i])) {
+      lsSet(STORAGE_KEYS.POSTS, JSON.stringify(nextPosts));
+      changed = true;
+    }
+  }
+
+  const follows = readJson(STORAGE_KEYS.FOLLOWS, null);
+  if (follows && typeof follows === 'object') {
+    let fDirty = false;
+    const nextFollows = {};
+    for (const [followerId, list] of Object.entries(follows)) {
+      if (drop.has(followerId)) { fDirty = true; continue; }
+      const filtered = Array.isArray(list) ? list.filter(id => !drop.has(id)) : list;
+      if (Array.isArray(filtered) && filtered.length !== list.length) fDirty = true;
+      nextFollows[followerId] = filtered;
+    }
+    if (fDirty) { lsSet(STORAGE_KEYS.FOLLOWS, JSON.stringify(nextFollows)); changed = true; }
+  }
+
+  const msgs = readJson(STORAGE_KEYS.MESSAGES, null);
+  if (Array.isArray(msgs)) {
+    const nextMsgs = msgs.filter(m => !drop.has(m.fromUserId) && !drop.has(m.toUserId));
+    if (nextMsgs.length !== msgs.length) { lsSet(STORAGE_KEYS.MESSAGES, JSON.stringify(nextMsgs)); changed = true; }
+  }
+
+  const notifs = cachedJson(STORAGE_KEYS.NOTIFICATIONS, null);
+  if (Array.isArray(notifs)) {
+    const nextNotifs = notifs.filter(n => !drop.has(n.fromUserId) && !drop.has(n.targetUserId));
+    if (nextNotifs.length !== notifs.length) { lsSet(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(nextNotifs)); changed = true; }
+  }
+
+  const rankings = readJson(STORAGE_KEYS.RANKINGS, null);
+  if (rankings && typeof rankings === 'object' && Object.keys(rankings).some(id => drop.has(id))) {
+    const nextRankings = Object.fromEntries(Object.entries(rankings).filter(([id]) => !drop.has(id)));
+    lsSet(STORAGE_KEYS.RANKINGS, JSON.stringify(nextRankings));
+    changed = true;
+  }
+
+  const playlists = readJson(STORAGE_KEYS.PLAYLISTS, null);
+  if (Array.isArray(playlists)) {
+    const nextPlaylists = playlists.filter(pl => !drop.has(pl.authorId));
+    if (nextPlaylists.length !== playlists.length) { lsSet(STORAGE_KEYS.PLAYLISTS, JSON.stringify(nextPlaylists)); changed = true; }
+  }
+
+  drop.forEach(id => {
+    try { localStorage.removeItem(STORAGE_KEYS.ANSWERS_PREFIX + id); } catch { /* ignore */ }
+  });
+
+  return changed;
+}
+
+export const removeUserCache = (userId) => removeUsersFromCache([userId]);
+
+/** Remove cached remote accounts that are no longer present in the server's active profiles list. */
+export function pruneRemoteProfiles(activeIds, keepId) {
+  const active = new Set(activeIds || []);
+  const stale = getAllUsers().filter(u => isAccountUuid(u.id) && u.id !== keepId && !active.has(u.id)).map(u => u.id);
+  return stale.length ? removeUsersFromCache(stale) : false;
+}
+
 // Who is an admin (profile ids, from supabase/010_admin_badge.sql): shown as a wrench by the name
 const ADMIN_IDS_KEY = 'rmsn_admin_ids_v1';
 export function setAdminIds(ids) {

@@ -388,19 +388,19 @@ export function renderPostCard(post, options = {}) {
       ${linkHtml}
 
       <div class="post-actions">
-        <button class="btn-post-action${liked ? ' liked' : ''}" onclick="window._likePost('${post.id}', this)">
+        <button class="btn-post-action btn-action-like${liked ? ' liked' : ''}" onclick="window._likePost('${post.id}', this)">
           ${liked ? ICONS.heartFilled : ICONS.heartEmpty}
           <span class="like-count" role="button" tabindex="0" title="Ver quem curtiu" onclick="event.stopPropagation();window._showPostPeople('${post.id}', 'likes')">${(post.likes || []).length}</span>
         </button>
-        <button class="btn-post-action" onclick="window._toggleComments('${post.id}', this, event)">
+        <button class="btn-post-action btn-action-comment" onclick="window._toggleComments('${post.id}', this, event)">
           ${ICONS.chat}
           <span class="comment-count">${(post.comments || []).length}</span>
         </button>
-        <button class="btn-post-action${reposted ? ' reposted' : ''}" onclick="window._repostPost('${post.id}', this)">
+        <button class="btn-post-action btn-action-repost${reposted ? ' reposted' : ''}" onclick="window._repostPost('${post.id}', this)">
           ${ICONS.repost || ICONS.refresh}
           <span class="repost-count" role="button" tabindex="0" title="Ver quem repostou" onclick="event.stopPropagation();window._showPostPeople('${post.id}', 'reposts')">${(post.reposts || []).length}</span>
         </button>
-        <button class="btn-post-action${bookmarked ? ' bookmarked' : ''}" onclick="window._bookmarkPost('${post.id}')">
+        <button class="btn-post-action btn-action-bookmark${bookmarked ? ' bookmarked' : ''}" onclick="window._bookmarkPost('${post.id}')">
           ${(bookmarked ? ICONS.bookmarkFilled : ICONS.bookmark) || ICONS.attach}
         </button>
       </div>
@@ -663,13 +663,13 @@ export function forgetCreatorSizes(attached = []) {
 
 /**
  * Inline style that gives a single post photo its own shape before it loads: the box follows the photo's
- * proportion and narrows so its height stays under --post-photo-max (polish.css). Past 1:2 (tall) or 2:1
- * (wide) the box stops at that limit and the photo is contained in it. '' leaves the CSS 4/3 contain box (posts without dimensions).
+ * proportion and narrows so its height stays under --post-photo-max (polish.css). Past 3:4 (tall) or 2:1
+ * (wide) the box stops at that limit (Threads/X style) and object-fit: cover fills it without letterbox bars.
  */
 export function postPhotoStyle(post) {
   if (!(post.width > 0 && post.height > 0)) return '';
   const r = post.width / post.height;
-  const [w, h] = r < 0.5 ? [1, 2] : r > 2 ? [2, 1] : [post.width, post.height];
+  const [w, h] = r < 0.75 ? [3, 4] : r > 2 ? [2, 1] : [post.width, post.height];
   return `aspect-ratio: ${w} / ${h}; width: min(100%, calc(var(--post-photo-max) * ${w} / ${h})); min-height: 0`;
 }
 
@@ -1518,12 +1518,21 @@ window._openPhotoViewer = (urls, start = 0, fromEl = null) => {
     else if (b?.hasAttribute('data-zoom-reset')) setZoom(1, undefined, undefined, true);
     else if (b?.hasAttribute('data-download')) {
       const src = list[i];
+      const saveNative = window.Capacitor?.Plugins?.SaveImage?.save;
       try {
         const res = await fetch(src);
+        if (!res.ok) throw new Error('fetch');
         const blob = await res.blob();
-        const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+        const ext = (blob.type.split('/')[1] || 'png').split('+')[0].replace('jpeg', 'jpg');
         await downloadBlob(blob, `redemusica-imagem.${ext}`);
       } catch {
+        if (window.Capacitor?.isNativePlatform?.() && saveNative && src.startsWith('https://')) {
+          try {
+            const res = await saveNative({ url: src, filename: 'redemusica-imagem.jpg' });
+            if (res?.saved) window.showDoodleToast?.('Imagem salva na galeria.');
+            return;
+          } catch { /* fall through */ }
+        }
         window.open(src, '_blank', 'noopener');
       }
     }

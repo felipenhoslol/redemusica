@@ -268,14 +268,32 @@ export async function renderRankingStory(ranking, items, username) {
   return canvas;
 }
 
-const isMobileDevice = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || !!window.Capacitor?.isNativePlatform?.();
+const isNativeApp = () => !!window.Capacitor?.isNativePlatform?.();
+const isMobileDevice = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || isNativeApp();
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error || new Error('read failed'));
+    reader.readAsDataURL(blob);
+  });
+}
 
 /**
- * Download a Blob as a file, using native Web Share on mobile (since <a download> fails on iOS/Android WebViews)
+ * Download a Blob as a file, using the native SaveImage plugin inside the Android app,
+ * Web Share on mobile browsers (since <a download> fails on iOS/Android WebViews),
  * and falling back to an <a download> link on desktop.
  */
 export async function downloadBlob(blob, filename = 'imagem.png') {
   if (!blob) throw new Error('empty blob');
+  const saveNative = window.Capacitor?.Plugins?.SaveImage?.save;
+  if (isNativeApp() && saveNative) {
+    const data = await blobToDataUrl(blob);
+    const res = await saveNative({ data, filename, mimeType: blob.type || 'image/png' });
+    if (res?.saved) window.showDoodleToast?.('Imagem salva na galeria.');
+    return;
+  }
   const file = typeof File !== 'undefined' ? new File([blob], filename, { type: blob.type || 'image/png' }) : null;
   if (isMobileDevice() && file && navigator.canShare?.({ files: [file] })) {
     try {
@@ -294,7 +312,7 @@ export async function downloadBlob(blob, filename = 'imagem.png') {
   if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
     window.open(url, '_blank', 'noopener');
   }
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  setTimeout(() => URL.revokeObjectURL(url), 60000)?.unref?.();
 }
 
 /** canvas → PNG file download. Refuses a canvas that didn't paint (its opaque background is missing). */

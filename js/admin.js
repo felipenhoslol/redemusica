@@ -3,6 +3,8 @@
 import { esc } from './dom.js';
 import * as sb from './supabase.js';
 import { auth } from './auth.js';
+import * as Storage from './storage.js';
+import { pullNow, refreshProfiles } from './sync.js';
 import { showToast } from './profile.js';
 import { toISODate, validateExcerpt, clearLyricCache, MAX_EXCERPT_CHARS } from './dailyLyric.js';
 import { mountTabIndicator, tabDirection, animatePanel } from './tabs.js';
@@ -395,6 +397,8 @@ function bindEvents() {
       return withBusy(btn, async () => {
         await sb.adminUpdateProfile(id, { banned: ban });
         const p = state.profiles.find(x => x.id === id); if (p) p.banned = ban;
+        if (ban) Storage.removeUserCache(id);
+        pullNow().catch(() => refreshProfiles({ force: true }).catch(() => {}));
         renderUsers();
         showToast(ban ? 'Usuário bloqueado.' : 'Usuário desbloqueado.');
       });
@@ -421,6 +425,8 @@ function bindEvents() {
         } else if (kind === 'account') {
           await sb.adminDeleteAccount(id);
           state.profiles = state.profiles.filter(p => p.id !== id);
+          Storage.removeUserCache(id);
+          pullNow().catch(() => refreshProfiles({ force: true }).catch(() => {}));
           renderUsers();
         } else if (kind === 'conversation') {
           const { userA, userB } = btn.dataset;

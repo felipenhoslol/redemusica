@@ -51,13 +51,13 @@ const Sync = await import('../js/sync.js');
 after(() => Sync.stopSync());
 
 test('postPhotoStyle: a caixa segue o formato da foto e estreita até caber na altura máxima', () => {
-  assert.equal(postPhotoStyle({ width: 900, height: 1600 }),
-    'aspect-ratio: 900 / 1600; width: min(100%, calc(var(--post-photo-max) * 900 / 1600)); min-height: 0');
+  assert.equal(postPhotoStyle({ width: 900, height: 1100 }),
+    'aspect-ratio: 900 / 1100; width: min(100%, calc(var(--post-photo-max) * 900 / 1100)); min-height: 0');
   assert.match(postPhotoStyle({ width: 1600, height: 900 }), /^aspect-ratio: 1600 \/ 900;/);
 });
 
-test('postPhotoStyle: foto mais alta que 1:2 fica numa caixa 1:2 (contida, sem cortar)', () => {
-  assert.match(postPhotoStyle({ width: 600, height: 1800 }), /^aspect-ratio: 1 \/ 2; width: min\(100%, calc\(var\(--post-photo-max\) \* 1 \/ 2\)\)/);
+test('postPhotoStyle: foto mais alta que 3:4 fica numa caixa 3:4 (estilo Threads/X)', () => {
+  assert.match(postPhotoStyle({ width: 600, height: 1800 }), /^aspect-ratio: 3 \/ 4; width: min\(100%, calc\(var\(--post-photo-max\) \* 3 \/ 4\)\)/);
 });
 
 test('postPhotoStyle: foto mais larga que 2:1 fica numa caixa 2:1 (contida, sem cortar)', () => {
@@ -84,7 +84,7 @@ test('composer: o tamanho da foto some ao tirá-la e depois de publicar (não ac
   assert.deepEqual(creatorImageSize('data:image/jpeg;base64,CCC'), {});
 });
 
-test('postPhotoStyle: sem dimensões (posts antigos) deixa a caixa 4:3 do CSS', () => {
+test('postPhotoStyle: sem dimensões (posts antigos) deixa o CSS dimensionar pela imagem natural', () => {
   assert.equal(postPhotoStyle({}), '');
   assert.equal(postPhotoStyle({ width: 800 }), '');
   assert.equal(postPhotoStyle({ width: 0, height: 600 }), '');
