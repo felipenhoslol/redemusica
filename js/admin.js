@@ -21,9 +21,7 @@ const state = {
   profiles: [],
   admins: [],
   userQuery: '',
-  editingUserId: null,
-  conversations: [],
-  conversationQuery: ''
+  editingUserId: null
 };
 
 let root = null;
@@ -56,8 +54,7 @@ function renderShell() {
   const tabs = [
     ['feedback', 'Feedback'],
     ['lyrics', 'Letras do dia'],
-    ['users', 'Usuários'],
-    ['conversations', 'Conversas']
+    ['users', 'Usuários']
   ];
   root.innerHTML = `
     <div class="admin-wrap">
@@ -75,9 +72,10 @@ function renderShell() {
   mountTabIndicator(root.querySelector('.admin-tabs'), { key: 'admin' });
 }
 
-const SECTION_ORDER = ['feedback', 'lyrics', 'users', 'conversations'];
+const SECTION_ORDER = ['feedback', 'lyrics', 'users'];
 
 async function loadSection(section) {
+  if (!SECTION_ORDER.includes(section)) section = 'feedback';
   const direction = tabDirection(SECTION_ORDER.indexOf(state.section), SECTION_ORDER.indexOf(section));
   state.section = section;
   root.querySelectorAll('[data-action="section"]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.section === section)));
@@ -90,9 +88,6 @@ async function loadSection(section) {
     } else if (section === 'lyrics') {
       state.lyrics = await sb.adminListLyrics();
       renderLyrics();
-    } else if (section === 'conversations') {
-      state.conversations = await sb.adminListConversations();
-      renderConversations();
     } else {
       [state.profiles, state.admins] = await Promise.all([sb.adminListProfiles(), sb.adminListAdmins()]);
       renderUsers();
@@ -229,14 +224,21 @@ function lyricRow(l) {
 function renderUsers() {
   const el = root.querySelector('#admin-section');
   const q = state.userQuery.trim().toLowerCase();
-  const list = q ? state.profiles.filter(p => p.name.toLowerCase().includes(q) || p.handle.toLowerCase().includes(q)) : state.profiles;
+  const list = q
+    ? state.profiles.filter(p =>
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.handle || '').toLowerCase().includes(q) ||
+      (p.email || '').toLowerCase().includes(q))
+    : state.profiles;
+  const needsSql018 = state.profiles.length > 0 && !('email' in state.profiles[0]);
 
   el.innerHTML = `
     <div class="admin-grid">
       <div class="admin-col">
+        ${needsSql018 ? `<div class="admin-empty">Para ver o e-mail cadastrado e alterar senhas direto por aqui, rode <strong>supabase/018_admin_users_manage.sql</strong> no SQL Editor do Supabase.</div>` : ''}
         <div class="admin-toolbar">
           <label class="admin-grow">Buscar
-            <input class="doodle-input" data-action="user-search" value="${esc(state.userQuery)}" placeholder="Nome ou @usuário">
+            <input class="doodle-input" data-action="user-search" value="${esc(state.userQuery)}" placeholder="Nome, @usuário ou e-mail">
           </label>
           <span class="admin-meta">${list.length} de ${state.profiles.length}</span>
         </div>
@@ -266,23 +268,43 @@ function userRow(p) {
   const editing = state.editingUserId === p.id;
   if (editing) {
     return `
-      <form class="admin-user editing" data-form="user" data-id="${p.id}" novalidate>
-        <div class="admin-row">
-          <label>Nome <input class="doodle-input" name="name" maxlength="60" value="${esc(p.name)}" required></label>
-          <label>Usuário <input class="doodle-input" name="handle" maxlength="25" value="${esc(p.handle)}" required></label>
-        </div>
-        <div class="form-error" data-form-error hidden></div>
-        <div class="admin-card-actions">
-          <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" data-action="user-cancel">Cancelar</button>
-          <button type="submit" class="doodle-btn doodle-btn-primary doodle-btn-sm">Salvar</button>
-        </div>
-      </form>`;
+      <div class="admin-user editing">
+        <form data-form="user" data-id="${p.id}" novalidate>
+          <div class="admin-row">
+            <label>Nome <input class="doodle-input" name="name" maxlength="60" value="${esc(p.name)}" required></label>
+            <label>Usuário <input class="doodle-input" name="handle" maxlength="25" value="${esc(p.handle)}" required></label>
+          </div>
+          ${p.email ? `<div class="admin-meta" style="margin-top:8px;">E-mail cadastrado: <strong>${esc(p.email)}</strong></div>` : ''}
+          <label style="margin-top:8px;">Bio
+            <textarea class="doodle-input" name="bio" rows="3" maxlength="500" placeholder="Sem bio">${esc(p.bio || '')}</textarea>
+          </label>
+          <div class="form-error" data-form-error hidden></div>
+          <div class="admin-card-actions">
+            <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" data-action="user-cancel">Cancelar</button>
+            <button type="submit" class="doodle-btn doodle-btn-primary doodle-btn-sm">Salvar perfil</button>
+          </div>
+        </form>
+        <form class="admin-user-pass" data-form="user-password" data-id="${p.id}" novalidate>
+          <div class="admin-row">
+            <label class="admin-grow">Nova senha (mín. 8 caracteres)
+              <input class="doodle-input" type="password" name="password" minlength="8" autocomplete="new-password" placeholder="Digite a nova senha" required>
+            </label>
+            <button type="submit" class="doodle-btn doodle-btn-secondary doodle-btn-sm">Definir senha</button>
+          </div>
+          <div class="form-error" data-form-error hidden></div>
+          ${p.email ? `<div class="admin-card-actions" style="margin-top:8px;">
+            <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" data-action="user-reset-email" data-email="${esc(p.email)}">Enviar e-mail de redefinição</button>
+          </div>` : ''}
+        </form>
+      </div>`;
   }
   return `
     <div class="admin-user ${p.banned ? 'is-banned' : ''}">
       <div class="admin-user-main">
         <b>${esc(p.name)}</b> <span class="admin-meta">${esc(p.handle)}</span>
         ${p.banned ? '<span class="admin-chip admin-chip-bug">Bloqueado</span>' : ''}
+        ${p.email ? `<div class="admin-meta admin-user-email">${esc(p.email)}</div>` : ''}
+        ${p.bio ? `<div class="admin-meta admin-user-bio">${esc(p.bio)}</div>` : ''}
         <div class="admin-meta">Desde ${new Date(p.created_at).toLocaleDateString('pt-BR')}</div>
       </div>
       <div class="admin-card-actions">
@@ -291,46 +313,6 @@ function userRow(p) {
           <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm ${p.banned ? '' : 'admin-danger'}" data-action="user-ban" data-id="${p.id}" data-banned="${p.banned}">${p.banned ? 'Desbloquear' : 'Bloquear'}</button>
           <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm admin-danger" data-action="delete" data-kind="account" data-id="${p.id}">Excluir conta</button>
         `}
-      </div>
-    </div>`;
-}
-
-// ──────────────────────────────────────────
-// CONVERSATIONS
-// ──────────────────────────────────────────
-
-function renderConversations() {
-  const el = root.querySelector('#admin-section');
-  const q = state.conversationQuery.trim().toLowerCase();
-  const list = q
-    ? state.conversations.filter(c =>
-      c.user_a_name.toLowerCase().includes(q) || c.user_a_handle.toLowerCase().includes(q) ||
-      c.user_b_name.toLowerCase().includes(q) || c.user_b_handle.toLowerCase().includes(q))
-    : state.conversations;
-
-  el.innerHTML = `
-    <div class="admin-col">
-      <div class="admin-toolbar">
-        <label class="admin-grow">Buscar conversa
-          <input class="doodle-input" data-action="conversation-search" value="${esc(state.conversationQuery)}" placeholder="Nome ou @usuário">
-        </label>
-        <span class="admin-meta">${list.length} de ${state.conversations.length}</span>
-      </div>
-      ${list.length ? list.map(conversationRow).join('') : `<div class="admin-empty">Nenhuma conversa encontrada.</div>`}
-    </div>`;
-}
-
-function conversationRow(c) {
-  return `
-    <div class="admin-user">
-      <div class="admin-user-main">
-        <b>${esc(c.user_a_name)}</b> <span class="admin-meta">${esc(c.user_a_handle)}</span>
-        <span class="admin-meta">↔</span>
-        <b>${esc(c.user_b_name)}</b> <span class="admin-meta">${esc(c.user_b_handle)}</span>
-        <div class="admin-meta">${c.message_count} ${c.message_count === 1 ? 'mensagem' : 'mensagens'} · ${fmtDateTime(c.last_at)}${c.last_preview ? ` · "${esc(c.last_preview)}"` : ''}</div>
-      </div>
-      <div class="admin-card-actions">
-        <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm admin-danger" data-action="delete" data-kind="conversation" data-user-a="${c.user_a}" data-user-b="${c.user_b}">Apagar conversa</button>
       </div>
     </div>`;
 }
@@ -392,6 +374,14 @@ function bindEvents() {
 
     if (action === 'user-edit') { state.editingUserId = id; return renderUsers(); }
     if (action === 'user-cancel') { state.editingUserId = null; return renderUsers(); }
+    if (action === 'user-reset-email') {
+      const email = btn.dataset.email;
+      if (!email) return;
+      return withBusy(btn, async () => {
+        await sb.sendPasswordReset(email);
+        showToast(`Link de redefinição enviado para ${email}.`);
+      });
+    }
     if (action === 'user-ban') {
       const ban = btn.dataset.banned !== 'true';
       return withBusy(btn, async () => {
@@ -428,11 +418,6 @@ function bindEvents() {
           Storage.removeUserCache(id);
           pullNow().catch(() => refreshProfiles({ force: true }).catch(() => {}));
           renderUsers();
-        } else if (kind === 'conversation') {
-          const { userA, userB } = btn.dataset;
-          await sb.adminDeleteConversation(userA, userB);
-          state.conversations = state.conversations.filter(c => !(c.user_a === userA && c.user_b === userB));
-          renderConversations();
         }
         showToast('Excluído.');
       });
@@ -465,13 +450,6 @@ function bindEvents() {
       const pos = el.selectionStart;
       renderUsers();
       const again = tab.querySelector('[data-action="user-search"]');
-      again?.focus(); again?.setSelectionRange(pos, pos);
-    }
-    if (el.dataset.action === 'conversation-search') {
-      state.conversationQuery = el.value;
-      const pos = el.selectionStart;
-      renderConversations();
-      const again = tab.querySelector('[data-action="conversation-search"]');
       again?.focus(); again?.setSelectionRange(pos, pos);
     }
     if (el.name === 'excerpt') {
@@ -513,14 +491,29 @@ function bindEvents() {
     if (form.dataset.form === 'user') {
       const name = (data.name || '').trim();
       const handle = '@' + (data.handle || '').trim().replace(/^@/, '').toLowerCase();
+      const bio = (data.bio || '').trim().slice(0, 500);
       if (!name) return formError(form, 'Informe o nome.');
       if (!/^@[a-z0-9_.]{2,24}$/.test(handle)) return formError(form, 'Usuário: 2 a 24 letras minúsculas, números, "_" ou ".".');
       return withBusy(submit, async () => {
-        await sb.adminUpdateProfile(form.dataset.id, { name, handle });
-        const p = state.profiles.find(x => x.id === form.dataset.id); if (p) Object.assign(p, { name, handle });
+        await sb.adminUpdateProfile(form.dataset.id, { name, handle, bio: bio || null });
+        const p = state.profiles.find(x => x.id === form.dataset.id); if (p) Object.assign(p, { name, handle, bio });
+        Storage.updateUser(form.dataset.id, { name, handle, bio }, { silent: true });
+        if (form.dataset.id === auth.user?.id) window._refreshSidebarUser?.();
+        refreshProfiles({ force: true }).catch(() => {});
         state.editingUserId = null;
         renderUsers();
         showToast('Usuário atualizado.');
+      });
+    }
+
+    if (form.dataset.form === 'user-password') {
+      const password = data.password || '';
+      if (password.length < 8) return formError(form, 'A senha precisa ter pelo menos 8 caracteres.');
+      if (password.length > 72) return formError(form, 'A senha pode ter no máximo 72 caracteres.');
+      return withBusy(submit, async () => {
+        await sb.adminSetUserPassword(form.dataset.id, password);
+        form.reset();
+        showToast('Senha alterada.');
       });
     }
 

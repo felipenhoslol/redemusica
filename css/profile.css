@@ -1251,9 +1251,13 @@
 @media (prefers-reduced-motion: reduce) { .np-wave i { animation: none; transform: scaleY(.5); } }
 
 /* Avaliações no perfil: lista (capa, música, artista, origem, nota) */
+.rating-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.rating-filters .pill-btn span { opacity: .75; font-variant-numeric: tabular-nums; }
 .rating-list { display: flex; flex-direction: column; }
 .rating-row { padding: 10px 4px; }
-.rating-origin { flex-shrink: 0; font-size: var(--fs-detail); color: var(--text-2); }
+.rating-origin { flex-shrink: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-detail); color: var(--text-2); }
+.rating-cover-round { border-radius: 50%; }
+.rating-row .search-cover-empty { display: grid; place-items: center; color: var(--text-2); }
 .rating-value {
   flex-shrink: 0; min-width: 48px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px;
   font-weight: 800; font-size: var(--fs-text); color: var(--star); font-variant-numeric: tabular-nums;

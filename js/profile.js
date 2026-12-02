@@ -5,8 +5,9 @@ import { ICONS } from './icons.js';
 import { renderPostCard } from './feed.js';
 import { openSearchModalForFeaturedSong } from './ui.js';
 import { getArtistImage } from './lastfm.js';
-import { presenceOf, fetchReviewsBy } from './sync.js';
+import { presenceOf, fetchReviewsBy, fetchPostsBy, fetchRankingsBy } from './sync.js';
 import { mergeRatings } from './ratings.js';
+import { openRankingView } from './rankingCard.js';
 import { mountTabIndicator, tabDirection, animatePanel } from './tabs.js';
 import { growFrom, stagger } from './motion.js';
 import { BIO_FONTS, bioFont, bioFontStyle } from './bioFonts.js';
@@ -471,35 +472,107 @@ function loadProfileTab(tabId, userId) {
   }
 }
 
-// Ratings this person gave (post notes + challenge notes), newest first, 20 at a time.
-// shortcut: post notes come from the cached feed (last 150 posts), fetch the author's posts if older ones must show.
+// Ratings this person gave across the site (posts, challenges, albums, artists, tracks), newest first.
 const RATINGS_PAGE = 20;
+const ratingOriginLabel = (item) => {
+  if (item.source === 'post') return 'Post';
+  if (item.source === 'challenge') return 'Desafio';
+  if (item.source === 'album') return `Álbum · ${item.itemCount || 0} faixas`;
+  if (item.source === 'artist') return `Artista · ${item.itemCount || 0} itens`;
+  if (item.source === 'track') return item.albumTitle ? `Faixa · ${item.albumTitle}` : 'Faixa';
+  if (item.source === 'album_item') return 'Álbum';
+  if (item.source === 'ep') return 'EP';
+  if (item.source === 'single') return 'Single';
+  return 'Avaliação';
+};
+
 function ratingRowHtml(item) {
   const s = item.song;
-  const track = { title: s.title, artist: s.artist, artwork: s.artwork, previewUrl: s.previewUrl };
+  const cover = s.artwork
+    ? `<img class="search-cover${item.kind === 'artist' ? ' rating-cover-round' : ''}" src="${safeUrl(s.artwork)}" alt="" loading="lazy">`
+    : `<span class="search-cover search-cover-empty${item.kind === 'artist' ? ' rating-cover-round' : ''}"${item.kind === 'artist' ? ` data-artist-img="${esc(s.title)}"` : ''} aria-hidden="true">${item.kind === 'artist' ? ICONS.profile : (item.kind === 'playlist' ? ICONS.playlist : ICONS.disc)}</span>`;
+  const titleAttr = item.ranking ? 'Ver ranking completo' : item.kind === 'song' ? 'Ouvir prévia' : (item.kind === 'playlist' ? 'Ver playlist' : 'Ver post');
   return `
-    <div class="search-row rating-row" role="button" tabindex="0" onclick="window._playTrack(${jsArg(track)})"
-      onkeydown="if(event.key==='Enter')this.click()" title="Ouvir prévia">
-      ${s.artwork ? `<img class="search-cover" src="${safeUrl(s.artwork)}" alt="" loading="lazy">` : '<span class="search-cover-empty" aria-hidden="true"></span>'}
+    <div class="search-row rating-row" role="button" tabindex="0" data-rating-id="${esc(item.id)}"
+      onkeydown="if(event.key==='Enter')this.click()" title="${titleAttr}">
+      ${cover}
       <div class="search-row-text">
         <div class="search-row-title">${esc(s.title)}</div>
         <div class="search-row-sub">${esc(s.artist || 'Artista desconhecido')}</div>
       </div>
-      <span class="rating-origin">${item.source === 'post' ? 'Post' : 'Desafio'}</span>
+      <span class="rating-origin">${esc(ratingOriginLabel(item))}</span>
       <span class="rating-value" aria-label="Nota ${item.rating.toFixed(1)}">${ICONS.star}${item.rating.toFixed(1)}</span>
     </div>`;
 }
 
 function renderRatingsList(el, userId) {
+  const isMe = userId === Storage.getActiveUser()?.id;
   let shown = RATINGS_PAGE;
+  let filter = 'tudo';
   let items = [];
+
+  const isOtherKind = (it) => it.kind !== 'song' && it.kind !== 'album' && it.kind !== 'artist';
+  const matchesFilter = (it) => {
+    if (filter === 'tudo') return true;
+    if (filter === 'musicas') return it.kind === 'song';
+    if (filter === 'albuns') return it.kind === 'album';
+    if (filter === 'artistas') return it.kind === 'artist';
+    if (filter === 'outros') return isOtherKind(it);
+    return true;
+  };
+
   const draw = () => {
     if (!items.length) {
       el.innerHTML = `<div class="empty-state"><div class="empty-state-title">Sem avaliações ainda</div></div>`;
       return;
     }
-    el.innerHTML = `<div class="rating-list">${items.slice(0, shown).map(ratingRowHtml).join('')}</div>
-      ${items.length > shown ? '<button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm rating-more">Ver mais</button>' : ''}`;
+    const filtered = items.filter(matchesFilter);
+    const counts = {
+      tudo: items.length,
+      musicas: items.filter(i => i.kind === 'song').length,
+      albuns: items.filter(i => i.kind === 'album').length,
+      artistas: items.filter(i => i.kind === 'artist').length,
+      outros: items.filter(isOtherKind).length
+    };
+    const pills = [
+      ['tudo', 'Tudo'],
+      ['musicas', 'Músicas'],
+      ['albuns', 'Álbuns'],
+      ['artistas', 'Artistas'],
+      ['outros', 'Outros']
+    ].filter(([k]) => k === 'tudo' || counts[k] > 0);
+
+    el.innerHTML = `
+      ${pills.length > 2 ? `<div class="rating-filters">${pills.map(([k, label]) => `
+        <button type="button" class="pill-btn${filter === k ? ' active' : ''}" data-rating-filter="${k}">${label} <span>${counts[k]}</span></button>`).join('')}
+      </div>` : ''}
+      ${filtered.length ? `<div class="rating-list">${filtered.slice(0, shown).map(ratingRowHtml).join('')}</div>`
+        : `<div class="empty-state"><div class="empty-state-title">Nada nessa categoria ainda</div></div>`}
+      ${filtered.length > shown ? '<button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm rating-more">Ver mais</button>' : ''}`;
+
+    hydrateArtistImages(el, userId);
+
+    el.querySelectorAll('[data-rating-filter]').forEach(b => b.addEventListener('click', () => {
+      filter = b.dataset.ratingFilter;
+      shown = RATINGS_PAGE;
+      draw();
+    }));
+    el.querySelectorAll('.rating-row').forEach(row => row.addEventListener('click', () => {
+      const item = items.find(i => i.id === row.dataset.ratingId);
+      if (!item) return;
+      if (item.ranking) {
+        const own = isMe && Boolean(Storage.getRanking(item.ranking.key, userId));
+        const posted = own && Boolean(item.ranking.postedUpdatedAt && item.ranking.postedUpdatedAt === item.ranking.updatedAt);
+        openRankingView(item.ranking, { own, posted });
+      } else if (item.kind === 'song') {
+        const s = item.song;
+        window._playTrack?.({ title: s.title, artist: s.artist, artwork: s.artwork, previewUrl: s.previewUrl });
+      } else if (item.kind === 'playlist' && item.playlistId && Storage.getPlaylistById(item.playlistId)) {
+        window._goToSharedPlaylist?.(item.playlistId);
+      } else if (item.postId) {
+        window._openPostView?.(item.postId);
+      }
+    }));
     el.querySelector('.rating-more')?.addEventListener('click', () => {
       const from = shown;
       shown += RATINGS_PAGE;
@@ -507,14 +580,26 @@ function renderRatingsList(el, userId) {
       stagger([...el.querySelectorAll('.rating-row')].slice(from));
     });
   };
-  const build = (remote) => { items = mergeRatings(Storage.getFeedPosts('all'), [...remote, ...Storage.getLocalReviewsBy(userId)], userId); };
-  build([]);
+
+  const withPlaylist = (p) => (!p.playlist && p.playlistId
+    ? { ...p, playlist: Storage.getPlaylistById(p.playlistId) || null }
+    : p);
+
+  const build = (remoteReviews, remotePosts, remoteRankings) => {
+    const allPosts = [...Storage.getFeedPosts('all'), ...remotePosts];
+    const seenPosts = new Set();
+    const dedupedPosts = allPosts.filter(p => !seenPosts.has(p.id) && seenPosts.add(p.id)).map(withPlaylist);
+    const allReviews = [...remoteReviews, ...Storage.getLocalReviewsBy(userId)];
+    const allRankings = [...remoteRankings, ...Storage.getUserRankings(userId)];
+    items = mergeRatings(dedupedPosts, allReviews, userId, allRankings);
+  };
+  build([], [], []);
   draw();
-  fetchReviewsBy(userId).then(remote => {
-    if (!remote.length || !el.isConnected) return;
-    const before = items.map(i => i.id).join();
-    build(remote);
-    if (items.map(i => i.id).join() !== before) draw();
+  Promise.all([fetchReviewsBy(userId), fetchPostsBy(userId), fetchRankingsBy(userId)]).then(([remoteReviews, remotePosts, remoteRankings]) => {
+    if ((!remoteReviews.length && !remotePosts.length && !remoteRankings.length) || !el.isConnected) return;
+    const before = items.map(i => `${i.id}:${i.rating}`).join();
+    build(remoteReviews, remotePosts, remoteRankings);
+    if (items.map(i => `${i.id}:${i.rating}`).join() !== before) draw();
   });
 }
 

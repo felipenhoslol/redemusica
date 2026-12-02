@@ -52,7 +52,8 @@ async function applySession(session) {
   ensureAccountUser({
     id: session.user.id,
     name: profile?.name || known?.name || session.user.user_metadata?.name || (session.user.email || 'você').split('@')[0],
-    handle: profile?.handle || known?.handle || ('@' + (session.user.user_metadata?.handle || 'voce'))
+    handle: profile?.handle || known?.handle || ('@' + (session.user.user_metadata?.handle || 'voce')),
+    extras: profile?.extras || null
   });
   return auth;
 }

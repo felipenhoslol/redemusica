@@ -7,7 +7,7 @@ import { initStorage, getActiveUser, getAllUsers, getUserById,
          getUnreadNotificationCount, getUnreadMessageCount, getFeedPosts, getChallengeAnswers,
          getActiveChallengeId, getChallengeAnswers as getAnswers,
          updateUserMusicStats, updateUser, addAdminId, getAllPlaylists, getPlaylistById, publishChallengeAnswers,
-         getFollowers, getFollowing } from './storage.js';
+         getFollowers, getFollowing, getUserRankings, getLocalReviewsBy } from './storage.js';
 
 import { globalAudio } from './audio.js';
 import { ICONS } from './icons.js';
@@ -157,6 +157,10 @@ async function openProfileFromLink() {
 // New data from the server: redraw what's on screen, unless the person is typing in it
 // (exported for tools/perf/new-posts.js, which fakes an arrival)
 export function refreshFromServer() {
+  if (document.getElementById('notif-overlay')?.classList.contains('active')) {
+    const panel = document.getElementById('notif-panel-content');
+    if (panel) renderNotificationsPanel(panel);
+  }
   renderNotifBadge();
   showNotificationPopups();
   renderChatBadge();
@@ -262,7 +266,9 @@ const TAB_SIGNATURES = {
   profile: () => {
     const uid = currentProfileUserId;
     return JSON.stringify([profileUserSignature(getUserById(uid)), getFollowers(uid).length, getFollowing(uid).length,
-      postsSignature(getFeedPosts('all').filter(p => p.authorId === uid))]);
+      postsSignature(getFeedPosts('all').filter(p => p.authorId === uid)),
+      getUserRankings(uid).map(r => [r.key, r.updatedAt, r.items?.length || 0]),
+      getLocalReviewsBy(uid).map(r => [r.challengeId, r.targetUserId, r.questionId, r.rating, r.updatedAt])]);
   }
 };
 

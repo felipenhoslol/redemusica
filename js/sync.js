@@ -293,6 +293,7 @@ export function pullMessages() {
     }
     const all = full ? Storage.replaceMessagesCache(me, incoming, [...pendingMessages]) : Storage.addMessagesToCache(me, incoming);
     Storage.seedChatRead(me, all); // first sync on this browser: history counts as read
+    Storage.syncChatReadFromServer(me, all); // messages read on another device count as read here too
     Storage.mergeRemoteNotifications(me, buildMessageNotifications(all), 'messages');
 
     const signature = all.map(m => `${m.id}:${m.edited ? 1 : 0}:${m.text.length}:${m.readAt ? 1 : 0}`).join(',');
@@ -314,6 +315,7 @@ function buildMessageNotifications(messages) {
   });
   return [...latest.values()].map(m => ({
     id: `message:${m.id}`, type: 'message', fromUserId: m.fromUserId, createdAt: m.createdAtIso,
+    read: Boolean(m.readAt),
     text: 'te enviou uma mensagem',
     preview: snippet(m.text) || (m.song ? `Música: ${m.song.title}` : m.imageUrl ? 'Imagem' : m.gifUrl ? 'GIF' : '')
   }));
@@ -969,6 +971,24 @@ export async function fetchReviewsBy(userId, limit = 200) {
   } catch (err) { if (isMissingTable(err)) reviewsTable = false; return []; }
 }
 
+/** Posts by `userId` (used on profile so ratings older than the 150-post feed window still show). */
+export async function fetchPostsBy(userId, limit = 100) {
+  if (!me || disabled || !isAccountId(userId)) return [];
+  try {
+    const rows = await fetchPosts(getSupabase(), q => q.eq('author_id', userId).order('created_at', { ascending: false }).limit(limit));
+    return rows.map(fromRow);
+  } catch { return []; }
+}
+
+/** Star rankings (albums & artists) by `userId` (covers profiles of people you don't follow yet). */
+export async function fetchRankingsBy(userId) {
+  if (!me || disabled || !rankingsTable || !isAccountId(userId)) return [];
+  try {
+    const rows = await must(getSupabase().from('star_rankings').select('user_id, key, body, updated_at').eq('user_id', userId));
+    return (rows || []).map(r => cleanRanking({ ...(r.body || {}), key: r.key, updatedAt: r.body?.updatedAt || r.updated_at })).filter(Boolean);
+  } catch (err) { if (isMissingTable(err)) rankingsTable = false; return []; }
+}
+
 /** People whose name or @handle contains the term. */
 export async function searchPeople(q, limit = 30) {
   const term = cleanTerm(q.replace(/^@/, ''));
@@ -1176,7 +1196,10 @@ const hooks = {
   }
 };
 
-const onVisible = () => { if (document.visibilityState === 'visible') { heartbeat(); pullNow(); pullMessages(); } };
+const onVisible = () => {
+  if (document.visibilityState === 'visible') { heartbeat(); pullNow(); pullMessages(); }
+  else if (profileDirty) { clearTimeout(profileTimer); pushProfile(); }
+};
 
 /**
  * Start mirroring the feed for a signed-in account.

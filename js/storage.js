@@ -268,7 +268,8 @@ export function upsertPostsCache(posts) {
 export const PROFILE_EXTRA_KEYS = [
   'instagram', 'twitter', 'lastfm', 'socials', 'featuredSong', 'songShowcase', 'pinnedPostId', 'bioFont',
   'topArtist', 'topArtistsMonth', 'topTracksMonth', 'musicService', 'spotifyUsername', 'spotifyConnected',
-  'musicPeriod', 'musicPeriodLabel', 'musicProfileUrl', 'musicSyncedAt', 'challengeAnswers', 'easterEgg2016'
+  'musicPeriod', 'musicPeriodLabel', 'musicProfileUrl', 'musicSyncedAt', 'challengeAnswers', 'easterEgg2016',
+  'notifReadAt', 'notifReadIds'
 ];
 
 /**
@@ -280,6 +281,7 @@ export const PROFILE_EXTRA_KEYS = [
 // keep only the shapes the app expects (a wrong type would break the profile page for everyone)
 const EXTRA_ARRAY_KEYS = new Set(['songShowcase', 'topArtistsMonth', 'topTracksMonth']);
 const EXTRA_OBJECT_KEYS = new Set(['socials', 'featuredSong', 'challengeAnswers']);
+const isoMs = (v) => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? Date.parse(v) : 0);
 function cleanExtra(key, value) {
   if (value === null || value === undefined) return null;
   const isObject = typeof value === 'object' && !Array.isArray(value);
@@ -288,17 +290,31 @@ function cleanExtra(key, value) {
   if (key === 'topArtist') return isObject || typeof value === 'string' ? value : null;
   if (key === 'spotifyConnected') return Boolean(value);
   if (key === 'easterEgg2016') return value === true ? true : null; // a string "false" must not count
+  if (key === 'notifReadAt') return isoMs(value) > 0 ? value.slice(0, 40) : null;
+  if (key === 'notifReadIds') return Array.isArray(value) ? value.filter(x => typeof x === 'string' && x.length <= 120).slice(-60) : [];
   if (typeof value === 'number') return value;
   return typeof value === 'string' ? value.slice(0, 500) : null;
 }
 
 export function mergeRemoteProfiles(profiles, opts = {}) {
   const users = getAllUsers();
+  const activeId = getActiveUserId();
+  let activeNotifChanged = false;
   profiles.forEach(p => {
-    if (p.id === opts.skipId) return;
     const existing = users.find(u => u.id === p.id);
-    const initial = (p.name || '?').trim()[0]?.toUpperCase() || '?';
     const full = 'extras' in p; // the 003 columns exist on the server
+    if (p.id === opts.skipId) {
+      if (full && existing && p.id === activeId) {
+        const extras = p.extras || {};
+        const remoteAt = cleanExtra('notifReadAt', extras.notifReadAt);
+        const remoteIds = cleanExtra('notifReadIds', extras.notifReadIds) || [];
+        if (isoMs(remoteAt) > isoMs(existing.notifReadAt)) { existing.notifReadAt = remoteAt; activeNotifChanged = true; }
+        const mergedIds = [...new Set([...(existing.notifReadIds || []), ...remoteIds])].slice(-60);
+        if (mergedIds.length !== (existing.notifReadIds || []).length) { existing.notifReadIds = mergedIds; activeNotifChanged = true; }
+      }
+      return;
+    }
+    const initial = (p.name || '?').trim()[0]?.toUpperCase() || '?';
     // Without the 003 columns the server knows nothing about photos: keep the local one
     const localPhoto = !full && existing && /^(data:image|https?:)/.test(existing.avatar || '') ? existing.avatar : null;
     const fields = { name: p.name, handle: p.handle, avatar: p.avatar_url || localPhoto || initial };
@@ -308,12 +324,17 @@ export function mergeRemoteProfiles(profiles, opts = {}) {
       PROFILE_EXTRA_KEYS.forEach(k => { fields[k] = cleanExtra(k, extras[k]) ?? (Array.isArray(existing?.[k]) ? [] : null); });
       // Once found, stays found: an older row from another device can't undo it
       fields.easterEgg2016 = fields.easterEgg2016 || existing?.easterEgg2016 === true || null;
+      // Notification read pointer never moves backward from an older snapshot
+      if (isoMs(existing?.notifReadAt) > isoMs(fields.notifReadAt)) fields.notifReadAt = existing.notifReadAt;
+      fields.notifReadIds = [...new Set([...(existing?.notifReadIds || []), ...(fields.notifReadIds || [])])].slice(-60);
       ['songShowcase', 'topArtistsMonth', 'topTracksMonth'].forEach(k => { if (!Array.isArray(fields[k])) fields[k] = []; });
+      if (p.id === activeId && (fields.notifReadAt || fields.notifReadIds.length)) activeNotifChanged = true;
     }
     if (existing) Object.assign(existing, fields);
     else users.push({ id: p.id, bio: '', status: '', pinnedPostId: null, songShowcase: [], topArtistsMonth: [], featuredSong: null, ...fields });
   });
   lsSet(STORAGE_KEYS.USERS, JSON.stringify(users));
+  if (activeNotifChanged) applyNotifReadFromProfile(activeId);
 }
 
 const isAccountUuid = (id) => /^[0-9a-f-]{36}$/i.test(id || '');
@@ -488,12 +509,12 @@ export function ensureAccountUser(account) {
   let users = getAllUsers();
   // The offline profile would show up as a stranger in search and chat once a real account is in
   if (account.id !== 'user_me') users = users.filter(u => u.id !== 'user_me');
-  const existing = users.find(u => u.id === account.id);
-  if (existing) {
-    existing.name = account.name;
-    existing.handle = account.handle;
+  let target = users.find(u => u.id === account.id);
+  if (target) {
+    target.name = account.name;
+    target.handle = account.handle;
   } else {
-    users.push({
+    target = {
       id: account.id,
       name: account.name,
       handle: account.handle,
@@ -504,10 +525,20 @@ export function ensureAccountUser(account) {
       songShowcase: [],
       topArtistsMonth: [],
       featuredSong: null
-    });
+    };
+    users.push(target);
+  }
+  let notifChanged = false;
+  if (account.extras && typeof account.extras === 'object') {
+    const remoteAt = cleanExtra('notifReadAt', account.extras.notifReadAt);
+    const remoteIds = cleanExtra('notifReadIds', account.extras.notifReadIds) || [];
+    if (isoMs(remoteAt) > isoMs(target.notifReadAt)) { target.notifReadAt = remoteAt; notifChanged = true; }
+    const mergedIds = [...new Set([...(target.notifReadIds || []), ...remoteIds])].slice(-60);
+    if (mergedIds.length !== (target.notifReadIds || []).length) { target.notifReadIds = mergedIds; notifChanged = true; }
   }
   lsSet(STORAGE_KEYS.USERS, JSON.stringify(users));
   setActiveUser(account.id);
+  if (notifChanged) applyNotifReadFromProfile(account.id);
 }
 
 export function updateUserMusicStats(userId, stats) {
@@ -695,11 +726,55 @@ export function getUnreadNotificationCount() {
   return getMyNotifications().filter(n => !n.read).length;
 }
 
+const isNotifReadByProfile = (user, n) => {
+  if (!user || !n) return false;
+  const readMs = isoMs(user.notifReadAt);
+  const createdMs = isoMs(n.createdAt);
+  if (readMs > 0 && createdMs > 0 && createdMs <= readMs) return true;
+  return Array.isArray(user.notifReadIds) && user.notifReadIds.includes(n.id);
+};
+
+function applyNotifReadFromProfile(userId) {
+  const user = getUserById(userId);
+  if (!user) return;
+  const all = getAllNotifications();
+  let changed = false;
+  all.forEach(n => {
+    if (n.targetUserId === userId && !n.read && isNotifReadByProfile(user, n)) {
+      n.read = true;
+      changed = true;
+    }
+  });
+  if (changed) lsSet(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(all));
+}
+
 export function markNotificationsRead() {
   const all = getAllNotifications();
   const activeId = getActiveUserId();
-  all.forEach(n => { if (n.targetUserId === activeId) n.read = true; });
+  let newestMs = 0;
+  let newestIso = '';
+  const undatedIds = [];
+  all.forEach(n => {
+    if (n.targetUserId !== activeId) return;
+    n.read = true;
+    const ms = isoMs(n.createdAt);
+    if (ms > newestMs) { newestMs = ms; newestIso = n.createdAt; }
+    else if (!ms && n.id) undatedIds.push(n.id);
+  });
   lsSet(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(all));
+
+  const user = getUserById(activeId);
+  if (user) {
+    const prevMs = isoMs(user.notifReadAt);
+    const nextIso = newestMs > prevMs ? newestIso : (prevMs > 0 ? user.notifReadAt : null);
+    const nextIds = undatedIds.slice(-60);
+    const sameIds = JSON.stringify(user.notifReadIds || []) === JSON.stringify(nextIds);
+    if (nextIso && (nextIso !== user.notifReadAt || !sameIds)) {
+      updateUser(activeId, { notifReadAt: nextIso, notifReadIds: nextIds });
+    } else if (!nextIso && nextIds.length && !sameIds) {
+      updateUser(activeId, { notifReadIds: nextIds });
+    }
+  }
 }
 
 /**
@@ -712,11 +787,12 @@ export function mergeRemoteNotifications(userId, list, source = 'feed') {
   const seeded = Boolean(lsGet(seededKey));
   const sourceOf = (n) => n.source || 'feed';
   const readIds = new Set(all.filter(n => n.remote && n.read).map(n => n.id));
+  const user = getUserById(userId);
   const kept = all.filter(n => !(n.remote && n.targetUserId === userId && sourceOf(n) === source));
   const fresh = list
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
     .slice(0, 60)
-    .map(n => ({ ...n, source, remote: true, targetUserId: userId, read: !seeded || readIds.has(n.id) }));
+    .map(n => ({ ...n, source, remote: true, targetUserId: userId, read: Boolean(n.read) || !seeded || readIds.has(n.id) || isNotifReadByProfile(user, n) }));
   lsSet(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify([...fresh, ...kept].slice(0, 160)));
   if (!seeded) lsSet(seededKey, '1');
 }
@@ -728,6 +804,13 @@ export function markNotificationRead(id) {
   if (!n || n.read) return;
   n.read = true;
   lsSet(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(all));
+
+  const activeId = getActiveUserId();
+  const user = getUserById(activeId);
+  if (user && id && !isNotifReadByProfile(user, n)) {
+    const nextIds = [...new Set([...(user.notifReadIds || []), id])].slice(-60);
+    updateUser(activeId, { notifReadIds: nextIds });
+  }
 }
 
 export function addNotification(targetUserId, data) {
@@ -1291,6 +1374,20 @@ export function markChatRead(contactId) {
   lsSet(chatReadKey(), JSON.stringify(read));
 }
 
+/** Advance local chatRead pointers when received messages were already read on another device (readAt set). */
+export function syncChatReadFromServer(userId, messages) {
+  const key = `rmsn_chat_read_${userId}`;
+  const read = readJson(key, {});
+  let changed = false;
+  messages.forEach(m => {
+    if (m.toUserId === userId && m.readAt && m.createdAtIso && (!read[m.fromUserId] || m.createdAtIso > read[m.fromUserId])) {
+      read[m.fromUserId] = m.createdAtIso;
+      changed = true;
+    }
+  });
+  if (changed) lsSet(key, JSON.stringify(read));
+}
+
 /** First sync on this browser: everything already in the history counts as read. */
 export function seedChatRead(userId, messages) {
   const key = `rmsn_chat_read_${userId}`;
@@ -1431,10 +1528,13 @@ export function saveSongReview(targetUserId, challengeId, questionId, rating, co
 
 /** Reviews `userId` gave in this browser, in the shape of js/ratings.js. */
 export function getLocalReviewsBy(userId) {
-  return Object.values(getAllReviews()).map(byReviewer => byReviewer?.[userId]).filter(Boolean).map(r => ({
-    reviewerId: userId, targetUserId: r.targetUserId, challengeId: r.challengeId, questionId: String(r.questionId),
-    rating: Number(r.rating) || 0, song: r.song || null, updatedAt: r.createdAt
-  }));
+  return Object.values(getAllReviews()).map(byReviewer => byReviewer?.[userId]).filter(Boolean).map(r => {
+    const song = r.song || (r.challengeId && r.targetUserId ? getChallengeAnswers(r.challengeId, r.targetUserId)?.[r.questionId] : null) || null;
+    return {
+      reviewerId: userId, targetUserId: r.targetUserId, challengeId: r.challengeId, questionId: String(r.questionId),
+      rating: Number(r.rating) || 0, song, updatedAt: r.createdAt
+    };
+  });
 }
 
 // ──────────────────────────────────────────

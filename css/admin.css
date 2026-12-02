@@ -77,6 +77,9 @@
 .admin-user.editing { flex-direction: column; align-items: stretch; }
 .admin-user-main { min-width: 0; }
 .admin-user-main b { font-weight: 800; }
+.admin-user-email { overflow-wrap: anywhere; }
+.admin-user-bio { margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46ch; }
+.admin-user-pass { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hair); }
 
 .admin-admins { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .admin-admins li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--raised); overflow-wrap: anywhere; }

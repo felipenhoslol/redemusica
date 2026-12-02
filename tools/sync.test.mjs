@@ -229,3 +229,38 @@ test('refreshProfiles and removeUserCache purge deleted/banned accounts from loc
   assert.deepEqual(Storage.getFollowing(meId), [keptId]);
   delete answer.profiles;
 });
+
+test('notification read state syncs across devices via profile extras', async () => {
+  const prevActive = Storage.getActiveUserId();
+  const meId = '44444444-4444-4444-8444-444444444444';
+  const otherId = '55555555-5555-4555-8555-555555555555';
+  Storage.setActiveUser(meId);
+  answer.profiles = () => ({ data: [{ id: meId, name: 'Eu', handle: '@eu', extras: {} }], error: null });
+  await Sync.startSync(meId, { onError: m => errors.push(m) });
+
+  // Seed initial sync so subsequent notifications arrive unread
+  Storage.mergeRemoteNotifications(meId, [], 'feed');
+  Storage.mergeRemoteNotifications(meId, [
+    { id: 'like:p1:' + otherId, type: 'like', fromUserId: otherId, createdAt: '2026-12-01T10:00:00Z', text: 'curtiu' },
+    { id: 'like:p2:' + otherId, type: 'like', fromUserId: otherId, createdAt: '2026-12-01T12:00:00Z', text: 'curtiu' }
+  ], 'feed');
+  assert.equal(Storage.getUnreadNotificationCount(), 2);
+
+  // Another device read notifications up to 11:00:00Z
+  Storage.mergeRemoteProfiles([{ id: meId, name: 'Eu', handle: '@eu', extras: { notifReadAt: '2026-12-01T11:00:00Z' } }]);
+  assert.equal(Storage.getUnreadNotificationCount(), 1);
+
+  // That device also read the 12:00 notification individually or opened the panel
+  Storage.mergeRemoteProfiles([{ id: meId, name: 'Eu', handle: '@eu', extras: { notifReadAt: '2026-12-01T12:00:00Z' } }]);
+  assert.equal(Storage.getUnreadNotificationCount(), 0);
+
+  // Boot-time ensureAccountUser also applies extras.notifReadIds immediately
+  Storage.mergeRemoteNotifications(meId, [
+    { id: 'like:p3:' + otherId, type: 'like', fromUserId: otherId, createdAt: '2026-12-01T15:00:00Z', text: 'curtiu' }
+  ], 'feed');
+  assert.equal(Storage.getUnreadNotificationCount(), 1);
+  Storage.ensureAccountUser({ id: meId, name: 'Eu', handle: '@eu', extras: { notifReadIds: ['like:p3:' + otherId] } });
+  assert.equal(Storage.getUnreadNotificationCount(), 0);
+  Storage.setActiveUser(prevActive);
+  delete answer.profiles;
+});

@@ -194,7 +194,11 @@ Rode no **SQL Editor** do painel Supabase, nesta ordem:
 | `011_chat_read.sql` | Marcação de mensagens lidas |
 | `012_comment_delete.sql` | Função de exclusão de comentários |
 | `013_security.sql` | Hardening de RLS (função `handle_available`, restrições extras) |
-| `014_rankings.sql` | Tabela `rankings` (discografia/álbum) com RLS e trigger `guard_ranking_update` |
+| `014_rankings.sql` | Tabela `star_rankings` (discografia/álbum) com RLS |
+| `015_push.sql` | Tokens de push para o app mobile |
+| `016_challenge_reviews.sql` | Tabela `challenge_reviews` (avaliações de músicas nos desafios) |
+| `017_admin_moderation.sql` | Função `admin_delete_account` para exclusão de contas |
+| `018_admin_users_manage.sql` | Listagem de e-mail/bio e definição de senha pelo admin (`admin_list_users`, `admin_set_user_password`), removendo visualização de conversas |
 
 > Todas as migrações são **idempotentes** (`CREATE TABLE IF NOT EXISTS`, `CREATE OR REPLACE`, etc.) — podem ser rerodadas sem problema.
 

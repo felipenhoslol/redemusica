@@ -41,7 +41,7 @@ function friendly(error) {
   if (msg.includes('reauthentication') || msg.includes('session')) return new AppError('auth', 'Sua sessão expirou. Saia e entre de novo para mudar a senha.');
   if (msg.includes('rate limit') || code === 429) return new AppError('rate', 'Muitas tentativas seguidas. Espere um minuto e tente de novo.');
   if (msg.includes('failed to fetch') || msg.includes('network')) return new AppError('network', 'Sem conexão com o servidor. Verifique sua internet.');
-  if (code === 'PGRST205' || code === 'PGRST202') return new AppError('setup', 'O banco ainda não foi preparado: rode supabase/001_auth_feedback_admin.sql no SQL Editor do Supabase.');
+  if (code === 'PGRST205' || code === 'PGRST202' || code === '42883') return new AppError('setup', 'O banco ainda não foi preparado: rode as migrações pendentes da pasta supabase/ no SQL Editor do Supabase.');
   if (code === '23505') return new AppError('duplicate', 'Esse valor já está em uso.');
   if (code === '23514') return new AppError('invalid', 'Algum campo está fora do formato permitido.');
   if (code === '42501' || msg.includes('row-level security')) return new AppError('forbidden', 'Você não tem permissão para fazer isso.');
@@ -242,7 +242,12 @@ export async function adminDeleteLyric(id) {
 // ──────────────────────────────────────────
 
 export async function adminListProfiles() {
-  return run(getSupabase().from('profiles').select('id, name, handle, banned, created_at').order('created_at', { ascending: false }).limit(500));
+  try {
+    return await run(getSupabase().rpc('admin_list_users'));
+  } catch (err) {
+    if (err.code !== 'setup') throw err;
+    return run(getSupabase().from('profiles').select('id, name, handle, bio, banned, created_at').order('created_at', { ascending: false }).limit(500));
+  }
 }
 
 export async function adminUpdateProfile(id, changes) {
@@ -265,10 +270,11 @@ export async function adminDeleteAccount(userId) {
   return run(getSupabase().rpc('admin_delete_account', { target_user_id: userId }));
 }
 
-export async function adminListConversations() {
-  return run(getSupabase().rpc('admin_list_conversations'));
-}
-
-export async function adminDeleteConversation(userA, userB) {
-  return run(getSupabase().rpc('admin_delete_conversation', { user_a: userA, user_b: userB }));
+export async function adminSetUserPassword(userId, password) {
+  try {
+    return await run(getSupabase().rpc('admin_set_user_password', { target_user_id: userId, new_password: password }));
+  } catch (err) {
+    if (err.code === 'setup') throw new AppError('setup', 'Rode supabase/018_admin_users_manage.sql no SQL Editor do Supabase para gerenciar senhas.');
+    throw err;
+  }
 }
