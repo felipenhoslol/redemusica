@@ -124,8 +124,8 @@ function jsonp(url, timeoutMs = 8000) {
   });
 }
 
-// Deezer's placeholder for artists without a photo: empty hash (/images/artist//) or the MD5 of "" (d41d8cd9…)
-const isDeezerPlaceholder = (url) => !url || /\/images\/artist\/(\/|d41d8cd98f00b204e9800998ecf8427e)/.test(url);
+// Deezer's placeholder for artists/covers without a photo: empty hash (/images/artist//) or the MD5 of "" (d41d8cd9…)
+const isDeezerPlaceholder = (url) => !url || /\/images\/(artist|cover)\/(\/|d41d8cd98f00b204e9800998ecf8427e)/.test(url);
 
 async function lookupArtistImage(name) {
   // 1) Deezer: real artist photos
@@ -319,40 +319,135 @@ export async function fetchSimilarTracks(seeds, limit = 10) {
 }
 
 // ──────────────────────────────────────────
-// GLOBAL CHART (feed "Em alta" widget)
+// GLOBAL CHART (feed "Em alta" & search "Em alta no mundo")
 // ──────────────────────────────────────────
 
+const DEEZER_WORLDWIDE_PLAYLIST = '3155776842'; // Deezer official Top Worldwide chart
+let trendingCache = null; // { at, tracks }
+
+const formatDurationSec = (sec) => {
+  const n = Number(sec);
+  if (!n || !Number.isFinite(n)) return '';
+  return `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, '0')}`;
+};
+
+const validCover = (...urls) => urls.find(u => typeof u === 'string' && /^https:\/\//.test(u) && !isDeezerPlaceholder(u)) || '';
+
+async function resolveTrackCover(title, artist) {
+  try {
+    const cleanTitle = String(title || '').replace(/\s*[([].*?[)\]]/g, '').trim() || title;
+    const hits = await searchTracks(`${cleanTitle} ${artist}`, 3);
+    const exact = hits.find(r => r.artist.toLowerCase() === String(artist || '').toLowerCase() && r.artwork);
+    const pick = exact || hits.find(r => r.artwork);
+    if (pick?.artwork) return pick;
+  } catch { /* try Deezer / artist photo next */ }
+
+  if (typeof document !== 'undefined' && document.head) {
+    try {
+      const res = await jsonp(`https://api.deezer.com/search/track?q=${encodeURIComponent(`${title} ${artist}`)}&limit=5`);
+      const list = Array.isArray(res?.data) ? res.data : [];
+      const pick = list.find(t => validCover(t.album?.cover_big, t.album?.cover_medium)) || list[0];
+      const artwork = validCover(pick?.album?.cover_big, pick?.album?.cover_medium, pick?.artist?.picture_big);
+      if (artwork) {
+        return {
+          id: pick.id ? `dz_${pick.id}` : '',
+          artwork,
+          previewUrl: pick.preview || '',
+          duration: formatDurationSec(pick.duration)
+        };
+      }
+    } catch { /* fall back to artist image */ }
+  }
+
+  const artistImg = await getArtistImage(artist).catch(() => '');
+  return artistImg ? { artwork: artistImg } : null;
+}
+
+async function fetchDeezerGlobalChart(maxItems = 15) {
+  if (typeof document === 'undefined' || !document.head) return [];
+  const endpoints = [
+    `https://api.deezer.com/playlist/${DEEZER_WORLDWIDE_PLAYLIST}/tracks?limit=${maxItems}`,
+    `https://api.deezer.com/chart/0/tracks?limit=${maxItems}`
+  ];
+  for (const endpoint of endpoints) {
+    try {
+      const res = await jsonp(endpoint);
+      const rows = Array.isArray(res?.data) ? res.data : Array.isArray(res?.tracks?.data) ? res.tracks.data : [];
+      const valid = rows.filter(t => t?.title && t?.artist?.name);
+      if (!valid.length) continue;
+      return await Promise.all(valid.slice(0, maxItems).map(async (t, i) => {
+        let artwork = validCover(t.album?.cover_big, t.album?.cover_xl, t.album?.cover_medium, t.artist?.picture_big, t.artist?.picture_medium);
+        let previewUrl = typeof t.preview === 'string' && /^https:\/\//.test(t.preview) ? t.preview : '';
+        if (!artwork) {
+          const extra = await resolveTrackCover(t.title, t.artist.name);
+          if (extra?.artwork) artwork = extra.artwork;
+          if (!previewUrl && extra?.previewUrl) previewUrl = extra.previewUrl;
+        }
+        return {
+          rank: i + 1,
+          id: t.id ? `dz_${t.id}` : `trend_${i}`,
+          title: t.title_short || t.title,
+          artist: t.artist.name,
+          album: t.album?.title || '',
+          artwork,
+          previewUrl,
+          duration: formatDurationSec(t.duration),
+          url: t.link || ''
+        };
+      }));
+    } catch { /* try next endpoint */ }
+  }
+  return [];
+}
+
 /**
- * Global top tracks from Last.fm with iTunes cover/preview. Falls back to a static list.
+ * Global top tracks with album cover and 30s preview (Deezer Top Worldwide → Last.fm → iTunes-enriched fallback).
+ * Note: Last.fm gated chart.gettoptracks behind Last.fm Pro (error 33), so Deezer's public chart is tried first.
  * @param {number} limit
  */
 export async function fetchLastFmTrendingTracks(limit = 6) {
-  try {
-    const json = await callLastFm('chart.gettoptracks', { limit: 10 });
-    const list = asArray(json.tracks?.track);
-    if (!list.length) return getFallbackTrendingTracks();
+  if (trendingCache && Date.now() - trendingCache.at < CACHE_TTL_MS && trendingCache.tracks.length >= limit) {
+    return trendingCache.tracks.slice(0, limit);
+  }
 
-    return await Promise.all(list.slice(0, limit).map(async (t, i) => {
-      const artist = t.artist?.name || 'Artista';
-      let match = null;
-      try { match = (await searchTracks(`${t.name} ${artist}`, 1))[0] || null; } catch { /* optional */ }
-      return {
-        rank: i + 1,
-        id: match?.id || `trend_${i}`,
+  const maxFetch = Math.max(limit, 10);
+  let tracks = await fetchDeezerGlobalChart(maxFetch);
+
+  if (!tracks.length) {
+    let rawList = [];
+    try {
+      const json = await callLastFm('chart.gettoptracks', { limit: maxFetch });
+      rawList = asArray(json.tracks?.track).map(t => ({
         title: t.name,
-        artist,
+        artist: t.artist?.name || 'Artista',
         playcount: t.playcount ? Number(t.playcount).toLocaleString('pt-BR') : '',
         listeners: t.listeners ? Number(t.listeners).toLocaleString('pt-BR') : '',
-        artwork: match?.artwork || '',
-        previewUrl: match?.previewUrl || '',
-        duration: match?.duration || '',
+        url: t.url || ''
+      }));
+    } catch { /* error 33 (Pro Required) or offline: enrich fallback list below */ }
+
+    const base = rawList.length ? rawList : getFallbackTrendingTracks();
+    tracks = await Promise.all(base.slice(0, maxFetch).map(async (t, i) => {
+      const match = await resolveTrackCover(t.title, t.artist);
+      return {
+        rank: i + 1,
+        id: match?.id || t.id || `trend_${i}`,
+        title: t.title,
+        artist: t.artist,
+        playcount: t.playcount || '',
+        listeners: t.listeners || '',
+        artwork: match?.artwork || t.artwork || '',
+        previewUrl: match?.previewUrl || t.previewUrl || '',
+        duration: match?.duration || t.duration || '',
         url: t.url || ''
       };
     }));
-  } catch (err) {
-    console.warn('Last.fm chart unavailable, using fallback list:', err.message);
-    return getFallbackTrendingTracks();
   }
+
+  if (tracks.some(t => t.artwork)) {
+    trendingCache = { at: Date.now(), tracks };
+  }
+  return tracks.slice(0, limit);
 }
 
 function getFallbackTrendingTracks() {

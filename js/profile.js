@@ -505,13 +505,28 @@ function ratingRowHtml(item) {
     </div>`;
 }
 
+const normSearch = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 function renderRatingsList(el, userId) {
   const isMe = userId === Storage.getActiveUser()?.id;
   let shown = RATINGS_PAGE;
   let filter = 'tudo';
+  let query = '';
   let items = [];
 
   const isOtherKind = (it) => it.kind !== 'song' && it.kind !== 'album' && it.kind !== 'artist';
+  const matchesQuery = (it, qNorm) => {
+    if (!qNorm) return true;
+    const s = it.song || {};
+    const scoreDot = it.rating.toFixed(1);
+    const scoreComma = scoreDot.replace('.', ',');
+    return normSearch(s.title).includes(qNorm)
+      || normSearch(s.artist).includes(qNorm)
+      || normSearch(it.albumTitle).includes(qNorm)
+      || normSearch(ratingOriginLabel(it)).includes(qNorm)
+      || scoreDot.includes(qNorm)
+      || scoreComma.includes(qNorm);
+  };
   const matchesFilter = (it) => {
     if (filter === 'tudo') return true;
     if (filter === 'musicas') return it.kind === 'song';
@@ -521,14 +536,100 @@ function renderRatingsList(el, userId) {
     return true;
   };
 
-  const draw = () => {
+  const ensureShell = () => {
     if (!items.length) {
+      delete el.dataset.ratingsInit;
       el.innerHTML = `<div class="empty-state"><div class="empty-state-title">Sem avaliações ainda</div></div>`;
-      return;
+      return null;
     }
-    const filtered = items.filter(matchesFilter);
+    let resultsArea = el.dataset.ratingsInit === '1' ? el.querySelector('.rating-results-area') : null;
+    if (!resultsArea) {
+      el.dataset.ratingsInit = '1';
+      el.innerHTML = `
+        <label class="search-bar rating-search-bar">
+          ${ICONS.search}
+          <input type="search" class="rating-search-input" placeholder="Pesquisar música, álbum ou artista avaliado…" autocomplete="off" value="${esc(query)}">
+          <button type="button" class="search-clear" data-rating-clear aria-label="Limpar pesquisa"${query ? '' : ' hidden'}>${ICONS.close}</button>
+        </label>
+        <div class="rating-results-area"></div>`;
+      const input = el.querySelector('.rating-search-input');
+      const clearBtn = el.querySelector('[data-rating-clear]');
+      resultsArea = el.querySelector('.rating-results-area');
+
+      input?.addEventListener('input', () => {
+        query = input.value;
+        shown = RATINGS_PAGE;
+        if (clearBtn) clearBtn.hidden = !query;
+        drawResults();
+      });
+      input?.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && input.value) {
+          e.preventDefault();
+          input.value = '';
+          query = '';
+          shown = RATINGS_PAGE;
+          if (clearBtn) clearBtn.hidden = true;
+          drawResults();
+        }
+      });
+      clearBtn?.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (input) { input.value = ''; input.focus(); }
+        query = '';
+        shown = RATINGS_PAGE;
+        clearBtn.hidden = true;
+        drawResults();
+      });
+
+      resultsArea?.addEventListener('click', (e) => {
+        const pill = e.target.closest('[data-rating-filter]');
+        if (pill) {
+          filter = pill.dataset.ratingFilter;
+          shown = RATINGS_PAGE;
+          drawResults();
+          return;
+        }
+        if (e.target.closest('.rating-more')) {
+          const from = shown;
+          shown += RATINGS_PAGE;
+          drawResults();
+          stagger([...resultsArea.querySelectorAll('.rating-row')].slice(from));
+          return;
+        }
+        const row = e.target.closest('.rating-row');
+        if (!row) return;
+        const item = items.find(i => i.id === row.dataset.ratingId);
+        if (!item) return;
+        if (item.ranking) {
+          const own = isMe && Boolean(Storage.getRanking(item.ranking.key, userId));
+          const posted = own && Boolean(item.ranking.postedUpdatedAt && item.ranking.postedUpdatedAt === item.ranking.updatedAt);
+          openRankingView(item.ranking, { own, posted });
+        } else if (item.kind === 'song') {
+          const s = item.song;
+          window._playTrack?.({ title: s.title, artist: s.artist, artwork: s.artwork, previewUrl: s.previewUrl });
+        } else if (item.kind === 'playlist' && item.playlistId && Storage.getPlaylistById(item.playlistId)) {
+          window._goToSharedPlaylist?.(item.playlistId);
+        } else if (item.postId) {
+          window._openPostView?.(item.postId);
+        }
+      });
+    }
+    return resultsArea;
+  };
+
+  const drawResults = () => {
+    const resultsArea = ensureShell();
+    if (!resultsArea) return;
+    const qNorm = normSearch(query.trim());
+    const byQuery = items.filter(it => matchesQuery(it, qNorm));
     const counts = {
-      tudo: items.length,
+      tudo: byQuery.length,
+      musicas: byQuery.filter(i => i.kind === 'song').length,
+      albuns: byQuery.filter(i => i.kind === 'album').length,
+      artistas: byQuery.filter(i => i.kind === 'artist').length,
+      outros: byQuery.filter(isOtherKind).length
+    };
+    const totalCounts = {
       musicas: items.filter(i => i.kind === 'song').length,
       albuns: items.filter(i => i.kind === 'album').length,
       artistas: items.filter(i => i.kind === 'artist').length,
@@ -540,46 +641,25 @@ function renderRatingsList(el, userId) {
       ['albuns', 'Álbuns'],
       ['artistas', 'Artistas'],
       ['outros', 'Outros']
-    ].filter(([k]) => k === 'tudo' || counts[k] > 0);
+    ].filter(([k]) => k === 'tudo' || totalCounts[k] > 0);
+    if (filter !== 'tudo' && !pills.some(([k]) => k === filter)) filter = 'tudo';
+    const filtered = byQuery.filter(matchesFilter);
+    const emptyMsg = qNorm
+      ? `Nenhuma avaliação encontrada para “${esc(query.trim())}”`
+      : 'Nada nessa categoria ainda';
 
-    el.innerHTML = `
+    resultsArea.innerHTML = `
       ${pills.length > 2 ? `<div class="rating-filters">${pills.map(([k, label]) => `
         <button type="button" class="pill-btn${filter === k ? ' active' : ''}" data-rating-filter="${k}">${label} <span>${counts[k]}</span></button>`).join('')}
       </div>` : ''}
       ${filtered.length ? `<div class="rating-list">${filtered.slice(0, shown).map(ratingRowHtml).join('')}</div>`
-        : `<div class="empty-state"><div class="empty-state-title">Nada nessa categoria ainda</div></div>`}
+        : `<div class="empty-state"><div class="empty-state-title">${emptyMsg}</div></div>`}
       ${filtered.length > shown ? '<button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm rating-more">Ver mais</button>' : ''}`;
 
-    hydrateArtistImages(el, userId);
-
-    el.querySelectorAll('[data-rating-filter]').forEach(b => b.addEventListener('click', () => {
-      filter = b.dataset.ratingFilter;
-      shown = RATINGS_PAGE;
-      draw();
-    }));
-    el.querySelectorAll('.rating-row').forEach(row => row.addEventListener('click', () => {
-      const item = items.find(i => i.id === row.dataset.ratingId);
-      if (!item) return;
-      if (item.ranking) {
-        const own = isMe && Boolean(Storage.getRanking(item.ranking.key, userId));
-        const posted = own && Boolean(item.ranking.postedUpdatedAt && item.ranking.postedUpdatedAt === item.ranking.updatedAt);
-        openRankingView(item.ranking, { own, posted });
-      } else if (item.kind === 'song') {
-        const s = item.song;
-        window._playTrack?.({ title: s.title, artist: s.artist, artwork: s.artwork, previewUrl: s.previewUrl });
-      } else if (item.kind === 'playlist' && item.playlistId && Storage.getPlaylistById(item.playlistId)) {
-        window._goToSharedPlaylist?.(item.playlistId);
-      } else if (item.postId) {
-        window._openPostView?.(item.postId);
-      }
-    }));
-    el.querySelector('.rating-more')?.addEventListener('click', () => {
-      const from = shown;
-      shown += RATINGS_PAGE;
-      draw();
-      stagger([...el.querySelectorAll('.rating-row')].slice(from));
-    });
+    hydrateArtistImages(resultsArea, userId);
   };
+
+  const draw = () => drawResults();
 
   const withPlaylist = (p) => (!p.playlist && p.playlistId
     ? { ...p, playlist: Storage.getPlaylistById(p.playlistId) || null }

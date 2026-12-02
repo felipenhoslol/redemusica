@@ -393,3 +393,86 @@ test('Desafio das 30 Músicas: "Baixar imagem" shows only once all 30 are answer
   assert.match(box.innerHTML, /challenge-done[\s\S]*_downloadChallengeStory\(this\)[\s\S]*Baixar imagem/);
   for (let q = 1; q <= 30; q++) storage.removeChallengeAnswer('classic_30', q);
 });
+
+test('Avaliados: search filter narrows rated items in place and clear restores all', () => {
+  const p1 = storage.createPost({ text: '', rating: 5, song: { id: 'r1', title: 'Paranoid Android', artist: 'Radiohead', artwork: 'https://x/1.jpg' } });
+  const p2 = storage.createPost({ text: '', rating: 4, song: { id: 'r2', title: 'Instant Crush', artist: 'Daft Punk', artwork: 'https://x/2.jpg' } });
+
+  const inputListeners = {};
+  const clearListeners = {};
+  const searchInput = { ...el(), value: '', addEventListener: (ev, fn) => { inputListeners[ev] = fn; } };
+  const clearBtn = { ...el(), hidden: true, addEventListener: (ev, fn) => { clearListeners[ev] = fn; } };
+  const resultsArea = { ...el(), innerHTML: '', querySelectorAll: () => [] };
+  const tabAvaliados = {
+    ...el(),
+    dataset: {},
+    innerHTML: '',
+    querySelector: (sel) => {
+      if (sel === '.rating-results-area') return resultsArea;
+      if (sel === '.rating-search-input') return searchInput;
+      if (sel === '[data-rating-clear]') return clearBtn;
+      return null;
+    }
+  };
+  byId.set('profile-tab-avaliados', tabAvaliados);
+  const container = {
+    ...el(),
+    querySelector: (sel) => (sel.includes('avaliados') ? el() : el()),
+    querySelectorAll: () => []
+  };
+
+  try {
+    profile.renderProfileView(container, 'user_me', 'avaliados');
+    assert.match(tabAvaliados.innerHTML, /rating-search-input/);
+    assert.match(resultsArea.innerHTML, /Paranoid Android/);
+    assert.match(resultsArea.innerHTML, /Instant Crush/);
+
+    searchInput.value = 'radiohead';
+    inputListeners.input();
+    assert.equal(clearBtn.hidden, false);
+    assert.match(resultsArea.innerHTML, /Paranoid Android/);
+    assert.doesNotMatch(resultsArea.innerHTML, /Instant Crush/);
+
+    clearListeners.click({ preventDefault() {} });
+    assert.equal(searchInput.value, '');
+    assert.equal(clearBtn.hidden, true);
+    assert.match(resultsArea.innerHTML, /Paranoid Android/);
+    assert.match(resultsArea.innerHTML, /Instant Crush/);
+  } finally {
+    storage.deletePost(p1.id);
+    storage.deletePost(p2.id);
+    byId.delete('profile-tab-avaliados');
+  }
+});
+
+test('Em alta: resolves covers when Last.fm returns error 33 and never renders empty img src', async () => {
+  const realFetch = globalThis.fetch;
+  const origHead = document.head;
+  document.head = null; // forces fallback path past JSONP in Node
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('audioscrobbler.com')) {
+      return { ok: false, status: 403, json: async () => ({ error: 33, message: 'Pro Required' }) };
+    }
+    if (u.includes('itunes.apple.com/search')) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          results: [{ wrapperType: 'track', kind: 'song', trackId: 99, trackName: 'Espresso', artistName: 'Sabrina Carpenter', artworkUrl100: 'https://is1-ssl.mzstatic.com/image/thumb/Music/100x100bb.jpg', previewUrl: 'https://audio-ssl.itunes.apple.com/p.m4a', trackTimeMillis: 175000 }]
+        })
+      };
+    }
+    return { ok: false, status: 404, text: async () => '' };
+  };
+  try {
+    const feed = await import('../js/feed.js');
+    const box = { innerHTML: '' };
+    await feed.renderTrendingWidget(box);
+    assert.match(box.innerHTML, /https:\/\/is1-ssl\.mzstatic\.com\/image\/thumb\/Music\/600x600bb\.jpg/);
+    assert.doesNotMatch(box.innerHTML, /src=""/);
+  } finally {
+    globalThis.fetch = realFetch;
+    document.head = origHead;
+  }
+});

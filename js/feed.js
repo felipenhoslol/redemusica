@@ -1298,17 +1298,25 @@ export async function renderTrendingWidget(container) {
   container.innerHTML = `
     <div style="padding:14px;text-align:center;color:var(--purple-light);font-size:var(--fs-detail);">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="animation:spin 1s linear infinite;display:inline-block;vertical-align:middle;margin-right:4px;"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-      Carregando tendências do Last.fm...
+      Carregando músicas em alta…
     </div>`;
 
   try {
     const tracks = await fetchLastFmTrendingTracks(5);
-    cachedTrendingList = tracks;
+    if (tracks.some(t => t.artwork)) cachedTrendingList = tracks;
     drawTrendingHtml(container, tracks);
   } catch (err) {
     container.innerHTML = `<div class="notif-empty" style="padding:12px">Não foi possível carregar tendências no momento.</div>`;
   }
 }
+
+window._trendingCoverFailed = (img) => {
+  const span = document.createElement('span');
+  span.className = 'trending-cover trending-cover-empty';
+  span.setAttribute('aria-hidden', 'true');
+  span.innerHTML = ICONS.disc;
+  img.replaceWith(span);
+};
 
 function drawTrendingHtml(container, tracks) {
   if (!tracks || !tracks.length) {
@@ -1318,10 +1326,15 @@ function drawTrendingHtml(container, tracks) {
 
   container.innerHTML = `
     <div style="display:flex;flex-direction:column;gap:1px;">
-      ${tracks.map((s, i) => `
+      ${tracks.map((s, i) => {
+        const art = safeUrl(s.artwork);
+        const coverHtml = art
+          ? `<img class="trending-cover" src="${art}" alt="" loading="lazy" decoding="async" onerror="window._trendingCoverFailed(this)">`
+          : `<span class="trending-cover trending-cover-empty" aria-hidden="true">${ICONS.disc}</span>`;
+        return `
         <div class="trending-item" style="cursor:pointer;" onclick="window._playTrack(${jsArg(s)})" title="Ouvir prévia de ${esc(s.title)}">
           <span class="trending-rank">#${i + 1}</span>
-          <img class="trending-cover" src="${safeUrl(s.artwork)}" alt="${esc(s.title)}" onerror="this.src='https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80'">
+          ${coverHtml}
           <div class="trending-info">
             <div class="trending-title">${esc(s.title)}</div>
             <div class="trending-artist" onclick="event.stopPropagation();window._searchArtistInCatalog(${jsArg(s.artist)})" style="cursor:pointer;" title="Ver mais de ${esc(s.artist)}">${esc(s.artist)}</div>
@@ -1329,8 +1342,8 @@ function drawTrendingHtml(container, tracks) {
           <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="padding:3px 6px;color:var(--purple-light);border-radius:50%;" onclick="event.stopPropagation();window._playTrack(${jsArg(s)})">
             ${ICONS.play}
           </button>
-        </div>
-      `).join('')}
+        </div>`;
+      }).join('')}
     </div>`;
 }
 

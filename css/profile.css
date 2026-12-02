@@ -1250,7 +1250,8 @@
 }
 @media (prefers-reduced-motion: reduce) { .np-wave i { animation: none; transform: scaleY(.5); } }
 
-/* Avaliações no perfil: lista (capa, música, artista, origem, nota) */
+/* Avaliações no perfil: busca, filtros e lista (capa, música, artista, origem, nota) */
+.rating-search-bar { margin-bottom: 10px; }
 .rating-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .rating-filters .pill-btn span { opacity: .75; font-variant-numeric: tabular-nums; }
 .rating-list { display: flex; flex-direction: column; }

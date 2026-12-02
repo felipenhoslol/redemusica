@@ -1039,6 +1039,7 @@ input[type="color"] { border: none; background: none; cursor: pointer; width: 30
 
 .trending-rank { font-size: var(--fs-detail); font-weight: 800; color: var(--dimmed); width: 18px; text-align: center; }
 .trending-cover { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
+.trending-cover-empty { display: grid; place-items: center; background: var(--surface); color: var(--text-2); }
 .trending-info { flex: 1; min-width: 0; }
 .trending-title  { font-size: var(--fs-detail); font-weight: 800; color: var(--white); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .trending-artist { font-size: var(--fs-detail); color: var(--muted); }

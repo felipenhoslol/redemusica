@@ -728,7 +728,6 @@ function renderFeedTab() {
         <section class="sidebar-widget" aria-labelledby="w-trending">
           <div class="widget-header">
             <h3 id="w-trending">Em alta</h3>
-            <small>Last.fm</small>
           </div>
           <div id="trending-widget"></div>
         </section>
