@@ -7,12 +7,13 @@ import { globalAudio, playAttr, playIcon, vinylStage } from './audio.js';
 import { ICONS, getStarSVG, renderRatingStars } from './icons.js';
 import { searchTracks, renderRichLinkCard, extractFirstUrl } from './api.js';
 import { fetchLastFmTrendingTracks, lastFmUserOf } from './lastfm.js';
-import { compressImage, presenceOf, loadInlinePicture, fetchPostById } from './sync.js';
+import { compressImage, presenceOf, loadInlinePicture, fetchPostById, uploadVideoFile } from './sync.js';
 import { readMediaSize } from './chat.js';
 import { pollHtml } from './poll.js';
 import { sortNewest, applyCut, getCut, remember } from './feedBuffer.js';
 import { rankingPostHtml, openRankingView } from './rankingCard.js';
 import { formatQuizTime } from './speedQuiz.js';
+import { renderVideoPlayerHtml, prepareVideoFile, formatVideoTime } from './videoPlayer.js';
 import { auth } from './auth.js';
 import { adminBadge } from './badges.js';
 import { linkMentions, attachMentionAutocomplete } from './mentions.js';
@@ -372,6 +373,7 @@ export function renderPostCard(post, options = {}) {
     : post.imageUrl
       ? `<img class="post-attached-image" style="${postPhotoStyle(post)}" src="${safeUrl(post.imageUrl)}" alt="Foto do post de ${esc(author.name)}" loading="lazy" decoding="async" onclick="event.stopPropagation();window._openPhotoViewer(${jsArg([post.imageUrl])}, 0, this)">`
       : post.imageLazy ? `<img class="post-attached-image lazy-picture" style="${postPhotoStyle(post)}" data-lazy-img="posts:${esc(post.id)}" alt="Foto do post de ${esc(author.name)}" decoding="async">` : '';
+  const videoHtml = post.video ? renderVideoPlayerHtml(post.video, { context: 'feed' }) : '';
   const detectedPostUrl = extractFirstUrl(post.text);
   const linkHtml = post.link ? renderRichLinkCard(post.link) : (detectedPostUrl ? renderRichLinkCard(detectedPostUrl) : '');
 
@@ -428,6 +430,7 @@ export function renderPostCard(post, options = {}) {
       ${ratingHtml}
       ${renderLyricsCard(post)}
       ${imageHtml}
+      ${videoHtml}
       ${songHtml}
       ${pollHtml(post)}
       ${rankingPostHtml(post)}
@@ -501,6 +504,7 @@ export function renderPostCreator(containerEl) {
       <div id="creator-song-attach"      style="display:none"></div>
       <div id="creator-playlist-attach"  style="display:none"></div>
       <div id="creator-image-attach"     style="display:none"></div>
+      <div id="creator-video-attach"     style="display:none"></div>
       <div id="creator-poll-attach"      style="display:none"></div>
       <div id="creator-rating-attach"    style="display:none"></div>
 
@@ -510,12 +514,12 @@ export function renderPostCreator(containerEl) {
       <!-- Action bar -->
       <div class="creator-action-bar">
         <div class="creator-attach-btns">
-          <button class="btn-attach" title="Música" aria-label="Música" onclick="window._creatorOpenSearch()">${ICONS.music}<span>Música</span></button>
-          <button class="btn-attach" title="Letra" aria-label="Letra" onclick="window._creatorToggleLyrics()">${ICONS.quote}<span>Letra</span></button>
-          <button class="btn-attach" title="Foto" aria-label="Foto" onclick="window._creatorOpenImagePicker()">${ICONS.image}<span>Foto</span></button>
-          <button class="btn-attach" title="Playlist" aria-label="Playlist" onclick="window._creatorOpenPlaylistPicker()">${ICONS.playlist}<span>Playlist</span></button>
-          <button class="btn-attach" title="Votação" aria-label="Votação" onclick="window._creatorOpenPoll()">${ICONS.poll}<span>Votação</span></button>
-          <button class="btn-attach" title="Nota" aria-label="Nota" onclick="window._creatorToggleRating()">${ICONS.star}<span>Nota</span></button>
+          <button type="button" class="btn-attach btn-attach-icon" title="Música" aria-label="Música" onclick="window._creatorOpenSearch()">${ICONS.music}</button>
+          <button type="button" class="btn-attach btn-attach-icon" title="Letra" aria-label="Letra" onclick="window._creatorToggleLyrics()">${ICONS.quote}</button>
+          <button type="button" class="btn-attach btn-attach-icon" title="Mídia (foto ou vídeo)" aria-label="Mídia" onclick="window._creatorOpenImagePicker()">${ICONS.image}</button>
+          <button type="button" class="btn-attach btn-attach-icon" title="Playlist" aria-label="Playlist" onclick="window._creatorOpenPlaylistPicker()">${ICONS.playlist}</button>
+          <button type="button" class="btn-attach btn-attach-icon" title="Votação" aria-label="Votação" onclick="window._creatorOpenPoll()">${ICONS.poll}</button>
+          <button type="button" class="btn-attach btn-attach-icon" title="Nota" aria-label="Nota" onclick="window._creatorToggleRating()">${ICONS.star}</button>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
           <button class="doodle-btn doodle-btn-primary" style="padding:8px 22px;" onclick="window._submitPost()">Postar</button>
@@ -525,6 +529,100 @@ export function renderPostCreator(containerEl) {
 
   attachMentionAutocomplete(containerEl.querySelector('#creator-text'));
   window._pendingCreatorImages = [];
+  window._pendingCreatorVideo = null;
+  window._pendingCreatorVideoPromise = null;
+
+  let creatorVideoToken = 0;
+
+  window._creatorOpenVideoPicker = () => {
+    const inp = document.getElementById('creator-video-file-input');
+    if (inp) { inp.value = ''; inp.click(); }
+  };
+
+  window._removeCreatorVideo = () => {
+    creatorVideoToken += 1;
+    if (window._pendingCreatorVideoPreviewUrl) {
+      try { URL.revokeObjectURL(window._pendingCreatorVideoPreviewUrl); } catch { /* ignore */ }
+      window._pendingCreatorVideoPreviewUrl = '';
+    }
+    window._pendingCreatorVideo = null;
+    window._pendingCreatorVideoPromise = null;
+    const el = document.getElementById('creator-video-attach');
+    if (el) { el.style.display = 'none'; el.innerHTML = ''; }
+  };
+
+  window._handleCreatorVideoSelected = async (event) => {
+    const file = event?.target?.files?.[0];
+    if (!file) return;
+    const token = ++creatorVideoToken;
+    const el = document.getElementById('creator-video-attach');
+
+    let meta;
+    try {
+      meta = await prepareVideoFile(file);
+    } catch (err) {
+      import('./ui.js').then(u => u.showToast(err?.message || 'Não foi possível ler o vídeo.'));
+      return;
+    }
+    if (token !== creatorVideoToken) {
+      try { URL.revokeObjectURL(meta.previewUrl); } catch { /* ignore */ }
+      return;
+    }
+    if (window._pendingCreatorVideoPreviewUrl) {
+      try { URL.revokeObjectURL(window._pendingCreatorVideoPreviewUrl); } catch { /* ignore */ }
+    }
+    window._pendingCreatorVideoPreviewUrl = meta.previewUrl;
+
+    const durLabel = meta.duration > 0 ? formatVideoTime(meta.duration) : '';
+    if (el) {
+      el.style.display = 'block';
+      el.innerHTML = `
+        <div class="creator-video-card">
+          <div class="creator-video-thumb">
+            ${meta.posterDataUrl
+              ? `<img src="${safeUrl(meta.posterDataUrl)}" alt="">`
+              : `<video src="${safeUrl(meta.previewUrl)}" muted playsinline preload="metadata"></video>`}
+            ${durLabel ? `<span class="creator-video-dur">${esc(durLabel)}</span>` : ''}
+          </div>
+          <div class="creator-video-meta">
+            <div class="creator-video-name">${esc(file.name || 'Vídeo')}</div>
+            <div class="creator-video-status is-uploading" id="creator-video-status">Enviando vídeo…</div>
+          </div>
+          <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" onclick="window._removeCreatorVideo()">Remover</button>
+        </div>`;
+    }
+
+    const uploadTask = uploadVideoFile(file, 'post', meta.posterDataUrl)
+      .then(({ url, poster }) => {
+        if (token !== creatorVideoToken) return null;
+        const vid = {
+          url,
+          poster: poster || '',
+          width: meta.width || 0,
+          height: meta.height || 0,
+          duration: meta.duration || 0,
+        };
+        window._pendingCreatorVideo = vid;
+        window._pendingCreatorVideoPromise = null;
+        const statusEl = document.getElementById('creator-video-status');
+        if (statusEl) {
+          statusEl.classList.remove('is-uploading');
+          statusEl.classList.add('is-ready');
+          statusEl.textContent = 'Pronto para postar ✓';
+        }
+        return vid;
+      })
+      .catch((err) => {
+        if (token !== creatorVideoToken) return null;
+        window._pendingCreatorVideo = null;
+        window._pendingCreatorVideoPromise = null;
+        window._removeCreatorVideo();
+        import('./ui.js').then(u => u.showToast(err?.message || 'Erro ao enviar vídeo.'));
+        return null;
+      });
+
+    window._pendingCreatorVideoPromise = uploadTask;
+  };
 
   // Re-bind creator global handlers
   // "Letra": pick lines from the real lyrics (LRCLIB), or write the excerpt yourself
@@ -664,8 +762,8 @@ export function renderPostCreator(containerEl) {
         <div>
           <label class="doodle-btn doodle-btn-secondary" style="width:100%;text-align:center;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:12px;font-weight:800;">
             ${ICONS.image || ''}
-            <span>Escolher imagens do computador / celular (até ${MAX_POST_IMAGES})</span>
-            <input type="file" id="post-img-file-input" accept="image/*" multiple style="display:none;" onchange="window._handlePostImageUpload(event)">
+            <span>Escolher foto ou vídeo do dispositivo</span>
+            <input type="file" id="post-img-file-input" accept="image/*,video/mp4,video/webm,video/quicktime,video/*" multiple style="display:none;" onchange="window._handlePostImageUpload(event)">
           </label>
         </div>
       </div>`;
@@ -674,8 +772,17 @@ export function renderPostCreator(containerEl) {
   };
 
   window._handlePostImageUpload = (event) => {
+    const picked = [...(event.target.files || [])];
+    if (!picked.length) return;
+    const isVideoFile = (f) => (f.type || '').toLowerCase().startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv|ogg)$/i.test(f.name || '');
+    const videoFile = picked.find(isVideoFile);
+    if (videoFile) {
+      window.closeDoodleModal?.('post-image-modal');
+      window._handleCreatorVideoSelected({ target: { files: [videoFile] } });
+      return;
+    }
     const room = MAX_POST_IMAGES - (window._pendingCreatorImages || []).length;
-    const files = [...(event.target.files || [])].slice(0, Math.max(0, room));
+    const files = picked.slice(0, Math.max(0, room));
     if (!files.length) { window.showDoodleToast?.(`Um post pode ter até ${MAX_POST_IMAGES} fotos.`); return; }
     Promise.all(files.map(f => compressImage(f).catch(err => { window.showDoodleToast?.(err.message); return null; })))
       .then(urls => urls.filter(Boolean).forEach(u => window._setPostCreatorImage(u, { quiet: true })))
@@ -1802,7 +1909,7 @@ function fillPostView(root, post, opts) {
 // Phone: tapping anywhere on a post opens it on its own screen, like on X;
 // links, buttons, pictures, songs, polls and comments keep doing their own thing, and selecting text doesn't open it
 export const POST_TAP_IGNORE = 'a, button, input, textarea, label, img, video, [onclick], [role="button"], .mention-link, '
-  + '.post-attached-song, .post-attached-playlist, .post-poll, .post-ranking, .post-speed-quiz, .post-comments-section, .rich-link-card';
+  + '.post-attached-song, .post-attached-playlist, .post-poll, .post-ranking, .post-speed-quiz, .rm-video-player, .post-comments-section, .rich-link-card';
 window._openRankingView = async (postId) => {
   const ranking = await Promise.resolve(Storage.getPostById(postId) || fetchPostById(postId)).then(p => p?.ranking, () => null);
   if (ranking) openRankingView(ranking);

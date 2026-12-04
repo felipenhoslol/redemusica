@@ -1136,6 +1136,19 @@ export function getSpeedQuizOverview() {
   };
 }
 
+export function cleanVideo(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const url = typeof raw.url === 'string' ? raw.url.trim() : '';
+  if (!url || !/^(https?:|blob:)/i.test(url)) return null;
+  const poster = typeof raw.poster === 'string' && /^(https?:|blob:|data:image\/)/i.test(raw.poster.trim())
+    ? raw.poster.trim().slice(0, 1200)
+    : '';
+  const width = Math.max(0, Math.min(8000, Math.round(Number(raw.width) || 0)));
+  const height = Math.max(0, Math.min(8000, Math.round(Number(raw.height) || 0)));
+  const duration = Math.max(0, Math.min(3600, Math.round((Number(raw.duration) || 0) * 10) / 10));
+  return { url: url.slice(0, 1200), ...(poster ? { poster } : {}), ...(width > 0 && height > 0 ? { width, height } : {}), ...(duration > 0 ? { duration } : {}) };
+}
+
 export function createPost(postData) {
   const posts = JSON.parse(lsGet(STORAGE_KEYS.POSTS)) || [];
   const activeUser = getActiveUser();
@@ -1158,6 +1171,7 @@ export function createPost(postData) {
     votes: {},
     imageUrl: postData.imageUrl || (postData.images || [])[0] || '',
     images: (postData.images || []).slice(0, 4),
+    video: cleanVideo(postData.video),
     ...(postData.width > 0 && postData.height > 0 ? { width: postData.width, height: postData.height } : {}), // of imageUrl: reserves its box
     mentions: (postData.mentions || []).slice(0, 20),
     likes: [],
@@ -1577,7 +1591,7 @@ export function getChatMessages(userId1, userId2) {
   } catch { return []; }
 }
 
-export function sendMessage(fromUserId, toUserId, text, song = null, imageUrl = '', gifUrl = '', replyTo = null, link = null, size = null, challengeInvite = null) {
+export function sendMessage(fromUserId, toUserId, text, song = null, imageUrl = '', gifUrl = '', replyTo = null, link = null, size = null, challengeInvite = null, video = null) {
   try {
     const all = JSON.parse(lsGet(STORAGE_KEYS.MESSAGES)) || [];
     const now = new Date();
@@ -1590,6 +1604,7 @@ export function sendMessage(fromUserId, toUserId, text, song = null, imageUrl = 
       song: song || null,
       imageUrl: imageUrl || '',
       gifUrl: gifUrl || '',
+      video: cleanVideo(video),
       link: link || null,
       replyTo: replyTo || null,
       challengeInvite: challengeInvite || null,

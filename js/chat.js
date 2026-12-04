@@ -4,12 +4,13 @@ import * as Storage from './storage.js';
 import { ICONS } from './icons.js';
 import { globalAudio, playAttr, playIcon } from './audio.js';
 import { fetchLinkMetadata, renderRichLinkCard, extractFirstUrl } from './api.js';
-import { compressImage, openChatChannel, closeChatChannel, sendTyping, markConversationRead } from './sync.js';
+import { compressImage, openChatChannel, closeChatChannel, sendTyping, markConversationRead, uploadVideoFile } from './sync.js';
 import { adminBadge } from './badges.js';
 import { animateSpring, reducedMotion, transitionExit } from './motion.js';
 import { RANKING_CHALLENGE_ID, snapshotRanking } from './ranking.js';
 import { openRankingView } from './rankingCard.js';
 import { formatQuizTime } from './speedQuiz.js';
+import { renderVideoPlayerHtml, prepareVideoFile, formatVideoTime } from './videoPlayer.js';
 
 // Harmonic dark-friendly avatar palettes for contacts without a custom photo
 const AVATAR_TONES = [
@@ -32,6 +33,9 @@ let activeContactId = null;
 let attachedSong = null;
 let attachedImage = null;
 let attachedGif = null;
+let attachedVideo = null;
+let chatVideoUploading = false;
+let chatVideoUploadToken = 0;
 const mediaSizes = new Map(); // picked photo/GIF url -> { width, height }, read while the person writes
 let contactsSearchTerm = '';
 let replyingToMessage = null;
@@ -125,7 +129,7 @@ function syncComposer() {
   // Scrollbar only once it has reached its ~5-line max
   input.style.overflowY = input.scrollHeight && full > parseFloat(getComputedStyle(input).maxHeight) ? 'auto' : 'hidden';
   const btn = document.getElementById('chat-tab-send-btn');
-  if (btn) btn.disabled = !input.value.trim() && !attachedSong && !attachedImage && !attachedGif;
+  if (btn) btn.disabled = chatVideoUploading || (!input.value.trim() && !attachedSong && !attachedImage && !attachedGif && !attachedVideo);
 }
 
 const GIPHY_API_KEY = 'sXpGFDGZs0Dv1mmNFvYaGUvYwKX0PWIh';
@@ -207,14 +211,20 @@ export function clearChatAttachment(type) {
   if (type === 'song') attachedSong = null;
   if (type === 'image') { mediaSizes.delete(attachedImage); attachedImage = null; }
   if (type === 'gif') { mediaSizes.delete(attachedGif); attachedGif = null; }
+  if (type === 'video') {
+    chatVideoUploadToken += 1;
+    chatVideoUploading = false;
+    attachedVideo = null;
+  }
   renderAttachedBars();
 }
 
 function renderAttachedBars() {
+  const hasAny = Boolean(attachedSong || attachedImage || attachedGif || attachedVideo || chatVideoUploading);
   // Update floating DM attached bar
   const dmBar = document.getElementById('dm-attached-bar');
   if (dmBar) {
-    if (attachedSong || attachedImage || attachedGif) {
+    if (hasAny) {
       dmBar.style.display = 'flex';
       dmBar.innerHTML = renderAttachmentItemsHtml('dm');
     } else {
@@ -226,7 +236,7 @@ function renderAttachedBars() {
   // Update large chat tab attached preview
   const tabPreview = document.getElementById('chat-tab-attached-preview');
   if (tabPreview) {
-    if (attachedSong || attachedImage || attachedGif) {
+    if (hasAny) {
       tabPreview.style.display = 'flex';
       tabPreview.innerHTML = renderAttachmentItemsHtml('tab');
     } else {
@@ -263,6 +273,13 @@ function renderAttachmentItemsHtml(context) {
           <img class="chat-chip-thumb" src="${safeUrl(attachedGif)}" alt="GIF">
           <span class="chat-chip-title">GIF</span>
           ${remove('gif', 'GIF')}
+        </div>` : ''}
+
+      ${(attachedVideo || chatVideoUploading) ? `
+        <div class="chat-chip">
+          ${attachedVideo?.poster ? `<img class="chat-chip-thumb" src="${safeUrl(attachedVideo.poster)}" alt="Vídeo">` : ''}
+          <span class="chat-chip-title"><span class="ui-icon" aria-hidden="true">${ICONS.video}</span> ${chatVideoUploading ? 'Enviando vídeo…' : `Vídeo${attachedVideo?.duration ? ` · ${esc(formatVideoTime(attachedVideo.duration))}` : ''}`}</span>
+          ${remove('video', 'vídeo')}
         </div>` : ''}
     </div>`;
 }
@@ -392,6 +409,7 @@ function renderChatTabContacts() {
       else if (last.text) previewText = last.text;
       else if (last.song) previewText = `Música: ${last.song.title}`;
       else if (last.imageUrl) previewText = 'Foto';
+      else if (last.video) previewText = 'Vídeo';
       else if (last.gifUrl) previewText = 'GIF';
     }
 
@@ -508,7 +526,7 @@ function renderChatTabMain(contactId) {
       <div class="chat-composer-row">
         <div class="chat-composer-tools">
           <button type="button" class="chat-tool-btn" onclick="window._openChatMusicSearch()" title="Anexar música do acervo" aria-label="Anexar música">${ICONS.music}</button>
-          <button type="button" class="chat-tool-btn" onclick="window._openChatImagePicker()" title="Anexar imagem ou foto" aria-label="Anexar imagem">${ICONS.image}</button>
+          <button type="button" class="chat-tool-btn" onclick="window._openChatImagePicker()" title="Anexar mídia (foto ou vídeo)" aria-label="Anexar mídia">${ICONS.image}</button>
           <button type="button" class="chat-tool-btn" onclick="window._openChatGifPicker()" title="Pesquisar e anexar GIF" aria-label="Anexar GIF">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M7 15V9h2.5v2H8.5"></path><path d="M12 9v6"></path><path d="M15 9h3M15 12h2M15 9v6"></path></svg>
           </button>
@@ -711,6 +729,11 @@ function renderMessagesListHtml(msgs, activeUserId) {
         <img src="${safeUrl(m.gifUrl)}" alt="GIF animado" data-zoom${m.imageUrl ? '' : mediaAttrs(m)}>
       </div>` : '';
 
+    const videoHtml = m.video ? `
+      <div class="chat-msg-video">
+        ${renderVideoPlayerHtml(m.video, { context: 'chat' })}
+      </div>` : '';
+
     const detectedUrl = extractFirstUrl(m.text);
     const linkHtml = m.link ? renderRichLinkCard(m.link) : (detectedUrl ? renderRichLinkCard(detectedUrl) : '');
 
@@ -734,6 +757,7 @@ function renderMessagesListHtml(msgs, activeUserId) {
         ${songHtml}
         ${imageHtml}
         ${gifHtml}
+        ${videoHtml}
         ${linkHtml}
         ${showTime || status ? `<div class="dm-time">
           <span>${esc(m.createdAt || '')}</span>
@@ -793,6 +817,7 @@ function renderContacts() {
       if (last.text) preview = last.text;
       else if (last.song) preview = `Música: ${last.song.title}`;
       else if (last.imageUrl) preview = 'Foto';
+      else if (last.video) preview = 'Vídeo';
       else if (last.gifUrl) preview = 'GIF';
     }
 
@@ -929,25 +954,32 @@ export function sendDMMessage(isLargeView = false) {
     ? document.getElementById('chat-tab-text-input')
     : (document.getElementById('dm-text-input') || document.getElementById('chat-tab-text-input'));
 
+  if (chatVideoUploading) {
+    import('./ui.js').then(u => u.showToast('Aguarde o vídeo terminar de enviar…'));
+    return;
+  }
+
   const text = (inputEl?.value || '').trim();
   const song = attachedSong;
   const image = attachedImage;
   const gif = attachedGif;
+  const video = attachedVideo;
   const reply = replyingToMessage;
   const detectedUrl = extractFirstUrl(text);
   const link = detectedUrl ? { url: detectedUrl } : null;
 
-  if (!text && !song && !image && !gif && !link) return;
+  if (!text && !song && !image && !gif && !video && !link) return;
 
   const activeUser = Storage.getActiveUser();
   // One size per message: the photo's, or the GIF's when there is no photo (mediaBoxStyle callers match)
-  Storage.sendMessage(activeUser.id, activeContactId, text || '', song, image || '', gif || '', reply, link, mediaSizes.get(image || gif));
+  Storage.sendMessage(activeUser.id, activeContactId, text || '', song, image || '', gif || '', reply, link, mediaSizes.get(image || gif), null, video);
   mediaSizes.clear();
 
   if (inputEl) inputEl.value = '';
   attachedSong = null;
   attachedImage = null;
   attachedGif = null;
+  attachedVideo = null;
   replyingToMessage = null;
 
   renderAttachedBars();
@@ -1021,6 +1053,56 @@ window._openChatMusicSearch = () => {
   import('./ui.js').then(u => u.openSearchModalForChat());
 };
 
+window._openChatVideoPicker = () => {
+  const inp = document.getElementById('chat-video-file-input');
+  if (inp) { inp.value = ''; inp.click(); }
+};
+
+window._handleChatVideoUpload = async (event) => {
+  const file = event?.target?.files?.[0];
+  if (!file) return;
+  const token = ++chatVideoUploadToken;
+
+  let meta;
+  try {
+    meta = await prepareVideoFile(file);
+  } catch (err) {
+    import('./ui.js').then(u => u.showToast(err?.message || 'Não foi possível ler o vídeo.'));
+    return;
+  }
+  if (token !== chatVideoUploadToken) {
+    try { URL.revokeObjectURL(meta.previewUrl); } catch { /* ignore */ }
+    return;
+  }
+
+  chatVideoUploading = true;
+  attachedVideo = { url: meta.previewUrl, poster: meta.posterDataUrl || '', width: meta.width, height: meta.height, duration: meta.duration };
+  renderAttachedBars();
+
+  try {
+    const { url, poster } = await uploadVideoFile(file, 'chat', meta.posterDataUrl);
+    if (token !== chatVideoUploadToken) return;
+    try { URL.revokeObjectURL(meta.previewUrl); } catch { /* ignore */ }
+    attachedVideo = {
+      url,
+      poster: poster || '',
+      width: meta.width || 0,
+      height: meta.height || 0,
+      duration: meta.duration || 0,
+    };
+    chatVideoUploading = false;
+    renderAttachedBars();
+    import('./ui.js').then(u => u.showToast('Vídeo pronto para enviar!'));
+  } catch (err) {
+    if (token !== chatVideoUploadToken) return;
+    try { URL.revokeObjectURL(meta.previewUrl); } catch { /* ignore */ }
+    chatVideoUploading = false;
+    attachedVideo = null;
+    renderAttachedBars();
+    import('./ui.js').then(u => u.showToast(err?.message || 'Erro ao enviar vídeo.'));
+  }
+};
+
 window._openChatImagePicker = () => {
   const modal = document.getElementById('chat-image-modal');
   const body = document.getElementById('chat-image-modal-body');
@@ -1045,8 +1127,8 @@ window._openChatImagePicker = () => {
       <div>
         <label class="doodle-btn doodle-btn-secondary" style="width:100%;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;">
           ${ICONS.image || ''}
-          <span>Escolher imagem do dispositivo</span>
-          <input type="file" id="chat-img-file-input" accept="image/*" style="display:none;" onchange="window._handleChatImageUpload(event)">
+          <span>Escolher foto ou vídeo do dispositivo</span>
+          <input type="file" id="chat-img-file-input" accept="image/*,video/mp4,video/webm,video/quicktime,video/*" style="display:none;" onchange="window._handleChatImageUpload(event)">
         </label>
       </div>
     </div>
@@ -1064,6 +1146,13 @@ window._setChatImage = (url) => {
 window._handleChatImageUpload = (event) => {
   const file = event.target.files?.[0];
   if (!file) return;
+
+  const isVideo = (file.type || '').toLowerCase().startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv|ogg)$/i.test(file.name || '');
+  if (isVideo) {
+    if (window.closeDoodleModal) window.closeDoodleModal('chat-image-modal');
+    window._handleChatVideoUpload({ target: { files: [file] } });
+    return;
+  }
 
   // Shrunk like post images, so the message fits on the server
   compressImage(file, 1024, 0.8)

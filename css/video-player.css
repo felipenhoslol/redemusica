@@ -1,0 +1,389 @@
+/* Player de vídeo customizado (estilo X / redes sociais) — Posts e Mensagens */
+
+.rm-video-player {
+  position: relative;
+  width: 100%;
+  margin: 8px 0 4px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #08080c;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  max-height: 520px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+
+.rm-video-player.is-chat {
+  margin: 4px 0 0;
+  border-radius: 12px;
+  max-height: 310px;
+  min-width: 210px;
+  max-width: 320px;
+}
+
+.rm-video-player:fullscreen {
+  max-height: none;
+  max-width: none;
+  border-radius: 0;
+  border: 0;
+  background: #000;
+}
+
+.rm-video-el {
+  width: 100%;
+  height: 100%;
+  max-height: inherit;
+  object-fit: cover;
+  display: block;
+  background: #08080c;
+}
+
+.rm-video-player:fullscreen .rm-video-el {
+  object-fit: contain;
+}
+
+/* Botão Play central (estilo X: círculo translúcido que some ao tocar) */
+.rm-video-center-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  background: rgba(16, 14, 24, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 3;
+  transition:
+    opacity 0.18s ease,
+    transform var(--spring-press-dur, 0.16s) var(--spring-press, ease),
+    background-color 0.15s ease;
+}
+
+.rm-video-center-icon {
+  display: grid;
+  place-items: center;
+  transform: translateX(1.5px);
+}
+
+.rm-video-center-play:hover {
+  background: rgba(124, 58, 237, 0.85);
+  border-color: rgba(196, 181, 253, 0.55);
+}
+
+.rm-video-center-play:active {
+  transform: scale(0.92);
+}
+
+.rm-video-player.is-playing .rm-video-center-play {
+  opacity: 0;
+  transform: scale(0.84);
+  pointer-events: none;
+}
+
+/* Badge discreto de duração (canto inferior esquerdo quando os controles estão ocultos) */
+.rm-video-badge-dur {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(10, 10, 15, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #f4f4f6;
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  z-index: 2;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.rm-video-player.show-controls .rm-video-badge-dur,
+.rm-video-player.is-paused .rm-video-badge-dur {
+  opacity: 0;
+}
+
+/* Pílula de Mute/Unmute no canto inferior direito (sempre acessível como no X) */
+.rm-video-mute-pill {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(10, 10, 15, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 3;
+  transition:
+    opacity 0.18s ease,
+    transform var(--spring-press-dur, 0.14s) var(--spring-press, ease);
+}
+
+.rm-video-mute-pill:active {
+  transform: scale(0.9);
+}
+
+.rm-video-player.show-controls .rm-video-mute-pill,
+.rm-video-player.is-paused .rm-video-mute-pill {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Barra inferior de controles customizados */
+.rm-video-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 22px 12px 10px;
+  background: linear-gradient(to top, rgba(8, 8, 12, 0.88) 0%, rgba(8, 8, 12, 0.45) 55%, transparent 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 4;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.rm-video-player.show-controls .rm-video-controls,
+.rm-video-player.is-paused .rm-video-controls {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+/* Barra de progresso + scrubber arrastável */
+.rm-video-progress-wrap {
+  position: relative;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.rm-video-progress-bg {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  overflow: hidden;
+  transition: height 0.14s ease;
+}
+
+.rm-video-progress-wrap:hover .rm-video-progress-bg {
+  height: 6px;
+}
+
+.rm-video-progress-buf {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: rgba(255, 255, 255, 0.34);
+  border-radius: 999px;
+}
+
+.rm-video-progress-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  background: #a855f7;
+  border-radius: 999px;
+}
+
+.rm-video-scrub {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  touch-action: none;
+}
+
+/* Linha de botões inferiores */
+.rm-video-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rm-video-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.14s ease, transform var(--spring-press-dur, 0.14s) var(--spring-press, ease);
+}
+
+.rm-video-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.rm-video-btn:active {
+  transform: scale(0.9);
+}
+
+.rm-video-time {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+
+.rm-video-spacer {
+  flex: 1;
+}
+
+/* ─── Prévia do vídeo anexado no Criador de Post ─── */
+.creator-video-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface, #16161d);
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+}
+
+.creator-video-thumb {
+  position: relative;
+  width: 68px;
+  height: 48px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0d0d11;
+  flex-shrink: 0;
+}
+
+.creator-video-thumb img,
+.creator-video-thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.creator-video-dur {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.creator-video-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.creator-video-name {
+  font-size: var(--fs-detail, 0.82rem);
+  font-weight: 800;
+  color: var(--text, #fff);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.creator-video-status {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-2, #a59db3);
+}
+
+.creator-video-status.is-uploading {
+  color: #c4b5fd;
+}
+
+.creator-video-status.is-ready {
+  color: #34d399;
+}
+
+/* Botões apenas-ícone na barra de anexos do criador de posts */
+.creator-attach-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-attach.btn-attach-icon {
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-attach.btn-attach-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+/* Container de vídeo no Chat */
+.chat-msg-video {
+  width: 100%;
+}
+
+@media (max-width: 600px) {
+  .rm-video-player {
+    max-height: 440px;
+  }
+
+  .rm-video-player.is-chat {
+    max-width: 260px;
+    max-height: 270px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rm-video-center-play,
+  .rm-video-controls,
+  .rm-video-mute-pill,
+  .rm-video-badge-dur,
+  .rm-video-btn {
+    transition: none;
+  }
+}

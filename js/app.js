@@ -48,6 +48,7 @@ import {
 } from './ui.js';
 import { renderRankingChallenge } from './rankingUi.js';
 import { renderSpeedQuizChallenge, setPendingQuizBanner, cleanupSpeedQuiz } from './speedQuiz.js';
+import { initVideoPlayers } from './videoPlayer.js';
 import {
   renderPostCreator, renderFeed, feedView,
   renderTrendingWidget, renderFriendsWidget, creatorState, creatorImageSize
@@ -102,6 +103,7 @@ function startApp() {
   renderPlayerBar();
   initSearchModal();
   initChatBindings();
+  initVideoPlayers();
   bindGlobalHandlers();
   renderNotifBadge();
   renderChatBadge();
@@ -1560,7 +1562,7 @@ function bindGlobalHandlers() {
   window._searchArtistInCatalog = (artistName) => openSearch(artistName);
 
   // Submit post
-  window._submitPost = () => {
+  window._submitPost = async () => {
     const textEl = document.getElementById('creator-text');
     const text = textEl?.value?.trim() || '';
 
@@ -1586,10 +1588,16 @@ function bindGlobalHandlers() {
     const ratingBox = document.getElementById('creator-rating-attach');
     const isRatingActive = ratingBox && ratingBox.style.display !== 'none';
 
+    if (window._pendingCreatorVideoPromise) {
+      showToast('Finalizando envio do vídeo…');
+      await window._pendingCreatorVideoPromise;
+    }
+
     const pollOptions = window._pendingCreatorPoll || null;
     const images = [...(window._pendingCreatorImages || [])];
-    if (!text && !lyrics && !window._pendingCreatorSong && !images.length && !window._pendingCreatorPlaylist && !pollOptions) {
-      showToast('Escreva algo ou anexe uma música, foto, playlist, letra ou votação.');
+    const video = window._pendingCreatorVideo || null;
+    if (!text && !lyrics && !window._pendingCreatorSong && !images.length && !video && !window._pendingCreatorPlaylist && !pollOptions) {
+      showToast('Escreva algo ou anexe uma música, foto, vídeo, playlist, letra ou votação.');
       return;
     }
 
@@ -1604,6 +1612,7 @@ function bindGlobalHandlers() {
         rating: finalRating,
         imageUrl: images[0] || '',
         images,
+        video,
         ...creatorImageSize(images[0]),
         mentions: mentionedIds(text),
         song: window._pendingCreatorSong || null,
@@ -1616,6 +1625,7 @@ function bindGlobalHandlers() {
       window._pendingCreatorSong = null;
       window._pendingCreatorPlaylist = null;
       window._pendingCreatorImages = [];
+      window._removeCreatorVideo?.();
       window._removeCreatorPoll();
       if (window._creatorRemoveLyrics) window._creatorRemoveLyrics();
       if (window._removeCreatorSong) window._removeCreatorSong();

@@ -156,7 +156,8 @@ export function toBody(post) {
     playlistId: post.playlistId || null, playlist: playlistSnapshot(post),
     poll: post.poll?.options?.length ? { options: post.poll.options.slice(0, 4) } : null,
     ranking: cleanRanking(post.ranking),
-    speedQuiz: Storage.cleanSpeedQuizPost(post.speedQuiz)
+    speedQuiz: Storage.cleanSpeedQuizPost(post.speedQuiz),
+    video: Storage.cleanVideo(post.video)
   };
 }
 
@@ -187,6 +188,7 @@ export function fromRow(row) {
     poll: Array.isArray(b.poll?.options) && b.poll.options.filter(obj).length >= 2 ? { options: b.poll.options.filter(obj).slice(0, 4) } : null,
     ranking: cleanRanking(b.ranking),
     speedQuiz: Storage.cleanSpeedQuizPost(b.speedQuiz),
+    video: Storage.cleanVideo(b.video),
     votes: Object.fromEntries((row.post_votes || []).map(v => [v.user_id, v.option])),
     likes: (row.post_likes || []).map(l => l.user_id),
     reposts: (row.post_reposts || []).map(r => r.user_id),
@@ -210,6 +212,7 @@ function fromMessageRow(r) {
   return {
     id: r.id, fromUserId: r.from_id, toUserId: r.to_id,
     text: str(b.text), song: obj(b.song), imageUrl: str(b.imageUrl), gifUrl: str(b.gifUrl),
+    video: Storage.cleanVideo(b.video),
     width: Number(b.width) || 0, height: Number(b.height) || 0,
     link: obj(b.link) || (typeof b.link === 'string' ? b.link : null), replyTo: obj(b.replyTo),
     challengeInvite: obj(b.challengeInvite),
@@ -226,7 +229,7 @@ function messageBody(m) {
     gifUrl: m.replyTo.gifUrl || ''
   } : null;
   const size = m.width > 0 && m.height > 0 ? { width: m.width, height: m.height } : {}; // reserves the media box on the other side
-  return { text: m.text || '', song: m.song || null, imageUrl: m.imageUrl || '', gifUrl: m.gifUrl || '', ...size, link: m.link || null, replyTo: reply, challengeInvite: m.challengeInvite || null };
+  return { text: m.text || '', song: m.song || null, imageUrl: m.imageUrl || '', gifUrl: m.gifUrl || '', video: Storage.cleanVideo(m.video), ...size, link: m.link || null, replyTo: reply, challengeInvite: m.challengeInvite || null };
 }
 
 // Messages outbox: anything you sent that the server never got (sent before the chat had a table,
@@ -699,11 +702,11 @@ export function pullNow() {
 const POST_FIELDS = `id, author_id, edited, created_at,
   text:body->>text, lyrics:body->>lyrics, lyricsSong:body->>lyricsSong, lyricsArt:body->>lyricsArt,
   tag:body->>tag, rating:body->rating, song:body->song, playlistId:body->>playlistId, poll:body->poll,
-  images:body->images, mentions:body->mentions, ranking:body->ranking, speedQuiz:body->speedQuiz, width:body->width, height:body->height,
+  images:body->images, mentions:body->mentions, ranking:body->ranking, speedQuiz:body->speedQuiz, video:body->video, width:body->width, height:body->height,
   plId:body->playlist->>id, plTitle:body->playlist->>title, plDescription:body->playlist->>description,
   plAuthorId:body->playlist->>authorId, plSongs:body->playlist->songs`;
 const COMMENT_FIELDS = `id, user_id, created_at, text:body->>text, song:body->song, gifUrl:body->>gifUrl, parentId:body->>parentId`;
-const LIGHT_KEYS = ['text', 'lyrics', 'lyricsSong', 'lyricsArt', 'tag', 'rating', 'song', 'playlistId', 'poll', 'images', 'mentions', 'ranking', 'speedQuiz', 'width', 'height'];
+const LIGHT_KEYS = ['text', 'lyrics', 'lyricsSong', 'lyricsArt', 'tag', 'rating', 'song', 'playlistId', 'poll', 'images', 'mentions', 'ranking', 'speedQuiz', 'video', 'width', 'height'];
 
 async function fetchPostRows(db, refine) {
   for (;;) {
@@ -845,6 +848,34 @@ async function fetchProfiles(db, refine) {
 }
 
 const isOurUpload = (url) => typeof url === 'string' && url.includes(`/storage/v1/object/public/media/${me}/`);
+
+/** Upload a video File/Blob directly to the media bucket (and optional JPEG poster). */
+export async function uploadVideoFile(file, kind = 'post', posterDataUrl = '') {
+  if (!me || disabled) {
+    return { url: URL.createObjectURL(file), poster: posterDataUrl || '' };
+  }
+  const type = (file.type || '').toLowerCase();
+  const extMap = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov', 'video/ogg': 'ogv', 'video/x-m4v': 'mp4' };
+  const extFromName = (file.name || '').match(/\.(mp4|webm|mov|ogv|ogg|m4v)$/i)?.[1]?.toLowerCase();
+  const ext = extMap[type] || (extFromName === 'm4v' ? 'mp4' : extFromName) || 'mp4';
+  const contentType = type && type.startsWith('video/') ? (type === 'video/x-m4v' ? 'video/mp4' : type) : 'video/mp4';
+  const path = `${me}/${kind}-vid-${Date.now()}.${ext}`;
+  const bucket = getSupabase().storage.from('media');
+  const { error } = await bucket.upload(path, file, { contentType, cacheControl: '31536000', upsert: false });
+  if (error) {
+    const msg = String(error.message || '');
+    if (/mime|type|size|exceeded|not allowed/i.test(msg)) {
+      throw new Error('O bucket "media" ainda não aceita vídeos (ou excedeu 30 MB). Rode supabase/019_video_media.sql no Supabase.');
+    }
+    throw error;
+  }
+  const url = bucket.getPublicUrl(path).data.publicUrl;
+  let poster = '';
+  if (/^data:image\//.test(posterDataUrl || '')) {
+    try { poster = await uploadPhoto(posterDataUrl, `${kind}-poster`); } catch { poster = ''; }
+  }
+  return { url, poster };
+}
 
 /** Send a picked photo (data: URL) to the media bucket and return its public URL. */
 async function uploadPhoto(dataUrl, kind) {
