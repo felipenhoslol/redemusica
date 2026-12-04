@@ -12,6 +12,7 @@ import { readMediaSize } from './chat.js';
 import { pollHtml } from './poll.js';
 import { sortNewest, applyCut, getCut, remember } from './feedBuffer.js';
 import { rankingPostHtml, openRankingView } from './rankingCard.js';
+import { formatQuizTime } from './speedQuiz.js';
 import { auth } from './auth.js';
 import { adminBadge } from './badges.js';
 import { linkMentions, attachMentionAutocomplete } from './mentions.js';
@@ -199,7 +200,7 @@ export function renderCommentRow(c, postId, isMaximized = false) {
     </button>` : '';
 
   return `
-    <div class="comment-row" id="comment-${c.id || ''}" style="display:flex;gap:8px;align-items:flex-start;margin-bottom:8px;">
+    <div class="comment-row" id="comment-${c.id || ''}">
       <div class="comment-avatar" onclick="window._goToProfile('${c.userId || ''}')" style="cursor:pointer;" title="Ver perfil de ${esc(c.userName)}">${cAvatar}</div>
       <div class="comment-content" style="flex:1;min-width:0;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
@@ -251,6 +252,8 @@ export function renderCommentThreadHtml(comments, postId) {
 }
 
 export function renderCommentsSectionHtml(post) {
+  const me = Storage.getActiveUser();
+  const meAvatar = avatarInner(me?.avatar, me?.name || '?');
 
   return `
     <div class="post-comments-container">
@@ -258,29 +261,72 @@ export function renderCommentsSectionHtml(post) {
         ${renderCommentThreadHtml(post.comments, post.id)}
       </div>
 
-      <!-- Input and Tool Bar (the attachment preview lives inside, so it stays with the box when pinned on phones) -->
-      <div class="comment-composer-box" style="margin-top:8px;background:var(--bg-surface);border:1px solid var(--border-accent);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
-        <div id="comment-pending-attach-${post.id}" class="comment-pending-attach-box" style="display:none;"></div>
-        <div class="comment-reply-banner" hidden></div>
-        <div style="display:flex;align-items:center;gap:8px;width:100%;">
-          <input class="doodle-input" id="comment-input-${post.id}" placeholder="Escreva um comentário..." style="font-size:var(--fs-detail);padding:6px 10px;flex:1;background:transparent;border:none;box-shadow:none;" onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();window._submitRichComment('${post.id}', this)}else if(event.key==='Escape'){window._cancelCommentReply('${post.id}', this)}">
-          <button class="doodle-btn doodle-btn-primary doodle-btn-sm" style="padding:6px 16px;" onclick="window._submitRichComment('${post.id}', this)">Enviar</button>
+      <!-- Input and Tool Bar (avatar beside the comment box; pinned cleanly on phones) -->
+      <div class="comment-composer-wrap">
+        <div class="comment-avatar comment-composer-avatar" aria-hidden="true">${meAvatar}</div>
+        <div class="comment-composer-box" style="flex:1;min-width:0;background:var(--bg-surface);border:1px solid var(--border-accent);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
+          <div id="comment-pending-attach-${post.id}" class="comment-pending-attach-box" style="display:none;"></div>
+          <div class="comment-reply-banner" hidden></div>
+          <div style="display:flex;align-items:center;gap:8px;width:100%;">
+            <input class="doodle-input" id="comment-input-${post.id}" placeholder="Escreva um comentário..." style="font-size:var(--fs-detail);padding:6px 10px;flex:1;background:transparent;border:none;box-shadow:none;" onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();window._submitRichComment('${post.id}', this)}else if(event.key==='Escape'){window._cancelCommentReply('${post.id}', this)}">
+            <button class="doodle-btn doodle-btn-primary doodle-btn-sm" style="padding:6px 16px;" onclick="window._submitRichComment('${post.id}', this)">Enviar</button>
+          </div>
+          
+          <!-- Attachment Toolbar -->
+          <div class="comment-attach-bar" style="display:flex;align-items:center;gap:6px;border-top:1px solid var(--tint-1);padding-top:6px;">
+            <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="font-size:var(--fs-detail);padding:3px 8px;gap:4px;color:var(--purple-light);" onclick="window._openCommentMusicSearch('${post.id}')" title="Anexar música">
+              ${ICONS.music} <span>Música</span>
+            </button>
+            <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="font-size:var(--fs-detail);padding:3px 8px;gap:4px;color:var(--purple-light);" onclick="window._openCommentImagePicker('${post.id}')" title="Anexar imagem">
+              ${ICONS.image || '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>'}
+              <span>Imagem</span>
+            </button>
+            <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="font-size:var(--fs-detail);padding:3px 8px;gap:4px;color:var(--purple-light);" onclick="window._openCommentGifPicker('${post.id}')" title="Anexar GIF">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M7 15V9h2.5v2H8.5"></path><path d="M12 9v6"></path><path d="M15 9h3M15 12h2M15 9v6"></path></svg>
+              <span>GIF</span>
+            </button>
+          </div>
         </div>
-        
-        <!-- Attachment Toolbar -->
-        <div class="comment-attach-bar" style="display:flex;align-items:center;gap:6px;border-top:1px solid var(--tint-1);padding-top:6px;">
-          <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="font-size:var(--fs-detail);padding:3px 8px;gap:4px;color:var(--purple-light);" onclick="window._openCommentMusicSearch('${post.id}')" title="Anexar música">
-            ${ICONS.music} <span>Música</span>
-          </button>
-          <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="font-size:var(--fs-detail);padding:3px 8px;gap:4px;color:var(--purple-light);" onclick="window._openCommentImagePicker('${post.id}')" title="Anexar imagem">
-            ${ICONS.image || '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>'}
-            <span>Imagem</span>
-          </button>
-          <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="font-size:var(--fs-detail);padding:3px 8px;gap:4px;color:var(--purple-light);" onclick="window._openCommentGifPicker('${post.id}')" title="Anexar GIF">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M7 15V9h2.5v2H8.5"></path><path d="M12 9v6"></path><path d="M15 9h3M15 12h2M15 9v6"></path></svg>
-            <span>GIF</span>
-          </button>
+      </div>
+    </div>`;
+}
+
+function speedQuizPostHtml(post) {
+  const sq = post.speedQuiz;
+  if (!sq || typeof sq !== 'object' || !sq.timeMs) return '';
+  const author = Storage.getUserById(post.authorId);
+  const by = author?.handle || author?.name || '';
+  const payload = {
+    score: sq.score || 0,
+    total: sq.total || 10,
+    timeMs: sq.timeMs,
+    theme: sq.theme || '',
+    artistId: sq.artistId || '',
+    by,
+  };
+  return `
+    <div class="post-speed-quiz" onclick="event.stopPropagation()">
+      <div class="post-sq-top">
+        <span class="post-sq-badge">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+          <span>Quiz Relâmpago${payload.theme ? ` · ${esc(payload.theme)}` : ''}</span>
+        </span>
+      </div>
+      <div class="post-sq-body">
+        <div class="post-sq-stats">
+          <div class="post-sq-stat">
+            <span class="post-sq-label">Acertos</span>
+            <strong class="post-sq-val">${payload.score}<span>/${payload.total}</span></strong>
+          </div>
+          <div class="post-sq-sep" aria-hidden="true"></div>
+          <div class="post-sq-stat">
+            <span class="post-sq-label">Tempo</span>
+            <strong class="post-sq-val is-time">${esc(formatQuizTime(payload.timeMs))}</strong>
+          </div>
         </div>
+        <button type="button" class="doodle-btn doodle-btn-primary doodle-btn-sm post-sq-cta" onclick="window._openSpeedQuiz(${jsArg(payload)})">
+          Bater tempo
+        </button>
       </div>
     </div>`;
 }
@@ -368,6 +414,7 @@ export function renderPostCard(post, options = {}) {
           </button>
           <button class="post-options-item danger" onclick="window._deletePost('${post.id}')">Excluir post</button>
         ` : ''}
+        <button class="post-options-item" onclick="window._copyPostLink(${jsArg(post.id)})">Copiar link do post</button>
         <button class="post-options-item" onclick="window._bookmarkPost('${post.id}')">
           ${bookmarked ? 'Remover dos salvos' : 'Salvar post'}
         </button>
@@ -384,6 +431,7 @@ export function renderPostCard(post, options = {}) {
       ${songHtml}
       ${pollHtml(post)}
       ${rankingPostHtml(post)}
+      ${speedQuizPostHtml(post)}
       ${playlistHtml}
       ${linkHtml}
 
@@ -402,6 +450,9 @@ export function renderPostCard(post, options = {}) {
         </button>
         <button class="btn-post-action btn-action-bookmark${bookmarked ? ' bookmarked' : ''}" onclick="window._bookmarkPost('${post.id}')">
           ${(bookmarked ? ICONS.bookmarkFilled : ICONS.bookmark) || ICONS.attach}
+        </button>
+        <button class="btn-post-action btn-action-share" onclick="window._copyPostLink(${jsArg(post.id)}, this)" title="Copiar link do post" aria-label="Copiar link do post">
+          ${ICONS.share}
         </button>
       </div>
 
@@ -1160,7 +1211,7 @@ export function refreshCommentsDisplay(postId) {
   });
 }
 
-const isPhoneLayout = () => matchMedia('(max-width: 700px)').matches;
+const isPhoneLayout = () => matchMedia('(max-width: 768px)').matches;
 
 window._toggleComments = (postId, btn, event) => {
   if (event) event.stopPropagation();
@@ -1681,6 +1732,7 @@ window._openPostView = async (postId, opts = {}) => {
       <div class="app-dialog-head">
         <button type="button" class="photo-editor-icon" data-close aria-label="${isPhoneLayout() ? 'Voltar' : 'Fechar'}">${isPhoneLayout() ? ICONS.chevronLeft : ICONS.close}</button>
         <h2>Post</h2>
+        <button type="button" class="photo-editor-icon post-view-share-btn" onclick="window._copyPostLink(${jsArg(postId)}, this)" title="Copiar link do post" aria-label="Copiar link do post">${ICONS.share}</button>
       </div>
       <div class="post-view-body"><div class="post-view-empty">Carregando…</div></div>
     </div>`;
@@ -1700,9 +1752,14 @@ window._openPostView = async (postId, opts = {}) => {
     window._leaveLayer?.('post');
     root.classList.remove('open'); // no longer an open overlay, even while it leaves: the next back goes on (backButton.js)
     if (flies) { withReturn(() => root.remove()); return; } // the cover flies back to its card
-    setTimeout(() => root.remove(), 200);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { root.remove(); return; }
+    const panel = root.querySelector('.post-view-panel');
+    let removed = false;
+    const finishRemove = () => { if (!removed) { removed = true; root.remove(); } };
+    panel?.addEventListener('transitionend', (ev) => { if (ev.target === panel) finishRemove(); }, { once: true });
+    setTimeout(finishRemove, 280);
   };
-  window._pushLayer?.('post', { postId });
+  window._pushLayer?.('post', { postId, replaceUrl: opts.replaceUrl });
   // iPhone doesn't focus tapped buttons: the field would lose focus and the attach row would vanish under the finger
   root.addEventListener('pointerdown', (e) => {
     if (vv && e.target.closest('.comment-composer-box button')) e.preventDefault();
@@ -1745,7 +1802,7 @@ function fillPostView(root, post, opts) {
 // Phone: tapping anywhere on a post opens it on its own screen, like on X;
 // links, buttons, pictures, songs, polls and comments keep doing their own thing, and selecting text doesn't open it
 export const POST_TAP_IGNORE = 'a, button, input, textarea, label, img, video, [onclick], [role="button"], .mention-link, '
-  + '.post-attached-song, .post-attached-playlist, .post-poll, .post-ranking, .post-comments-section, .rich-link-card';
+  + '.post-attached-song, .post-attached-playlist, .post-poll, .post-ranking, .post-speed-quiz, .post-comments-section, .rich-link-card';
 window._openRankingView = async (postId) => {
   const ranking = await Promise.resolve(Storage.getPostById(postId) || fetchPostById(postId)).then(p => p?.ranking, () => null);
   if (ranking) openRankingView(ranking);

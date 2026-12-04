@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
+  <base href="/">
   <!-- Segurança: de onde a página pode carregar scripts, estilos, fontes e imagens, e para onde pode mandar dados.
        Script de fora só do jsDelivr (Supabase) e das buscas de música do iTunes e Deezer; nada de <object>/<embed>.
        Ao usar um serviço novo, acrescente o endereço dele aqui (connect-src para fetch). -->
@@ -23,7 +24,7 @@
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="assets/icon-180.png">
-  <meta name="theme-color" content="#0b0a10">
+  <meta name="theme-color" content="#0d0d11">
   <!-- App instalável (PWA): manifesto + service worker (registrado em js/pwa.js) -->
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="application-name" content="rede de música">
@@ -106,6 +107,7 @@
   <link rel="stylesheet" href="css/social.css">
   <link rel="stylesheet" href="css/search.css">
   <link rel="stylesheet" href="css/ranking.css">
+  <link rel="stylesheet" href="css/speed-quiz.css">
   <link rel="stylesheet" href="css/auth.css">
   <link rel="stylesheet" href="css/admin.css">
   <link rel="stylesheet" href="css/photo-editor.css">
@@ -132,43 +134,39 @@
   <main class="app-main">
     <div class="app-content">
 
-      <!-- Tab views (only one active at a time) -->
+      <div class="app-tabs-column">
+        <!-- Tab views (only one active at a time) -->
 
-      <!-- FEED -->
-      <div class="tab-view-content" id="tab-feed" style="flex:1;min-width:0;"></div>
+        <!-- FEED -->
+        <div class="tab-view-content" id="tab-feed" style="flex:1;min-width:0;"></div>
 
-      <!-- SEARCH -->
-      <div class="tab-view-content" id="tab-search" style="flex:1;min-width:0;"></div>
+        <!-- SEARCH -->
+        <div class="tab-view-content" id="tab-search" style="flex:1;min-width:0;"></div>
 
-      <!-- PLAYLISTS -->
-      <div class="tab-view-content" id="tab-playlists" style="flex:1;min-width:0;"></div>
+        <!-- PLAYLISTS -->
+        <div class="tab-view-content" id="tab-playlists" style="flex:1;min-width:0;"></div>
 
-      <!-- DESAFIOS -->
-      <div class="tab-view-content" id="tab-desafios" style="flex:1;min-width:0;"></div>
+        <!-- DESAFIOS -->
+        <div class="tab-view-content" id="tab-desafios" style="flex:1;min-width:0;"></div>
 
-      <!-- COMPARAR -->
-      <div class="tab-view-content" id="tab-comparar" style="flex:1;min-width:0;"></div>
+        <!-- COMPARAR -->
+        <div class="tab-view-content" id="tab-comparar" style="flex:1;min-width:0;"></div>
 
-      <!-- PROFILE -->
-      <div class="tab-view-content" id="tab-profile" style="flex:1;min-width:0;"></div>
+        <!-- PROFILE -->
+        <div class="tab-view-content" id="tab-profile" style="flex:1;min-width:0;"></div>
 
-      <!-- CHAT (Large dedicated view) -->
-      <div class="tab-view-content" id="tab-chat" style="flex:1;min-width:0;"></div>
+        <!-- CHAT (Large dedicated view) -->
+        <div class="tab-view-content" id="tab-chat" style="flex:1;min-width:0;"></div>
 
-      <!-- ADMIN (só para admins) -->
-      <div class="tab-view-content" id="tab-admin" style="flex:1;min-width:0;"></div>
+        <!-- ADMIN (só para admins) -->
+        <div class="tab-view-content" id="tab-admin" style="flex:1;min-width:0;"></div>
+      </div>
+
+      <!-- Coluna da direita fixa em todas as telas principais -->
+      <aside class="right-sidebar" id="app-right-sidebar" aria-label="Seguindo, Em alta e Letra do dia"></aside>
 
     </div>
   </main>
-
-  <!-- ═══════════════════════════════════
-       DM FAB BUTTON (Enlarged)
-  ═══════════════════════════════════ -->
-  <button class="dm-fab" id="dm-fab" title="Mensagens">
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-    </svg>
-  </button>
 
   <!-- ═══════════════════════════════════
        FLOATING DM WINDOW
@@ -284,6 +282,19 @@
       <div class="modal-header">
         <h3>Editar Perfil</h3>
         <button class="modal-close" onclick="closeDoodleModal('profile-edit-modal')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Vinyl Wall Editor Modal -->
+  <div class="modal-overlay" id="vinyl-wall-modal">
+    <div class="modal-box" style="max-width:500px;">
+      <div class="modal-header">
+        <h3>Editar Mural</h3>
+        <button class="modal-close" onclick="closeDoodleModal('vinyl-wall-modal')" aria-label="Fechar">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
         </button>
       </div>
@@ -493,6 +504,48 @@
         </button>
       </div>
       <div class="modal-body" id="chat-image-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Chat Challenge Invite Modal -->
+  <div class="modal-overlay" id="chat-challenge-modal">
+    <div class="modal-box" style="max-width:460px;">
+      <div class="modal-header">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent);"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path></svg>
+          <h3>Enviar Desafio</h3>
+        </div>
+        <button class="modal-close" onclick="closeDoodleModal('chat-challenge-modal')" aria-label="Fechar">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="chat-challenge-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Speed Quiz Share-to-Chat Contact Picker Modal -->
+  <div class="modal-overlay" id="speed-quiz-share-modal">
+    <div class="modal-box" style="max-width:420px;">
+      <div class="modal-header">
+        <h3>Enviar Resultado no Chat</h3>
+        <button class="modal-close" onclick="closeDoodleModal('speed-quiz-share-modal')" aria-label="Fechar">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="speed-quiz-share-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Speed Quiz Publish-to-Feed Modal -->
+  <div class="modal-overlay" id="speed-quiz-post-modal">
+    <div class="modal-box" style="max-width:460px;">
+      <div class="modal-header">
+        <h3>Publicar no Feed</h3>
+        <button class="modal-close" onclick="closeDoodleModal('speed-quiz-post-modal')" aria-label="Fechar">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="speed-quiz-post-modal-body"></div>
     </div>
   </div>
 

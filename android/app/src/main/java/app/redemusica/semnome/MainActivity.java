@@ -1,4 +1,5 @@
 package app.redemusica.semnome;
+package app.redemusica.semnome;
 
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;

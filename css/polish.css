@@ -3,9 +3,9 @@
    Pequenos desvios que ninguém nomeia mas todo mundo sente. Carregado por último.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* ─── Celular: o feed usava 20px de margem à direita pensada para o computador ─── */
-@media (max-width: 700px) {
-  body[data-tab="feed"] .app-main { padding-right: 0; }
+/* ─── Celular: sem padding lateral fantasma no app-main ─── */
+@media (max-width: 768px) {
+  .app-main { padding: 0; }
 }
 
 /* ─── Posts: a fileira de ações alinha com o texto nas duas pontas ───
@@ -29,10 +29,10 @@
   aspect-ratio: 4 / 3;
   background: var(--surface);
 }
-@media (max-width: 700px) { .post-attached-image { --post-photo-max: min(350px, 48vh); } }
+@media (max-width: 768px) { .post-attached-image { --post-photo-max: min(350px, 48vh); } }
 
 /* ─── Campo de postar: os ícones começam na coluna do texto, não embaixo da foto ─── */
-@media (min-width: 701px) {
+@media (min-width: 769px) {
   .creator-action-bar { margin-left: 58px; } /* avatar 44px + espaço 14px */
   .creator-attach-btns { margin-left: -8px; } /* compensa o respiro interno do primeiro ícone */
 }
@@ -78,7 +78,7 @@
 }
 
 /* Celular: tela cheia, como as buscas dos apps de música */
-@media (max-width: 700px) {
+@media (max-width: 768px) {
   #search-modal { padding: 0; align-items: stretch; }
   #search-modal .modal-box { max-width: none; height: 100%; max-height: none; border-radius: 0; box-shadow: none; }
   #search-modal .modal-header { padding: max(6px, var(--sat)) 6px 6px 16px; }
@@ -88,7 +88,7 @@
 }
 
 /* Votação e trecho de letra no celular: tela cheia, a página inteira rola e a busca fica no topo */
-@media (max-width: 700px) {
+@media (max-width: 768px) {
   .app-dialog-panel.poll-builder, .app-dialog-panel.lyric-picker {
     display: flex; flex-direction: column; height: 100dvh; max-height: 100dvh; overflow: hidden;
     border-radius: 0; border: 0; padding-bottom: 0;
@@ -122,7 +122,7 @@
 .profile-match:not(:has(.profile-match-score)) { display: block; border: 0; padding: 0; }
 
 /* ─── Perfil (opção A): cabeçalho que respira, Top 5 em fileira ─── */
-@media (min-width: 701px) { .profile-banner { max-height: 220px; } }
+@media (min-width: 769px) { .profile-banner { max-height: 220px; } }
 .profile-details .profile-stats-row { margin: 10px 0 0; padding: 0; border: 0; gap: 16px; }
 .profile-match-line { margin-top: 4px; font-size: var(--fs-detail); color: var(--text-2); }
 .profile-details .profile-bio { margin-top: 12px; }
@@ -137,7 +137,7 @@
 .top5-photo { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: var(--surface); color: var(--text); font-weight: 800; }
 .top5-name { width: 100%; font-size: var(--fs-detail); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top5-empty p { margin: 0 0 10px; font-size: var(--fs-detail); color: var(--text-2); }
-@media (max-width: 700px) { .profile-compare-btn span { display: none; } } /* só o ícone no celular: a fileira de ações cabe numa linha */
+@media (max-width: 768px) { .profile-compare-btn span { display: none; } } /* só o ícone no celular: a fileira de ações cabe numa linha */
 
 /* ─── Feed: letras com barra em vez de caixa ─── */
 .lyric-quote { border: 0; border-left: 3px solid var(--accent); border-radius: 0; padding: 2px 0 2px 12px; background: none; }
@@ -147,8 +147,59 @@ strong, b { font-weight: 800; }
 
 /* ═══ Regras do visual (docs/superpowers/specs/2026-10-19-visual-refresh-design.md) ═══
    Ícones em 2 tamanhos: 24px nas barras, 20px nas ações; nada de caixas emolduradas dentro das páginas. */
-#mobile-tabbar svg, #mobile-header svg:not(.cat), .app-sidebar .nav-item svg { width: 24px; height: 24px; }
+#mobile-tabbar svg, #mobile-header svg:not(.cat) { width: 24px; height: 24px; }
+.app-sidebar .nav-item svg { width: 20px; height: 20px; }
 .tab-view-content svg[stroke="currentColor"], #post-view svg[stroke="currentColor"] { width: 20px; height: 20px; }
 .tab-view-content .empty-icon svg, .tab-view-content .empty-state svg { width: 32px; height: 32px; } /* ilustração de tela vazia, não é ação */
-.post-attached-song, .search-chip { border: 0 !important; background: var(--surface); }
+.post-attached-song { border: 0 !important; background: color-mix(in srgb, var(--bg) 52%, var(--surface)); }
+/* ─── Sem bordas/caixas fechadas ao redor de posts, anexos e cards de perfil ─── */
+.post-attached-link,
+.post-poll,
+.profile-match,
+.profile-info-card,
+.profile-banner,
+.featured-song-box,
+.q-card {
+  border-color: transparent;
+}
+.profile-info-card {
+  background: transparent;
+  border-radius: 0;
+}
+.profile-banner {
+  border: 0;
+}
+.post-attached-link,
+.post-poll,
+.profile-match {
+  border: 0;
+  background: var(--surface);
+}
+.post-media-container,
+.post-attached-image,
+.post-gallery-item {
+  border: 0;
+}
+/* ─── EQUALS Profile: garantir prioridade sobre social.css nas 4 abas por ícones ─── */
+.profile-equals .profile-icon-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 0;
+}
+.profile-equals .profile-icon-tabs .profile-subtab-btn {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 48px;
+  padding: 0;
+  color: var(--text-2);
+}
+.profile-equals .profile-icon-tabs .profile-subtab-btn.active {
+  color: var(--accent);
+}
+.profile-equals .profile-icon-tabs .profile-subtab-btn svg {
+  width: 21px;
+  height: 21px;
+}
+.search-chip { border: 0 !important; background: var(--surface); }
 .showcase .song-showcase-grid { padding: 0 0 6px; border: 0; } /* the section already has the padding */

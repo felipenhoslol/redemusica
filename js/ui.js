@@ -12,6 +12,7 @@ import { getArtistImage } from './lastfm.js';
 import { renderProfileView, renderFollowListModal, openModal, closeModal, showToast } from './profile.js';
 import { ICONS, renderRatingStars, getStarSVG } from './icons.js';
 import { RANKING_CHALLENGE_ID } from './ranking.js';
+import { SPEED_QUIZ_CHALLENGE_ID } from './storage.js';
 import { storyButtonHtml, runStoryButton, renderChallengeStory, storyFilename } from './storyImage.js';
 
 let currentSearchTarget = { type: 'question', id: null, challengeId: null };
@@ -27,7 +28,7 @@ export function openDoodleModal(modalId) {
 }
 
 export function closeDoodleModal(modalId) {
-  document.getElementById(modalId)?.classList.remove('active');
+  closeModal(modalId);
 }
 
 export function showDoodleToast(msg) { showToast(msg); }
@@ -106,6 +107,17 @@ export function openSearchModalForShowcase() {
   const titleEl = document.getElementById('search-modal-title');
   const noteRow = document.getElementById('search-modal-note-row');
   if (titleEl) titleEl.innerHTML = 'Adicionar à Vitrine';
+  if (noteRow) noteRow.style.display = 'none';
+
+  resetSearchModal();
+  openDoodleModal('search-modal');
+}
+
+export function openSearchModalForVinylWall() {
+  currentSearchTarget = { type: 'vinylWall' };
+  const titleEl = document.getElementById('search-modal-title');
+  const noteRow = document.getElementById('search-modal-note-row');
+  if (titleEl) titleEl.innerHTML = 'Adicionar Música ao Mural';
   if (noteRow) noteRow.style.display = 'none';
 
   resetSearchModal();
@@ -364,6 +376,9 @@ window._selectTrackFromModal = (track) => {
     const ok = storage.addToShowcase(track);
     showToast(ok ? `Adicionado à vitrine: ${track.title}` : 'Vitrine cheia (máx. 5)');
     window._refreshProfile?.();
+
+  } else if (target.type === 'vinylWall') {
+    window._onVinylWallTrackPicked?.(track);
 
   } else if (target.type === 'playlist') {
     const noteEl = document.getElementById('search-modal-note');
@@ -931,10 +946,10 @@ function renderReviewModal(targetUserId, challengeId, questionId) {
             }).join('')}
           </div>
 
-          <!-- Quick Rating Presets -->
-          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;justify-content:center;margin-top:8px;">
+          <!-- Quick Rating Presets (5x2 grid) -->
+          <div class="review-presets-grid" role="group" aria-label="Notas rápidas">
             ${[0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0].map(p => `
-              <button type="button" onclick="window._setReviewRating(${p})" style="padding:3px 8px;font-size:var(--fs-detail);font-weight:800;background:${currentReviewRating === p ? 'var(--accent-soft)' : 'var(--bg-input)'};border:1.5px solid ${currentReviewRating === p ? 'var(--accent)' : 'var(--border)'};color:${currentReviewRating === p ? 'var(--accent)' : 'var(--muted)'};border-radius:6px;cursor:pointer;transition:background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;">
+              <button type="button" class="review-preset-btn${currentReviewRating === p ? ' active' : ''}" aria-pressed="${currentReviewRating === p}" onclick="window._setReviewRating(${p})">
                 ${p.toFixed(1)}
               </button>
             `).join('')}
@@ -979,19 +994,28 @@ function renderReviewModal(targetUserId, challengeId, questionId) {
 // CHALLENGE PILLS
 // ──────────────────────────────────────────
 
-// The ranking challenge has no questions: it never becomes the stored active challenge (Comparar reads that)
-let rankingPillActive = false;
-export const isRankingView = () => rankingPillActive;
+// The ranking & speed quiz challenges have no 30-day questions: they never become the stored active challenge (Comparar reads that)
+let specialChallengeMode = null; // 'ranking' | 'speed_quiz' | null
+export const isRankingView = () => specialChallengeMode === 'ranking';
+export const isSpeedQuizView = () => specialChallengeMode === 'speed_quiz';
+export const setSpecialChallengeMode = (mode) => { specialChallengeMode = mode; };
 
 export function renderChallengePills(container, onSwitch) {
   const all = storage.getAllChallenges();
-  const activeId = rankingPillActive ? RANKING_CHALLENGE_ID : storage.getActiveChallengeId();
+  const activeId = specialChallengeMode === 'ranking'
+    ? RANKING_CHALLENGE_ID
+    : specialChallengeMode === 'speed_quiz'
+      ? SPEED_QUIZ_CHALLENGE_ID
+      : storage.getActiveChallengeId();
 
-  container.innerHTML = all.map(c => `
+  container.innerHTML = `
+    <button class="pill-btn pill-btn-quiz${specialChallengeMode === 'speed_quiz' ? ' active' : ''}" onclick="window._switchChallenge('${SPEED_QUIZ_CHALLENGE_ID}')">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:3px;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>Quiz Relâmpago (10 músicas)
+    </button>` + all.map(c => `
     <button class="pill-btn${c.id === activeId ? ' active' : ''}" onclick="window._switchChallenge('${c.id}')">
       ${esc(c.title)}
     </button>`).join('') + `
-    <button class="pill-btn${rankingPillActive ? ' active' : ''}" onclick="window._switchChallenge('${RANKING_CHALLENGE_ID}')">
+    <button class="pill-btn${specialChallengeMode === 'ranking' ? ' active' : ''}" onclick="window._switchChallenge('${RANKING_CHALLENGE_ID}')">
       Ranking por estrelas
     </button>
     <button class="pill-btn" onclick="window._openCreateChallenge()">
@@ -999,8 +1023,12 @@ export function renderChallengePills(container, onSwitch) {
     </button>`;
 
   window._switchChallenge = (id) => {
-    rankingPillActive = id === RANKING_CHALLENGE_ID;
-    if (!rankingPillActive) storage.setActiveChallengeId(id);
+    if (id === RANKING_CHALLENGE_ID) specialChallengeMode = 'ranking';
+    else if (id === SPEED_QUIZ_CHALLENGE_ID) specialChallengeMode = 'speed_quiz';
+    else {
+      specialChallengeMode = null;
+      storage.setActiveChallengeId(id);
+    }
     if (onSwitch) onSwitch(id);
     renderChallengePills(container, onSwitch);
   };
@@ -1254,8 +1282,14 @@ export function renderPlayerBar() {
       </div>
     </div>
     <div class="player-controls">
-      <button class="player-play-btn" id="player-play-btn" onclick="window._togglePlayerPlay()" title="Reproduzir / Pausar">
+      <button type="button" class="player-skip-btn" id="player-prev-btn" onclick="window._prevTrack()" title="Voltar faixa / Reiniciar" aria-label="Voltar faixa ou reiniciar">
+        ${ICONS.skipBack}
+      </button>
+      <button type="button" class="player-play-btn" id="player-play-btn" onclick="window._togglePlayerPlay()" title="Reproduzir / Pausar" aria-label="Reproduzir ou pausar">
         ${ICONS.play}
+      </button>
+      <button type="button" class="player-skip-btn" id="player-next-btn" onclick="window._nextTrack()" title="Avançar faixa / +10s" aria-label="Avançar faixa ou pular 10 segundos">
+        ${ICONS.skipForward}
       </button>
     </div>
     <div class="player-progress">

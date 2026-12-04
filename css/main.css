@@ -41,7 +41,7 @@
   --font:            var(--f-ui);
   --font-title:      var(--f-ui);
 
-  --sidebar-w:       270px;
+  --sidebar-w:       236px;
   --sidebar-w-sm:    68px;
 }
 
@@ -345,6 +345,12 @@ body {
   padding: 24px 0;
 }
 
+.app-tabs-column {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+
 /* Tab views */
 .tab-view-content {
   flex: 1;
@@ -354,7 +360,7 @@ body {
 /* Kept tabs (js/keptTabs.js): a hidden tab keeps its styles and layout, so showing it again is one cheap frame
    (display: none would recompute every style of the tab). Out of the flow, unpainted, not clickable. */
 @supports (content-visibility: hidden) {
-  .app-content { position: relative; }
+  .app-tabs-column { position: relative; }
   .tab-view-content:not(.active) {
     display: block; content-visibility: hidden; visibility: hidden;
     position: absolute; top: 0; left: 0; right: 0;

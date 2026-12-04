@@ -9,6 +9,8 @@ class AudioController {
     this.isPlaying = false;
     this.listeners = new Set();
     this.volume = 0.8;
+    this.history = [];
+    this.historyIndex = -1;
 
     this.audio.volume = this.volume;
 
@@ -29,6 +31,8 @@ class AudioController {
     set('seekto', (d) => seek(d.seekTime));
     set('seekbackward', (d) => seek(a.currentTime - (d.seekOffset || 10)));
     set('seekforward', (d) => seek(a.currentTime + (d.seekOffset || 10)));
+    set('previoustrack', () => this.previousTrack());
+    set('nexttrack', () => this.nextTrack());
 
     let lastPos = 0;
     const position = (force) => {
@@ -137,7 +141,7 @@ class AudioController {
    * Play or toggle a track
    * @param {object} trackData 
    */
-  playTrack(trackData) {
+  playTrack(trackData, opts = {}) {
     if (!trackData) return;
 
     if (!trackData.previewUrl) {
@@ -178,6 +182,14 @@ class AudioController {
     }
 
     // New track
+    if (!opts.fromHistory) {
+      if (this.historyIndex < this.history.length - 1) {
+        this.history = this.history.slice(0, this.historyIndex + 1);
+      }
+      this.history.push(trackData);
+      if (this.history.length > 50) this.history.shift();
+      this.historyIndex = this.history.length - 1;
+    }
     this.currentTrack = trackData;
     this.audio.src = trackData.previewUrl;
     this.audio.currentTime = 0;
@@ -221,6 +233,28 @@ class AudioController {
     const start = Math.max(0, Number(track?.startAt) || 0);
     const room = (this.audio.duration || 30) - 3;
     return Math.min(start, Math.max(0, room));
+  }
+
+  previousTrack() {
+    if (!this.currentTrack) return;
+    if (this.audio.currentTime > 3 || this.historyIndex <= 0) {
+      this.audio.currentTime = this._startOf(this.currentTrack);
+      return;
+    }
+    this.historyIndex--;
+    this.playTrack(this.history[this.historyIndex], { fromHistory: true });
+  }
+
+  nextTrack() {
+    if (!this.currentTrack) return;
+    if (this.historyIndex < this.history.length - 1) {
+      this.historyIndex++;
+      this.playTrack(this.history[this.historyIndex], { fromHistory: true });
+      return;
+    }
+    if (Number.isFinite(this.audio.duration) && this.audio.duration > 0) {
+      this.audio.currentTime = Math.min(this.audio.duration, this.audio.currentTime + 10);
+    }
   }
 
   pause() {

@@ -223,6 +223,32 @@ export async function lookupArtist(artistId) {
   };
 }
 
+/** Strict catalog songs for a single artist (never mixes in other artists). */
+export async function lookupArtistSongs(artistId, artistName = '', limit = 120) {
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const targetName = norm(artistName);
+  const matchesArtist = (item) => {
+    if (artistId && String(item.artistId) === String(artistId)) return true;
+    if (!artistId && targetName) {
+      const itemArtist = norm(item.artistName);
+      return itemArtist === targetName || itemArtist.startsWith(`${targetName} &`) || itemArtist.startsWith(`${targetName},`);
+    }
+    return false;
+  };
+
+  let raw = [];
+  if (artistId) {
+    const data = await fetchItunesUrl(`https://itunes.apple.com/lookup?id=${encodeURIComponent(artistId)}&entity=song&limit=${Math.min(limit, 200)}&country=BR`);
+    raw = (data?.results || []).filter(r => r.wrapperType === 'track' && matchesArtist(r));
+  }
+  if (raw.length < 15 && artistName?.trim()) {
+    const searchData = await fetchItunesData(artistName.trim(), Math.min(limit, 200), 'song');
+    const extra = (searchData?.results || []).filter(r => (r.wrapperType === 'track' || r.kind === 'song') && matchesArtist(r));
+    raw = [...raw, ...extra];
+  }
+  return dedupeTracks(raw.map(toTrack));
+}
+
 /** Album info plus its tracklist, in order. */
 export async function lookupAlbum(albumId) {
   const data = await fetchItunesUrl(`https://itunes.apple.com/lookup?id=${encodeURIComponent(albumId)}&entity=song&country=BR`);

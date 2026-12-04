@@ -6,7 +6,27 @@ import { globalAudio, playAttr, playIcon } from './audio.js';
 import { fetchLinkMetadata, renderRichLinkCard, extractFirstUrl } from './api.js';
 import { compressImage, openChatChannel, closeChatChannel, sendTyping, markConversationRead } from './sync.js';
 import { adminBadge } from './badges.js';
-import { animateSpring, reducedMotion } from './motion.js';
+import { animateSpring, reducedMotion, transitionExit } from './motion.js';
+import { RANKING_CHALLENGE_ID, snapshotRanking } from './ranking.js';
+import { openRankingView } from './rankingCard.js';
+import { formatQuizTime } from './speedQuiz.js';
+
+// Harmonic dark-friendly avatar palettes for contacts without a custom photo
+const AVATAR_TONES = [
+  { bg: '#2C1E40', fg: '#D8B4FE', border: '#4C3070' }, // plum
+  { bg: '#1D2742', fg: '#93C5FD', border: '#2E406B' }, // indigo
+  { bg: '#19312D', fg: '#6EE7B7', border: '#274E47' }, // emerald
+  { bg: '#381E2B', fg: '#F9A8D4', border: '#5C2E45' }, // rose
+  { bg: '#35281A', fg: '#FCD34D', border: '#574128' }, // amber
+  { bg: '#1D2D38', fg: '#67E8F9', border: '#2D4759' }, // cyan
+];
+function avatarToneStyle(seed) {
+  const s = String(seed || '?');
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+  const t = AVATAR_TONES[Math.abs(h) % AVATAR_TONES.length];
+  return `background:${t.bg};color:${t.fg};border-color:${t.border};`;
+}
 
 let activeContactId = null;
 let attachedSong = null;
@@ -293,11 +313,11 @@ export function renderChatTab(container = document.getElementById('tab-chat')) {
 
   container.innerHTML = `
     <div class="chat-tab-container">
-      <!-- Chat Header with Sair button -->
+      <!-- Chat Header -->
       <div class="chat-tab-header">
         <div>
           <div class="chat-tab-header-title"><span>Mensagens</span></div>
-          <div class="chat-tab-header-sub">Converse e compartilhe músicas, fotos e GIFs.</div>
+          <div class="chat-tab-header-sub">Converse, troque músicas e mande desafios.</div>
         </div>
       </div>
 
@@ -320,7 +340,7 @@ export function renderChatTab(container = document.getElementById('tab-chat')) {
   renderChatTabContacts();
 
   // On wide screens open the most recent conversation; phones start on the contact list
-  const isPhone = window.matchMedia('(max-width: 700px)').matches;
+  const isPhone = window.matchMedia('(max-width: 768px)').matches;
   if (!activeContactId && !isPhone) {
     const contacts = getSortedContacts();
     const activeUser = Storage.getActiveUser();
@@ -355,31 +375,41 @@ function renderChatTabContacts() {
     return;
   }
 
-  container.innerHTML = contacts.map(u => {
+  const withHistory = [];
+  const toStart = [];
+  contacts.forEach(u => {
     const msgs = Storage.getChatMessages(activeUser.id, u.id);
+    if (msgs.length > 0) withHistory.push({ u, msgs });
+    else toStart.push({ u, msgs });
+  });
+
+  const renderRow = ({ u, msgs }, isStarter) => {
     const last = msgs[msgs.length - 1];
     const unread = Storage.getUnreadMessageCount(activeUser.id, u.id);
     let previewText = 'Iniciar conversa';
     if (last) {
-      if (last.text) previewText = last.text;
+      if (last.challengeInvite) previewText = `Desafio: ${last.challengeInvite.title || (last.challengeInvite.kind === 'speed_quiz' ? 'Quiz Relâmpago' : last.challengeInvite.kind === 'ranking' ? 'Ranking' : '30 Dias')}`;
+      else if (last.text) previewText = last.text;
       else if (last.song) previewText = `Música: ${last.song.title}`;
       else if (last.imageUrl) previewText = 'Foto';
       else if (last.gifUrl) previewText = 'GIF';
     }
 
-    const uAvatarHtml = isImageAvatar(u.avatar)
+    const hasImg = isImageAvatar(u.avatar);
+    const uAvatarHtml = hasImg
       ? `<img src="${safeUrl(u.avatar)}" alt="${esc(u.name)}" style="width:100%;height:100%;object-fit:cover;">`
       : esc(u.avatar || u.name[0]);
+    const toneAttr = hasImg ? '' : ` style="${avatarToneStyle(u.id || u.name)}"`;
 
     const showUnread = unread && activeContactId !== u.id;
     const when = last ? (shortAgo(last.createdAtIso) || last.createdAt || '') : '';
     return `
-      <div class="chat-contact-card${activeContactId === u.id ? ' active' : ''}${showUnread ? ' is-unread' : ''}" onclick="window._selectChatContact('${u.id}')">
-        <div class="chat-contact-card-avatar">${uAvatarHtml}</div>
+      <div class="chat-contact-card${activeContactId === u.id ? ' active' : ''}${showUnread ? ' is-unread' : ''}${isStarter ? ' is-starter' : ''}" onclick="window._selectChatContact('${u.id}')">
+        <div class="chat-contact-card-avatar"${toneAttr}>${uAvatarHtml}</div>
         <div class="chat-contact-card-info">
           <div class="chat-contact-card-top">
             <div class="chat-contact-card-name">${esc(u.name)}${adminBadge(u.id)}</div>
-            ${when ? `<span class="chat-contact-card-time">${esc(when)}</span>` : ''}
+            ${when ? `<span class="chat-contact-card-time">${esc(when)}</span>` : (isStarter ? `<span class="chat-starter-pill">Novo</span>` : '')}
           </div>
           <div class="chat-contact-card-bottom">
             <div class="chat-contact-card-preview">${esc(previewText)}</div>
@@ -387,7 +417,18 @@ function renderChatTabContacts() {
           </div>
         </div>
       </div>`;
-  }).join('');
+  };
+
+  let html = '';
+  if (withHistory.length) {
+    html += `<div class="chat-list-section-label">Conversas</div>`;
+    html += withHistory.map(item => renderRow(item, false)).join('');
+  }
+  if (toStart.length) {
+    html += `<div class="chat-list-section-label">Iniciar conversa</div>`;
+    html += toStart.map(item => renderRow(item, true)).join('');
+  }
+  container.innerHTML = html;
 }
 
 function renderChatTabMain(contactId) {
@@ -396,7 +437,22 @@ function renderChatTabMain(contactId) {
 
   if (!contactId) {
     paintedIds.delete('chat-tab-messages');
-    container.innerHTML = emptyState(ICONS.chat, 'Selecione uma conversa', 'Escolha alguém na lista para conversar e trocar músicas, fotos e GIFs.');
+    const contactsCount = getSortedContacts().length;
+    container.innerHTML = `
+      <div class="chat-empty chat-empty-desktop">
+        <div class="chat-empty-badge" aria-hidden="true">${ICONS.chat}</div>
+        <p class="chat-empty-title">Suas mensagens</p>
+        <p class="chat-empty-line">Escolha uma conversa ao lado para trocar músicas, fotos, GIFs ou mandar um desafio musical.</p>
+        <div class="chat-empty-actions">
+          ${contactsCount ? `
+            <button type="button" class="doodle-btn doodle-btn-primary doodle-btn-sm" onclick="document.getElementById('chat-contact-search-input')?.focus()">
+              ${ICONS.search}<span>Buscar conversa</span>
+            </button>` : ''}
+          <button type="button" class="doodle-btn doodle-btn-secondary doodle-btn-sm" onclick="window.switchTab('search')">
+            ${ICONS.profile}<span>Encontrar pessoas</span>
+          </button>
+        </div>
+      </div>`;
     return;
   }
 
@@ -410,16 +466,18 @@ function renderChatTabMain(contactId) {
   openChatChannel(contactId);
   markConversationRead(contactId);
 
-  const cAvatarHtml = isImageAvatar(contact.avatar)
+  const hasImg = isImageAvatar(contact.avatar);
+  const cAvatarHtml = hasImg
     ? `<img src="${safeUrl(contact.avatar)}" alt="${esc(contact.name)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`
     : esc(contact.avatar || contact.name[0]);
+  const avatarStyle = hasImg ? '' : ` style="${avatarToneStyle(contact.id || contact.name)}"`;
 
   container.innerHTML = `
     <!-- Conversation Header -->
     <div class="chat-main-header">
       <button type="button" class="chat-back-btn" onclick="window._closeChatConversation()" aria-label="Voltar para as conversas">${ICONS.chevronLeft}</button>
       <div class="chat-main-peer" onclick="window._goToProfile('${contact.id}')" title="Ver perfil de ${esc(contact.name)}">
-        <div class="chat-main-avatar">${cAvatarHtml}</div>
+        <div class="chat-main-avatar"${avatarStyle}>${cAvatarHtml}</div>
         <div class="chat-main-peer-text">
           <div class="chat-main-name">${esc(contact.name)}${adminBadge(contact.id)}</div>
           ${contact.handle ? `<div class="chat-main-handle">${esc(contact.handle)}</div>` : ''}
@@ -452,8 +510,9 @@ function renderChatTabMain(contactId) {
           <button type="button" class="chat-tool-btn" onclick="window._openChatMusicSearch()" title="Anexar música do acervo" aria-label="Anexar música">${ICONS.music}</button>
           <button type="button" class="chat-tool-btn" onclick="window._openChatImagePicker()" title="Anexar imagem ou foto" aria-label="Anexar imagem">${ICONS.image}</button>
           <button type="button" class="chat-tool-btn" onclick="window._openChatGifPicker()" title="Pesquisar e anexar GIF" aria-label="Anexar GIF">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M7 15V9h2.5v2H8.5"></path><path d="M12 9v6"></path><path d="M15 9h3M15 12h2M15 9v6"></path></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M7 15V9h2.5v2H8.5"></path><path d="M12 9v6"></path><path d="M15 9h3M15 12h2M15 9v6"></path></svg>
           </button>
+          <button type="button" class="chat-tool-btn chat-tool-challenge" onclick="window._openChatChallengePicker()" title="Enviar desafio (Relâmpago, 30 Dias ou Ranking)" aria-label="Enviar desafio">${ICONS.trophy}</button>
         </div>
         <textarea class="doodle-input chat-composer-input" id="chat-tab-text-input" rows="1" placeholder="Mensagem" aria-label="Mensagem para ${esc(contact.name)}" onkeydown="if(event.key==='Enter' && !event.shiftKey && !event.isComposing){event.preventDefault();window._sendChatTabMessage();}" oninput="window._chatTyping()"></textarea>
         <button type="button" class="chat-send-btn" id="chat-tab-send-btn" onclick="window._sendChatTabMessage()" aria-label="Enviar" title="Enviar" disabled>${ICONS.send}</button>
@@ -465,7 +524,13 @@ function renderChatTabMain(contactId) {
   renderReplyBanners();
 
   const msgArea = document.getElementById('chat-tab-messages');
-  if (msgArea) { msgArea.scrollTop = msgArea.scrollHeight; stickToBottom(msgArea); }
+  if (msgArea) {
+    msgArea.scrollTop = msgArea.scrollHeight;
+    stickToBottom(msgArea);
+    if (!reducedMotion()) {
+      animateSpring(msgArea, [{ opacity: 0, transform: 'translate3d(0, 6px, 0)' }, { opacity: 1, transform: 'none' }], 'smooth');
+    }
+  }
   animateNewBubbles(msgArea, contactId);
 }
 
@@ -518,7 +583,72 @@ const STATUS = {
   sent: { label: 'Enviada', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' },
   seen: { label: 'Visto', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 6 6 16.5 1.5 12"></polyline><polyline class="chat-seen-check2" points="22.5 6 12 16.5 10.5 15"></polyline></svg>' }
 };
-const statusHtml = (s) => `<span class="chat-seen is-${s}${s === 'seen' ? ' seen' : ''}" data-status="${s}"><span class="chat-seen-icon" aria-hidden="true">${STATUS[s].icon}</span>${s === 'seen' ? '<span aria-hidden="true">Visto</span>' : ''}<span class="sr-only">${STATUS[s].label}</span></span>`;
+const statusHtml = (s) => `<span class="chat-seen is-${s}${s === 'seen' ? ' seen' : ''}" data-status="${s}" title="${STATUS[s].label}"><span class="chat-seen-icon" aria-hidden="true">${STATUS[s].icon}</span><span class="sr-only">${STATUS[s].label}</span></span>`;
+
+const chatChallengeRegistry = new Map();
+
+const QUIZ_BOLT_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>';
+
+function renderChallengeInviteCard(invite, msgId, isSent, peerId, activeUserId) {
+  if (!invite) return '';
+  chatChallengeRegistry.set(msgId, { invite, peerId });
+  const isSpeedQuiz = invite.kind === 'speed_quiz';
+  const isRanking = invite.kind === 'ranking';
+  const badge = isSpeedQuiz ? 'Quiz Relâmpago' : isRanking ? 'Ranking por Estrelas' : 'Desafio de 30 Dias';
+  const icon = isSpeedQuiz ? QUIZ_BOLT_SVG : isRanking ? ICONS.star : ICONS.trophy;
+
+  let statusText = '';
+  let actionsHtml = '';
+
+  if (isSpeedQuiz) {
+    const hasRecord = Number(invite.timeMs) > 0;
+    statusText = hasRecord
+      ? `Marca: ${invite.score ?? 0}/${invite.total || 10} acertos em ${formatQuizTime(invite.timeMs)}`
+      : 'Adivinhe 10 músicas no menor tempo possível';
+    actionsHtml = `
+      <button type="button" class="chat-challenge-btn is-primary" onclick="window._openChatChallenge(${jsArg(msgId)}, 'accept')">${hasRecord ? 'Tentar bater o tempo' : 'Jogar agora'}</button>`;
+  } else if (isRanking) {
+    const snap = invite.ranking;
+    const ratedCount = snap?.items?.length || 0;
+    statusText = snap
+      ? `${ratedCount} ${ratedCount === 1 ? 'item avaliado' : 'itens avaliados'} · ${snap.mode === 'album' ? 'Álbum' : 'Discografia'}`
+      : (isSent ? 'Convite enviado para ranquear' : 'Convite para criar um ranking');
+    actionsHtml = `
+      ${snap ? `<button type="button" class="chat-challenge-btn is-primary" onclick="window._openChatChallenge(${jsArg(msgId)}, 'view')">Ver ranking</button>` : ''}
+      <button type="button" class="chat-challenge-btn${snap ? '' : ' is-primary'}" onclick="window._openChatChallenge(${jsArg(msgId)}, 'accept')">${snap ? 'Fazer o meu' : 'Aceitar desafio'}</button>`;
+  } else {
+    const cid = invite.challengeId || Storage.getActiveChallengeId();
+    const challenge = Storage.getAllChallenges().find(c => c.id === cid);
+    const total = challenge?.questions?.length || 30;
+    const myCount = Object.keys(Storage.getChallengeAnswers(cid, activeUserId) || {}).length;
+    const peerCount = peerId ? Object.keys(Storage.getChallengeAnswers(cid, peerId) || {}).length : 0;
+    if (myCount >= total) statusText = `Você completou (${myCount}/${total})`;
+    else if (myCount > 0) statusText = `Seu progresso: ${myCount}/${total}`;
+    else statusText = peerCount > 0 ? `${peerCount}/${total} respondidas` : 'Convite para responder juntos';
+
+    const canCompare = Boolean(peerId && Storage.isFollowing(peerId));
+    actionsHtml = `
+      <button type="button" class="chat-challenge-btn is-primary" onclick="window._openChatChallenge(${jsArg(msgId)}, 'accept')">${myCount > 0 ? 'Continuar' : 'Aceitar desafio'}</button>
+      ${canCompare ? `<button type="button" class="chat-challenge-btn" onclick="window._openChatChallenge(${jsArg(msgId)}, 'compare')">Comparar</button>` : ''}`;
+  }
+
+  const art = safeUrl(invite.ranking?.subject?.artwork || '');
+  const kindClass = isSpeedQuiz ? ' is-speed-quiz' : isRanking ? ' is-ranking' : ' is-30days';
+  return `
+    <div class="chat-challenge-card${kindClass}">
+      <div class="chat-challenge-top">
+        <span class="chat-challenge-badge">${icon}<span>${badge}</span></span>
+      </div>
+      <div class="chat-challenge-body">
+        ${art ? `<img class="chat-challenge-cover" src="${art}" alt="">` : ''}
+        <div class="chat-challenge-info">
+          <div class="chat-challenge-title">${esc(invite.title || (isSpeedQuiz ? 'Quiz Relâmpago (10 músicas)' : isRanking ? 'Ranking por Estrelas' : 'Desafio de 30 Dias'))}</div>
+          <div class="chat-challenge-status">${esc(statusText)}</div>
+        </div>
+      </div>
+      <div class="chat-challenge-actions">${actionsHtml}</div>
+    </div>`;
+}
 
 function renderMessagesListHtml(msgs, activeUserId) {
   // "Enviada" / "Visto" goes under your latest message only (like most chat apps)
@@ -526,11 +656,13 @@ function renderMessagesListHtml(msgs, activeUserId) {
   for (let i = msgs.length - 1; i >= 0; i--) { if (msgs[i].fromUserId === activeUserId) { lastSentId = msgs[i].id; break; } }
   const lastIsTheirs = msgs.length && msgs[msgs.length - 1].fromUserId !== activeUserId;
   if (!msgs.length) {
-    return emptyState(ICONS.chat, 'Nenhuma mensagem ainda', 'Envie uma mensagem, música, foto ou GIF para quebrar o gelo.');
+    return emptyState(ICONS.chat, 'Nenhuma mensagem ainda', 'Envie uma mensagem, música, foto, GIF ou um desafio para quebrar o gelo.');
   }
 
-  const other = Storage.getUserById(msgs.find(m => m.fromUserId !== activeUserId)?.fromUserId);
-  const otherAvatar = other ? `<span class="dm-avatar" aria-hidden="true">${avatarInner(other.avatar, other.name, '')}</span>` : '';
+  const peerId = msgs.find(m => m.fromUserId !== activeUserId)?.fromUserId || activeContactId;
+  const other = Storage.getUserById(peerId);
+  const otherTone = other && !isImageAvatar(other.avatar) ? ` style="${avatarToneStyle(other.id || other.name)}"` : '';
+  const otherAvatar = other ? `<span class="dm-avatar" aria-hidden="true"${otherTone}>${avatarInner(other.avatar, other.name, '')}</span>` : '';
 
   return msgs.map((m, i) => {
     const isSent = m.fromUserId === activeUserId;
@@ -565,6 +697,10 @@ function renderMessagesListHtml(msgs, activeUserId) {
         <button type="button" class="chat-song-play" onclick="window._playTrack(${jsArg(m.song)})" title="Tocar música" ${playAttr(m.song)}>${playIcon(m.song)}</button>
       </div>` : '';
 
+    const challengeHtml = m.challengeInvite
+      ? renderChallengeInviteCard(m.challengeInvite, m.id, isSent, peerId, activeUserId)
+      : '';
+
     const imageHtml = m.imageUrl ? `
       <div class="chat-msg-media">
         <img src="${safeUrl(m.imageUrl)}" alt="Imagem anexada" data-zoom${mediaAttrs(m)}>
@@ -594,14 +730,15 @@ function renderMessagesListHtml(msgs, activeUserId) {
         ${date ? `<time class="dm-hover-time" datetime="${esc(m.createdAtIso)}" aria-hidden="true">${hhmm(date)}</time>` : ''}
         ${replyBoxHtml}
         ${m.text ? `<div class="dm-bubble-content">${esc(m.text)}</div>` : ''}
+        ${challengeHtml}
         ${songHtml}
         ${imageHtml}
         ${gifHtml}
         ${linkHtml}
         ${showTime || status ? `<div class="dm-time">
           <span>${esc(m.createdAt || '')}</span>
-          ${m.edited ? '<span class="chat-edited-tag">(editada)</span>' : ''}
-          ${status ? `<span aria-hidden="true">·</span>${statusHtml(status)}` : ''}
+          ${m.edited ? '<span class="chat-edited-tag">editada</span>' : ''}
+          ${status ? statusHtml(status) : ''}
         </div>` : ''}
       </div>`;
   }).join('');
@@ -766,6 +903,25 @@ export function refreshChatFromServer() {
 // SEND MESSAGE (Unifies large view & floating window)
 // ──────────────────────────────────────────
 
+function refreshOpenMessagesOnly(contactId) {
+  const activeUser = Storage.getActiveUser();
+  const msgs = Storage.getChatMessages(activeUser.id, contactId);
+  const tabArea = document.getElementById('chat-tab-messages');
+  if (tabArea) {
+    tabArea.innerHTML = renderMessagesListHtml(msgs, activeUser.id);
+    tabArea.scrollTop = tabArea.scrollHeight;
+    stickToBottom(tabArea);
+    animateNewBubbles(tabArea, contactId);
+  }
+  const dmArea = document.getElementById('dm-messages-area');
+  if (dmArea && document.getElementById('dm-window')?.classList.contains('open')) {
+    dmArea.innerHTML = renderMessagesListHtml(msgs, activeUser.id);
+    dmArea.scrollTop = dmArea.scrollHeight;
+    stickToBottom(dmArea);
+    animateNewBubbles(dmArea, contactId);
+  }
+}
+
 export function sendDMMessage(isLargeView = false) {
   if (!activeContactId) return;
 
@@ -796,14 +952,31 @@ export function sendDMMessage(isLargeView = false) {
 
   renderAttachedBars();
   renderReplyBanners();
-  renderMessages(activeContactId);
-  renderChatTabMain(activeContactId);
+  // Update only the messages list so the composer/textarea and mobile keyboard never flicker
+  if (document.getElementById('chat-tab-messages')) {
+    refreshOpenMessagesOnly(activeContactId);
+  } else {
+    renderMessages(activeContactId);
+    renderChatTabMain(activeContactId);
+  }
   renderContacts();
   renderChatTabContacts();
-  // Ready for the next message: the field stays selected (the phone keyboard stays up)
   const next = isLargeView ? document.getElementById('chat-tab-text-input') : (document.getElementById('dm-text-input') || document.getElementById('chat-tab-text-input'));
   next?.focus({ preventScroll: true });
   if (isLargeView) flySendIcon();
+}
+
+function sendChallengeInvite(invite, noteText = '') {
+  if (!activeContactId || !invite) return;
+  const activeUser = Storage.getActiveUser();
+  Storage.sendMessage(activeUser.id, activeContactId, (noteText || '').trim(), null, '', '', replyingToMessage, null, null, invite);
+  replyingToMessage = null;
+  renderReplyBanners();
+  refreshOpenMessagesOnly(activeContactId);
+  renderContacts();
+  renderChatTabContacts();
+  if (window.closeDoodleModal) window.closeDoodleModal('chat-challenge-modal');
+  import('./ui.js').then(u => u.showToast('Desafio enviado na conversa!'));
 }
 
 function renderReplyBanners() {
@@ -1003,6 +1176,197 @@ window._setChatGif = (url) => {
 };
 
 // ──────────────────────────────────────────
+// CHALLENGE INVITE PICKER (30 Dias & Ranking)
+// ──────────────────────────────────────────
+
+window._openChatChallengePicker = () => {
+  if (!activeContactId) return;
+  const modal = document.getElementById('chat-challenge-modal');
+  const body = document.getElementById('chat-challenge-modal-body');
+  if (!modal || !body) return;
+
+  const activeUser = Storage.getActiveUser();
+  const challenges = Storage.getAllChallenges() || [];
+  const activeChallengeId = Storage.getActiveChallengeId();
+  const myRankings = Storage.getUserRankings(activeUser.id) || [];
+  const myQuizStats = Storage.getSpeedQuizStats(activeUser.id);
+  const myQuizArtists = Object.values(myQuizStats.byArtist || {})
+    .sort((a, b) => (b.bestScore - a.bestScore) || (a.bestTimeMs - b.bestTimeMs))
+    .slice(0, 5);
+  let mode = 'speed_quiz';
+  let selectedChallengeId = activeChallengeId || challenges[0]?.id || '';
+
+  const drawPicker = () => {
+    const noteVal = document.getElementById('chat-challenge-note')?.value || '';
+    const contentHtml = mode === 'speed_quiz' ? `
+      <div class="chat-ch-picker-list">
+        <button type="button" class="chat-ch-option active" onclick="window._confirmSendSpeedQuizChallenge(-1)">
+          <span class="chat-ch-option-icon">${QUIZ_BOLT_SVG}</span>
+          <span class="chat-ch-option-text">
+            <strong>Desafiar no Quiz Relâmpago</strong>
+            <small>10 músicas de um artista no menor tempo</small>
+          </span>
+        </button>
+        ${myQuizArtists.length ? `<div class="chat-ch-sublabel">Ou desafiar no seu tempo em um artista</div>` : ''}
+        ${myQuizArtists.map((rec, idx) => `
+          <button type="button" class="chat-ch-option" onclick="window._confirmSendSpeedQuizChallenge(${idx})">
+            <span class="chat-ch-option-icon">${ICONS.trophy}</span>
+            <span class="chat-ch-option-text">
+              <strong>${esc(rec.theme)}</strong>
+              <small>${rec.bestScore}/10 · ${esc(formatQuizTime(rec.bestTimeMs))}</small>
+            </span>
+          </button>`).join('')}
+      </div>
+      <input id="chat-challenge-note" class="doodle-input" placeholder="Mensagem opcional..." maxlength="120" value="${esc(noteVal)}">
+    ` : mode === '30days' ? `
+      <div class="chat-ch-picker-list">
+        ${challenges.map(c => {
+          const total = c.questions?.length || 30;
+          const done = Object.keys(Storage.getChallengeAnswers(c.id, activeUser.id) || {}).length;
+          const active = c.id === selectedChallengeId;
+          return `
+            <button type="button" class="chat-ch-option${active ? ' active' : ''}" onclick="window._pickChat30Day(${jsArg(c.id)})">
+              <span class="chat-ch-option-icon">${ICONS.trophy}</span>
+              <span class="chat-ch-option-text">
+                <strong>${esc(c.name || 'Desafio de 30 Dias')}</strong>
+                <small>Seu progresso: ${done}/${total} músicas</small>
+              </span>
+            </button>`;
+        }).join('')}
+      </div>
+      <input id="chat-challenge-note" class="doodle-input" placeholder="Mensagem opcional (ex: bora comparar?)" maxlength="120" value="${esc(noteVal)}">
+      <button type="button" class="doodle-btn doodle-btn-primary chat-ch-send-btn" onclick="window._confirmSend30DayChallenge()">
+        ${ICONS.send}<span>Enviar Desafio de 30 Dias</span>
+      </button>
+    ` : `
+      <div class="chat-ch-picker-list">
+        <button type="button" class="chat-ch-option active" onclick="window._confirmSendRankingChallenge('')">
+          <span class="chat-ch-option-icon">${ICONS.star}</span>
+          <span class="chat-ch-option-text">
+            <strong>Convidar para Ranking por Estrelas</strong>
+            <small>Envie um convite aberto para ranquear um artista ou álbum</small>
+          </span>
+        </button>
+        ${myRankings.length ? `<div class="chat-ch-sublabel">Ou compartilhe um dos seus rankings</div>` : ''}
+        ${myRankings.slice(0, 6).map(r => {
+          const art = safeUrl(r.subject?.artwork);
+          return `
+            <button type="button" class="chat-ch-option" onclick="window._confirmSendRankingChallenge(${jsArg(r.key)})">
+              ${art ? `<img class="chat-ch-option-thumb" src="${art}" alt="">` : `<span class="chat-ch-option-icon">${ICONS.disc}</span>`}
+              <span class="chat-ch-option-text">
+                <strong>${esc(r.subject?.title || 'Ranking')}</strong>
+                <small>${r.mode === 'album' ? 'Álbum' : 'Discografia'} · ${r.items?.length || 0} com nota</small>
+              </span>
+            </button>`;
+        }).join('')}
+      </div>
+      <input id="chat-challenge-note" class="doodle-input" placeholder="Mensagem opcional (ex: o que achou desse ranking?)" maxlength="120" value="${esc(noteVal)}">
+    `;
+
+    body.innerHTML = `
+      <div class="chat-ch-picker">
+        <div class="chat-ch-tabs" role="tablist">
+          <button type="button" role="tab" class="chat-ch-tab${mode === 'speed_quiz' ? ' active' : ''}" aria-selected="${mode === 'speed_quiz'}" onclick="window._setChatChallengeMode('speed_quiz')">
+            ${QUIZ_BOLT_SVG}<span>Relâmpago</span>
+          </button>
+          <button type="button" role="tab" class="chat-ch-tab${mode === '30days' ? ' active' : ''}" aria-selected="${mode === '30days'}" onclick="window._setChatChallengeMode('30days')">
+            ${ICONS.trophy}<span>30 Dias</span>
+          </button>
+          <button type="button" role="tab" class="chat-ch-tab${mode === 'ranking' ? ' active' : ''}" aria-selected="${mode === 'ranking'}" onclick="window._setChatChallengeMode('ranking')">
+            ${ICONS.star}<span>Ranking</span>
+          </button>
+        </div>
+        ${contentHtml}
+      </div>`;
+  };
+
+  window._setChatChallengeMode = (m) => { mode = m; drawPicker(); };
+  window._pickChat30Day = (id) => { selectedChallengeId = id; drawPicker(); };
+  window._confirmSend30DayChallenge = () => {
+    const c = challenges.find(x => x.id === selectedChallengeId) || challenges[0];
+    const note = document.getElementById('chat-challenge-note')?.value || '';
+    sendChallengeInvite({
+      kind: '30days',
+      challengeId: c?.id || activeChallengeId,
+      title: c?.name || 'Desafio de 30 Dias',
+    }, note);
+  };
+  window._confirmSendRankingChallenge = (key) => {
+    const note = document.getElementById('chat-challenge-note')?.value || '';
+    if (!key) {
+      sendChallengeInvite({ kind: 'ranking', title: 'Ranking por Estrelas' }, note);
+      return;
+    }
+    const r = Storage.getRanking(key, activeUser.id);
+    if (!r) return;
+    sendChallengeInvite({
+      kind: 'ranking',
+      title: `Ranking: ${r.subject?.title || 'Estrelas'}`,
+      ranking: snapshotRanking(r),
+    }, note);
+  };
+  window._confirmSendSpeedQuizChallenge = (artistIdx) => {
+    const note = document.getElementById('chat-challenge-note')?.value || '';
+    const rec = artistIdx >= 0 ? myQuizArtists[artistIdx] : null;
+    if (rec && rec.bestTimeMs > 0) {
+      sendChallengeInvite({
+        kind: 'speed_quiz',
+        title: `Quiz · ${rec.theme}`,
+        score: rec.bestScore,
+        total: 10,
+        timeMs: rec.bestTimeMs,
+        theme: rec.theme,
+        ...(rec.artistId ? { artistId: rec.artistId } : {}),
+      }, note);
+      return;
+    }
+    sendChallengeInvite({
+      kind: 'speed_quiz',
+      title: 'Quiz Relâmpago',
+      theme: '',
+    }, note);
+  };
+
+  drawPicker();
+  if (window.openDoodleModal) window.openDoodleModal('chat-challenge-modal');
+};
+
+window._openChatChallenge = (msgId, action) => {
+  const entry = chatChallengeRegistry.get(msgId);
+  if (!entry?.invite) return;
+  const { invite, peerId } = entry;
+  if (action === 'view' && invite.ranking) {
+    openRankingView(invite.ranking);
+    return;
+  }
+  if (action === 'compare' && peerId) {
+    window._compareWith?.(peerId);
+    return;
+  }
+  // Accept / Respond: navigate cleanly to Desafios on the target challenge
+  if (matchMedia('(max-width: 768px)').matches) {
+    document.querySelector('.chat-tab-container')?.classList.remove('has-conversation');
+  }
+  if (invite.kind === 'speed_quiz') {
+    const peerUser = peerId ? Storage.getUserById(peerId) : null;
+    window._openSpeedQuiz?.({
+      score: invite.score || 0,
+      total: invite.total || 10,
+      timeMs: invite.timeMs || 0,
+      theme: invite.theme || '',
+      artistId: invite.artistId || '',
+      by: peerUser?.handle || peerUser?.name || '',
+    });
+    return;
+  }
+  window.switchTab?.('desafios');
+  setTimeout(() => {
+    const targetId = invite.kind === 'ranking' ? RANKING_CHALLENGE_ID : (invite.challengeId || Storage.getActiveChallengeId());
+    if (targetId) window._switchChallenge?.(targetId);
+  }, 40);
+};
+
+// ──────────────────────────────────────────
 // GLOBAL BINDINGS
 // ──────────────────────────────────────────
 
@@ -1017,23 +1381,47 @@ export function initChatBindings() {
   window._dmSend = () => sendDMMessage(false);
 
   window._selectChatContact = (id) => {
+    const container = document.querySelector('.chat-tab-container');
+    const isPhone = matchMedia('(max-width: 768px)').matches;
+    const openingMobileConv = Boolean(id && isPhone && !container?.classList.contains('has-conversation'));
     // Phones: the open conversation is its own screen, so the back button returns to the list
-    if (id && !document.querySelector('.chat-tab-container.has-conversation') && matchMedia('(max-width: 700px)').matches) window._pushLayer?.('conv');
+    if (openingMobileConv) window._pushLayer?.('conv');
     activeContactId = id;
     // Phones show one pane at a time: the open conversation replaces the contact list.
-    // Shown before rendering, or its scroll-to-end runs on a hidden pane and it opens at the top.
-    document.querySelector('.chat-tab-container')?.classList.toggle('has-conversation', Boolean(id));
+    container?.classList.toggle('has-conversation', Boolean(id));
     renderChatTabContacts();
     renderChatTabMain(id);
+    if (openingMobileConv && !reducedMotion()) {
+      const mainPane = document.getElementById('chat-tab-main');
+      if (mainPane) {
+        animateSpring(mainPane, [
+          { opacity: 0, transform: 'translate3d(24px, 0, 0)' },
+          { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+        ], 'smooth');
+      }
+    }
   };
 
   window._closeChatConversation = () => {
     window._leaveLayer?.('conv');
     activeContactId = null;
     closeChatChannel();
-    document.querySelector('.chat-tab-container')?.classList.remove('has-conversation');
-    renderChatTabContacts();
-    renderChatTabMain(null);
+    const container = document.querySelector('.chat-tab-container');
+    const mainPane = document.getElementById('chat-tab-main');
+    const finish = () => {
+      container?.classList.remove('has-conversation');
+      renderChatTabContacts();
+      renderChatTabMain(null);
+    };
+    if (matchMedia('(max-width: 768px)').matches && container?.classList.contains('has-conversation') && mainPane && !reducedMotion()) {
+      transitionExit(mainPane, {
+        to: { opacity: 0, transform: 'translate3d(26px, 0, 0)' },
+        duration: 155,
+        onDone: finish
+      });
+    } else {
+      finish();
+    }
   };
 
   window._filterChatContacts = (term) => {

@@ -115,10 +115,10 @@ html { -webkit-tap-highlight-color: transparent; }
 @keyframes player-spin { to { transform: rotate(360deg); } }
 
 /* Celular: o player sobe de trás da barra de abas quando algo começa a tocar (antes ele "brotava") */
-@media (max-width: 700px) {
+@media (max-width: 768px) {
   .player-bar {
     display: flex;
-    transform: translateY(calc(100% + 8px));
+    transform: translateY(calc(100% + 16px));
     opacity: 0;
     pointer-events: none;
     transition:
@@ -126,7 +126,7 @@ html { -webkit-tap-highlight-color: transparent; }
       opacity 200ms var(--ease-out);
   }
   .player-bar.has-track { transform: translateY(0); opacity: 1; pointer-events: auto; }
-  .player-cover { width: 44px; height: 44px; }
+  .player-cover { width: 42px; height: 42px; }
 }
 
 /* ─── Elemento compartilhado (js/viewTransition.js): capa/avatar voam com mola, teto de 300 ms; o resto só faz crossfade ─── */
@@ -139,4 +139,47 @@ html { -webkit-tap-highlight-color: transparent; }
   .tab-indicator { transition: opacity 150ms ease; }
   .player-bar { transition: opacity 200ms ease !important; transform: none !important; }
   .player-bar.buffering .player-play-btn::after { animation-duration: 1.2s; }
+  .modal-overlay, .modal-overlay .modal-box, .notifications-overlay, .notifications-panel,
+  .post-view, .post-view .post-view-panel { transition-duration: 100ms !important; }
+}
+
+/* ─── Transições suaves de entrada e saída (modais, abas, overlays, botão copiar) ─── */
+.tab-view-content.is-leaving {
+  display: block !important;
+  visibility: visible !important;
+  content-visibility: visible !important;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.modal-overlay {
+  transition: opacity 180ms var(--ease-out, ease-out);
+}
+.modal-overlay.closing {
+  display: flex;
+  opacity: 0;
+  pointer-events: none;
+}
+.modal-overlay .modal-box {
+  transition:
+    transform var(--spring-snappy-dur, 200ms) var(--spring-snappy, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity 160ms var(--ease-out, ease-out);
+}
+.modal-overlay.closing .modal-box {
+  opacity: 0;
+  transform: scale(0.96) translate3d(0, 8px, 0);
+}
+
+.post-view-share-btn {
+  margin-left: auto;
+}
+
+.btn-action-share.is-copied,
+.profile-icon-action.is-copied,
+.post-view-share-btn.is-copied {
+  color: var(--accent, #A855F7);
 }

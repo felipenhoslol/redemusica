@@ -39,12 +39,14 @@ export function postRanking(key) {
 }
 
 const storyBtn = (key) => storyButtonHtml(`window._rankStory(${jsArg(key)}, this)`);
+const postBtnInner = (posted) => `<span class="ui-icon" aria-hidden="true">${posted ? ICONS.check : ICONS.send}</span><span>${posted ? 'Postado' : 'Postar'}</span>`;
+const editBtnInner = () => `<span class="ui-icon" aria-hidden="true">${ICONS.edit}</span><span>Editar</span>`;
 
 // Posted: the button says so, and "Baixar imagem" (story image) appears right after it
 function showPosted(btn, key) {
   if (!btn) return;
   btn.disabled = true;
-  btn.textContent = 'Postado';
+  btn.innerHTML = postBtnInner(true);
   if (!key || btn.nextElementSibling?.classList.contains('story-btn')) return;
   btn.insertAdjacentHTML('afterend', storyBtn(key));
   if (!reducedMotion()) animateSpring(btn.nextElementSibling, [{ opacity: 0, transform: 'scale(0.94)' }, { opacity: 1, transform: 'none' }], 'pop');
@@ -97,7 +99,7 @@ function headerHtml() {
       <div class="rk-actions">
         <span class="rk-count"><span class="rk-count-n">${n}</span> com nota</span>
         <button type="button" class="doodle-btn doodle-btn-secondary rk-view" ${n ? '' : 'disabled'} onclick="window._rankView(this)">Concluir</button>
-        <button type="button" class="doodle-btn doodle-btn-primary rk-post" ${n && !isPosted(ed.key) ? '' : 'disabled'} aria-describedby="rk-hint" onclick="window._rankPost(this)">${isPosted(ed.key) ? 'Postado' : 'Postar'}</button>${isPosted(ed.key) ? storyBtn(ed.key) : ''}
+        <button type="button" class="doodle-btn doodle-btn-primary rk-post" ${n && !isPosted(ed.key) ? '' : 'disabled'} aria-describedby="rk-hint" onclick="window._rankPost(this)">${postBtnInner(isPosted(ed.key))}</button>${isPosted(ed.key) ? storyBtn(ed.key) : ''}
       </div>
       <p class="rk-hint" id="rk-hint">${n ? 'Salvo enquanto você dá notas' : EMPTY_HINT}</p>
       ${tabs}
@@ -186,7 +188,7 @@ window._rankStar = (id, value, btn) => {
   popIcon(btn?.closest('.rk-star'));
   const n = ratedCount();
   const post = ed.container.querySelector('.rk-post');
-  if (post) { post.disabled = !n; post.textContent = 'Postar'; } // edited: posting is open again
+  if (post) { post.disabled = !n; post.innerHTML = postBtnInner(false); } // edited: posting is open again
   if (n === before) return;
   rollNumber(ed.container.querySelector('.rk-count-n'), n, n > before ? 1 : -1);
   ed.container.querySelectorAll('.rk-view').forEach(b => { b.disabled = !n; });
@@ -234,6 +236,7 @@ let searchToken = 0;  // also guards the discography: a slow search can't land o
 const ALBUM_PAGE = 20;
 
 const MODE_LABEL = { artist: 'Artista', album: 'Álbum' };
+const MODE_ICON = { artist: ICONS.profile, album: ICONS.disc };
 
 function metaLine(r) {
   const top = rankItems(r.items || [], r.mode)[0]?.title;
@@ -251,8 +254,8 @@ const myRowHtml = (r) => `
       </span>
     </button>
     <div class="rk-entry-actions">
-      <button type="button" class="doodle-btn doodle-btn-secondary" onclick="window._rankEdit(${jsArg(r.key)}, this)">Editar</button>
-      <button type="button" class="doodle-btn doodle-btn-primary" ${isPosted(r.key) ? 'disabled' : ''} onclick="window._rankPostSaved(${jsArg(r.key)}, this)">${isPosted(r.key) ? 'Postado' : 'Postar'}</button>${isPosted(r.key) ? storyBtn(r.key) : ''}
+      <button type="button" class="doodle-btn doodle-btn-secondary" onclick="window._rankEdit(${jsArg(r.key)}, this)">${editBtnInner()}</button>
+      <button type="button" class="doodle-btn doodle-btn-primary" ${isPosted(r.key) ? 'disabled' : ''} onclick="window._rankPostSaved(${jsArg(r.key)}, this)">${postBtnInner(isPosted(r.key))}</button>${isPosted(r.key) ? storyBtn(r.key) : ''}
       <button type="button" class="doodle-btn doodle-btn-ghost rk-delete" aria-label="${esc(`Apagar o ranking de ${r.subject?.title || ''}`)}" title="Apagar" onclick="window._rankDelete(${jsArg(r.key)}, this)"><span class="ui-icon" aria-hidden="true">${ICONS.trash}</span></button>
     </div>
   </li>`;
@@ -284,7 +287,7 @@ export function renderRankingChallenge(container) {
       <section class="rk-section" aria-labelledby="rk-new">
         <h2 class="rk-section-title" id="rk-new">Novo ranking</h2>
         <div class="rk-choice">
-          ${Object.entries(MODE_LABEL).map(([mode, name]) => `<button type="button" class="doodle-btn doodle-btn-secondary" data-pick="${mode}" aria-pressed="false" onclick="window._rankPick('${mode}', this)">${name}</button>`).join('')}
+          ${Object.entries(MODE_LABEL).map(([mode, name]) => `<button type="button" class="doodle-btn doodle-btn-secondary" data-pick="${mode}" aria-pressed="false" onclick="window._rankPick('${mode}', this)"><span class="ui-icon" aria-hidden="true">${MODE_ICON[mode]}</span><span>${name}</span></button>`).join('')}
         </div>
         <div class="rk-pick" hidden>
           <label class="search-bar">${ICONS.search}<input type="search" class="rk-pick-input" autocomplete="off" oninput="window._rankSearch(this.value)"></label>

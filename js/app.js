@@ -7,7 +7,8 @@ import { initStorage, getActiveUser, getAllUsers, getUserById,
          getUnreadNotificationCount, getUnreadMessageCount, getFeedPosts, getChallengeAnswers,
          getActiveChallengeId, getChallengeAnswers as getAnswers,
          updateUserMusicStats, updateUser, addAdminId, getAllPlaylists, getPlaylistById, publishChallengeAnswers,
-         getFollowers, getFollowing, getUserRankings, getLocalReviewsBy } from './storage.js';
+         getFollowers, getFollowing, getUserRankings, getLocalReviewsBy,
+         SPEED_QUIZ_CHALLENGE_ID, getSpeedQuizStats } from './storage.js';
 
 import { globalAudio } from './audio.js';
 import { ICONS } from './icons.js';
@@ -25,7 +26,7 @@ import { mentionedIds, attachMentionAutocomplete } from './mentions.js';
 import { openPhotoEditor } from './photoEditor.js';
 import { initDragScroll } from './dragScroll.js';
 import { bindSwipeTabs } from './swipeTabs.js';
-import { flip, popIcon, rollNumber, swapContent, setPopover, growFrom, springScrollTop, stagger, animateSpring } from './motion.js';
+import { flip, popIcon, rollNumber, swapContent, setPopover, growFrom, springScrollTop, stagger, animateSpring, transitionExit, reducedMotion } from './motion.js';
 import { screenKey, saveScroll, restoreScroll, ANCHOR } from './scrollMemory.js';
 import { needsBuild, isStale, enterPanel, hasFixedContent, profileUserSignature } from './keptTabs.js';
 import { withTransition, withReturn, transitioning, afterPending } from './viewTransition.js';
@@ -41,11 +42,12 @@ import { fetchLastFmUserTop, getArtistImage } from './lastfm.js';
 import {
   openDoodleModal, closeDoodleModal, showDoodleToast,
   initSearchModal, openSearchModalForFeed, openSearchModalForLyrics, openSearchModalForFeaturedSong,
-  openSearchModalForChat, openSearchModalForShowcase,
-  renderMusicAskGrid, renderChallengePills, isRankingView, renderCompareView, openCompareWith,
+  openSearchModalForChat, openSearchModalForShowcase, openSearchModalForVinylWall,
+  renderMusicAskGrid, renderChallengePills, isRankingView, isSpeedQuizView, setSpecialChallengeMode, renderCompareView, openCompareWith,
   renderNotificationsPanel, renderPlayerBar, showNotificationPopups
 } from './ui.js';
 import { renderRankingChallenge } from './rankingUi.js';
+import { renderSpeedQuizChallenge, setPendingQuizBanner, cleanupSpeedQuiz } from './speedQuiz.js';
 import {
   renderPostCreator, renderFeed, feedView,
   renderTrendingWidget, renderFriendsWidget, creatorState, creatorImageSize
@@ -94,6 +96,7 @@ function startApp() {
   // even before the server's admin list (supabase/010_admin_badge.sql) arrives
   if (auth.isAdmin && auth.user) addAdminId(auth.user.id);
   renderSidebar();
+  renderRightSidebar();
   renderMobileNav();
   initDragScroll();
   renderPlayerBar();
@@ -108,6 +111,19 @@ function startApp() {
   window.openSearchModalForChat = openSearchModalForChat;
   window.openSearchModalForFeed = openSearchModalForFeed;
   window.openSearchModalForLyrics = openSearchModalForLyrics;
+
+  // Restore SPA route redirected via 404.html fallback (static hosts without server rewrites)
+  try {
+    const redirected = sessionStorage.getItem('rmsn_redirect_path');
+    if (redirected) {
+      sessionStorage.removeItem('rmsn_redirect_path');
+      if (location.protocol.startsWith('http') && redirected.startsWith('/')) {
+        history.replaceState(history.state, '', redirected);
+      }
+    }
+  } catch { /* ignore storage errors */ }
+
+  const initialRoute = parseAppRoute(location.pathname);
 
   // Process pending tab from shim (the first screen is the bottom of the in-site history)
   history.replaceState({ tab: window._pendingTab || 'feed', depth: 0 }, '');
@@ -135,23 +151,99 @@ function startApp() {
     }).then(() => {
       syncLook(); // again now that sync is live: the first pass could not push a discovery made on this device
       publishChallengeAnswers(); // answers saved before this version become visible to others
-      openProfileFromLink();
+      openRouteFromUrl(initialRoute);
       if (isNativeApp()) import('./push.js').then(p => p.initPush()).catch(e => console.warn('push:', e));
     });
+  } else {
+    openRouteFromUrl(initialRoute);
   }
 }
 
-// redemusicasemnome.vercel.app/@nome opens that person's profile (vercel.json sends /@nome to this page)
-async function openProfileFromLink() {
-  const m = location.pathname.match(/^\/@([a-z0-9_.]{2,24})\/?$/i);
-  if (!m) return;
-  history.replaceState(history.state, '', '/' + location.search + location.hash);
-  const handle = '@' + m[1].toLowerCase();
-  const find = () => getAllUsers().find(u => (u.handle || '').toLowerCase() === handle);
-  if (!find()) await searchPeople(m[1]).catch(() => null);
-  const user = find();
-  if (user) window._goToProfile(user.id);
-  else showDoodleToast(`Não encontramos ${handle} na rede.`);
+// Parse deep-link URLs: /@handle, /perfil/:handle, /post/:id, /desafio/relampago
+function parseAppRoute(pathname = location.pathname, search = location.search) {
+  const path = String(pathname || '/');
+  let m = path.match(/^\/@([a-z0-9_.]{2,24})\/?$/i);
+  if (m) return { type: 'profile', handle: m[1] };
+  m = path.match(/^\/perfil\/@?([a-z0-9_.]{2,24})\/?$/i);
+  if (m) return { type: 'profile', handle: m[1] };
+  m = path.match(/^\/post\/([a-z0-9_-]{1,120})\/?$/i);
+  if (m) return { type: 'post', postId: decodeURIComponent(m[1]) };
+  if (/^\/desafio\/relampago\/?$/i.test(path)) {
+    const params = new URLSearchParams(search || '');
+    const timeMs = Number(params.get('time') || 0);
+    const theme = params.get('theme') || '';
+    const artistId = params.get('artistId') || '';
+    const banner = (timeMs > 0 || theme) ? {
+      score: Number(params.get('score') || 0),
+      total: 10,
+      timeMs,
+      theme,
+      artistId,
+      by: params.get('by') || '',
+    } : null;
+    return { type: 'speed_quiz', banner, query: search || '' };
+  }
+  return null;
+}
+
+function urlForScreen(screen) {
+  if (!location.protocol.startsWith('http')) return null;
+  if (screen?.layer === 'post' && screen.postId) {
+    return `/post/${encodeURIComponent(screen.postId)}`;
+  }
+  if (screen?.tab === 'desafios' && isSpeedQuizView()) {
+    return '/desafio/relampago';
+  }
+  if (screen?.tab === 'profile' && screen.uid) {
+    const u = getUserById(screen.uid);
+    const raw = (u?.handle || '').trim();
+    if (raw) {
+      const normalized = raw.startsWith('@') ? raw : `@${raw}`;
+      return `/${normalized}`;
+    }
+  }
+  return '/';
+}
+
+// Opens /@handle, /perfil/:handle, /post/:id or /desafio/relampago directly on boot (without erasing the URL)
+async function openRouteFromUrl(route = parseAppRoute(location.pathname, location.search)) {
+  if (!route) return;
+  if (route.type === 'speed_quiz') {
+    setPendingQuizBanner(route.banner || null);
+    setSpecialChallengeMode('speed_quiz');
+    restoringHistory = true;
+    switchTab('desafios');
+    window._switchChallenge?.(SPEED_QUIZ_CHALLENGE_ID);
+    restoringHistory = false;
+    if (location.protocol.startsWith('http')) {
+      history.replaceState({ tab: 'desafios', depth: 0 }, '', `/desafio/relampago${route.query || ''}`);
+    }
+    syncBackButton();
+    return;
+  }
+  if (route.type === 'profile') {
+    const handle = '@' + route.handle.toLowerCase();
+    const find = () => getAllUsers().find(u => (u.handle || '').toLowerCase() === handle);
+    if (!find()) await searchPeople(route.handle).catch(() => null);
+    const user = find();
+    if (user) {
+      restoringHistory = true;
+      window._goToProfile(user.id);
+      restoringHistory = false;
+      const canonical = `/${user.handle || handle}`;
+      if (location.protocol.startsWith('http')) {
+        history.replaceState({ tab: 'profile', uid: user.id, depth: 0 }, '', canonical);
+      }
+      syncBackButton();
+    } else {
+      if (location.protocol.startsWith('http')) history.replaceState(history.state, '', '/');
+      showDoodleToast(`Não encontramos ${handle} na rede.`);
+    }
+    return;
+  }
+  if (route.type === 'post' && route.postId) {
+    window._openPostView?.(route.postId, { replaceUrl: true });
+  }
 }
 
 // New data from the server: redraw what's on screen, unless the person is typing in it
@@ -171,6 +263,7 @@ export function refreshFromServer() {
   // Redraw only when what the tab shows really changed: a sync with nothing new must not
   // interrupt animations, close open comments or swap elements under the finger
   const tab = activeTab, el = document.getElementById(`tab-${tab}`);
+  if (tab === 'desafios' && document.body.classList.contains('quiz-playing')) return;
   const scope = tab === 'feed' ? document.getElementById('feed-posts') : el;
   if (!scope || !TAB_SIGNATURES[tab] || !kept.built.has(tab) || typingIn(scope)) return;
   // The feed: what arrives above what you are reading waits behind the "novos posts" pill
@@ -262,7 +355,7 @@ const postsSignature = (posts) => posts.map(p => [
 const TAB_SIGNATURES = {
   feed: feedSignature,
   playlists: () => JSON.stringify(getAllPlaylists()),
-  desafios: () => JSON.stringify([getActiveChallengeId(), getChallengeAnswers()]),
+  desafios: () => JSON.stringify([getActiveChallengeId(), getChallengeAnswers(), getSpeedQuizStats()]),
   profile: () => {
     const uid = currentProfileUserId;
     return JSON.stringify([profileUserSignature(getUserById(uid)), getFollowers(uid).length, getFollowing(uid).length,
@@ -315,7 +408,7 @@ function renderSidebar() {
       </div>
     </a>
 
-    <!-- Nav: Comparar fica dentro de Desafios; Perfil fica no rodapé -->
+    <!-- Nav: apenas áreas principais; configurações/admin ficam no menu Mais -->
     <nav class="sidebar-nav" id="sidebar-nav">
       <button class="nav-item active" id="nav-feed" onclick="switchTab('feed')">
         ${ICONS.feed} <span>Feed</span>
@@ -337,25 +430,15 @@ function renderSidebar() {
         <span>Notificações</span>
         ${unread > 0 ? `<span class="nav-badge">${unread}</span>` : ''}
       </button>
-      ${auth.isAdmin ? `
-      <button class="nav-item" id="nav-admin" onclick="switchTab('admin')">
-        ${ICONS.shield} <span>Admin</span>
-      </button>` : ''}
     </nav>
 
     <button class="nav-post-btn" onclick="window._composeNew()" aria-label="Postar">
-      <span class="label">Postar</span><span class="ico-only" aria-hidden="true">${ICONS.plus}</span>
+      <span class="ico-btn" aria-hidden="true">${ICONS.plus}</span><span class="label">Postar</span>
     </button>
 
     <div class="sidebar-extra">
-      <button class="nav-item nav-item-quiet" id="nav-display" onclick="window._openDisplay()">
-        ${ICONS.palette} <span>Exibição</span>
-      </button>
-      <button class="nav-item nav-item-quiet" id="nav-account" onclick="window._openAccount()">
-        ${ICONS.lock} <span>Conta</span>
-      </button>
-      <button class="nav-item nav-item-quiet" id="nav-feedback" onclick="window._openFeedback()">
-        ${ICONS.feedback} <span>Enviar feedback</span>
+      <button type="button" class="nav-item nav-item-quiet" id="nav-more" aria-haspopup="menu" aria-expanded="false" onclick="window._toggleSidebarMore(this)">
+        ${ICONS.more} <span>Mais</span>
       </button>
     </div>
 
@@ -367,6 +450,73 @@ ${sidebarUserHtml(user)}
       <button class="sidebar-logout" onclick="window._logout()" title="Sair da conta" aria-label="Sair da conta">${ICONS.logout}</button>
     </div>`;
 }
+
+let moreMenuBound = false;
+
+function closeSidebarMore() {
+  const menu = document.getElementById('sidebar-more-menu');
+  const btn = document.getElementById('nav-more');
+  if (menu && menu.dataset.open === 'true') setPopover(menu, false);
+  btn?.setAttribute('aria-expanded', 'false');
+}
+
+function toggleSidebarMore(trigger) {
+  let menu = document.getElementById('sidebar-more-menu');
+  if (!menu) {
+    menu = document.createElement('div');
+    menu.id = 'sidebar-more-menu';
+    menu.className = 'sidebar-more-menu';
+    menu.setAttribute('role', 'menu');
+    menu.dataset.open = 'false';
+    document.body.appendChild(menu);
+  }
+  const willOpen = menu.dataset.open !== 'true';
+  if (!willOpen) { closeSidebarMore(); return; }
+
+  menu.innerHTML = `
+    <button type="button" class="sidebar-more-item" role="menuitem" data-more-action="display">
+      ${ICONS.palette}<span>Exibição</span>
+    </button>
+    <button type="button" class="sidebar-more-item" role="menuitem" data-more-action="account">
+      ${ICONS.lock}<span>Conta</span>
+    </button>
+    <button type="button" class="sidebar-more-item" role="menuitem" data-more-action="feedback">
+      ${ICONS.feedback}<span>Enviar feedback</span>
+    </button>
+    ${auth.isAdmin ? `
+    <div class="sidebar-more-sep" role="separator"></div>
+    <button type="button" class="sidebar-more-item${activeTab === 'admin' ? ' active' : ''}" role="menuitem" data-more-action="admin">
+      ${ICONS.shield}<span>Admin</span>
+    </button>` : ''}`;
+
+  menu.onclick = (e) => {
+    const item = e.target.closest('[data-more-action]');
+    if (!item) return;
+    const action = item.dataset.moreAction;
+    closeSidebarMore();
+    if (action === 'display') window._openDisplay();
+    else if (action === 'account') window._openAccount();
+    else if (action === 'feedback') window._openFeedback();
+    else if (action === 'admin') switchTab('admin');
+  };
+
+  const r = trigger.getBoundingClientRect();
+  menu.style.left = `${Math.max(12, Math.round(r.left))}px`;
+  menu.style.bottom = `${Math.round(window.innerHeight - r.top + 8)}px`;
+  setPopover(menu, true, trigger);
+  trigger.setAttribute('aria-expanded', 'true');
+
+  if (!moreMenuBound) {
+    moreMenuBound = true;
+    document.addEventListener('click', (e) => {
+      const m = document.getElementById('sidebar-more-menu');
+      if (!m || m.dataset.open !== 'true') return;
+      if (!e.target.closest('#sidebar-more-menu, #nav-more')) closeSidebarMore();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSidebarMore(); });
+  }
+}
+window._toggleSidebarMore = toggleSidebarMore;
 
 // Inner markup of the sidebar footer (avatar, name, handle of the active user)
 function sidebarUserHtml(user) {
@@ -386,7 +536,7 @@ function refreshSidebarUser() {
 }
 
 // ──────────────────────────────────────────
-// PHONE NAVIGATION: bottom tab bar + "você" sheet (the sidebar is hidden below 700px)
+// PHONE NAVIGATION: bottom tab bar + "você" sheet (the sidebar is hidden below 768px)
 // ──────────────────────────────────────────
 
 function renderMobileNav() {
@@ -537,30 +687,53 @@ window._openMeSheet = openMeSheet;
 // Layers (post screen, compose, open conversation, notifications) are steps too: back closes them.
 // Post, search detail (artist/album/playlist) and playlist detail stack: going somewhere from them keeps their step,
 // and back reopens them (each module restores its own view on the 'screenrestore' event).
-const isPhone = () => matchMedia('(max-width: 700px)').matches;
+const isPhone = () => matchMedia('(max-width: 768px)').matches;
 const STACKED_LAYERS = new Set(['post', 'search', 'playlist']);
 
-function pushScreen(screen) {
+function pushScreen(screen, { replace = false } = {}) {
   if (restoringHistory) return;
   const cur = history.state || { depth: 0 };
   if (!screen.layer && !cur.layer && cur.tab === screen.tab && cur.uid === screen.uid) return; // same screen
+  const nextUrl = urlForScreen(screen);
   // Leaving a layer by going somewhere (a profile inside a post, a tab from notifications): that step becomes the new screen
-  if (cur.layer && !STACKED_LAYERS.has(cur.layer)) history.replaceState({ ...screen, depth: cur.depth || 0 }, '');
-  else history.pushState({ ...screen, depth: (cur.depth || 0) + 1 }, '');
+  if (replace || (cur.layer && !STACKED_LAYERS.has(cur.layer))) {
+    const nextState = { ...screen, depth: cur.depth || 0 };
+    if (nextUrl) history.replaceState(nextState, '', nextUrl);
+    else history.replaceState(nextState, '');
+  } else {
+    const nextState = { ...screen, depth: (cur.depth || 0) + 1 };
+    if (nextUrl) history.pushState(nextState, '', nextUrl);
+    else history.pushState(nextState, '');
+  }
   syncBackButton();
 }
-window._pushLayer = (layer, extra = {}) => pushScreen({ tab: activeTab, uid: currentProfileUserId, layer, ...extra });
+window._pushLayer = (layer, extra = {}) => {
+  const { replaceUrl, ...rest } = extra || {};
+  pushScreen({ tab: activeTab, uid: currentProfileUserId, layer, ...rest }, { replace: Boolean(replaceUrl) });
+};
 // A layer closed from its own button: drop its history step too (unless back already did)
 window._leaveLayer = (layer) => {
   if (restoringHistory || history.state?.layer !== layer) return;
   // Wait a tick: if the same tap also navigated, that navigation already took this step's place
   // (and after a transition's pending updates: a profile opened from the post pushes its step there)
-  setTimeout(() => afterPending(() => { if (history.state?.layer === layer) history.back(); }), 0);
+  setTimeout(() => afterPending(() => {
+    if (history.state?.layer !== layer) return;
+    if ((history.state?.depth || 0) > 0) {
+      history.back();
+    } else {
+      // Deep-linked entry (depth 0): return cleanly to the underlying tab URL without leaving the app
+      const baseState = { tab: activeTab, uid: currentProfileUserId, depth: 0 };
+      const baseUrl = urlForScreen(baseState);
+      if (baseUrl) history.replaceState(baseState, '', baseUrl);
+      else history.replaceState(baseState, '');
+      syncBackButton();
+    }
+  }), 0);
 };
 
 function closeLayers(keep) {
   if (keep !== 'post') document.querySelector('#post-view [data-close]')?.click();
-  if (keep !== 'compose') document.body.classList.remove('composing');
+  if (keep !== 'compose' && document.body.classList.contains('composing')) finishCloseCompose();
   if (keep !== 'conv' && document.querySelector('.chat-tab-container.has-conversation')) window._closeChatConversation?.();
   if (keep !== 'notif' && document.getElementById('notif-overlay')?.classList.contains('active')) toggleNotifPanel();
   document.getElementById('me-sheet')?.classList.remove('open');
@@ -569,14 +742,20 @@ function closeLayers(keep) {
 history.scrollRestoration = 'manual'; // switchTab puts each screen back where it was left (scrollMemory.js)
 window.addEventListener('popstate', (e) => {
   if (!appStarted) return;
-  const screen = e.state || { tab: 'feed', depth: 0 };
+  const route = parseAppRoute(location.pathname);
+  const screen = e.state || (route?.type === 'post' ? { tab: activeTab || 'feed', layer: 'post', postId: route.postId, depth: 0 } : { tab: 'feed', depth: 0 });
   // Leaving the screen a cover/avatar flew to: it flies back to where it came from
   withReturn(() => {
     restoringHistory = true;
     try {
       closeLayers(screen.layer);
-      if (screen.tab === 'profile') { if (activeTab !== 'profile' || currentProfileUserId !== screen.uid) window._goToProfile(screen.uid); }
-      else if (screen.tab && screen.tab !== activeTab) switchTab(screen.tab);
+      if (screen.tab === 'profile' && screen.uid) {
+        if (activeTab !== 'profile' || currentProfileUserId !== screen.uid) window._goToProfile(screen.uid);
+      } else if (!e.state && (route?.type === 'profile' || route?.type === 'speed_quiz')) {
+        openRouteFromUrl(route);
+      } else if (screen.tab && screen.tab !== activeTab) {
+        switchTab(screen.tab);
+      }
       if (screen.layer === 'post' && screen.postId && !document.getElementById('post-view')) window._openPostView(screen.postId);
       window.dispatchEvent(new CustomEvent('screenrestore', { detail: screen })); // search and playlists sync their own view
     } finally {
@@ -598,6 +777,7 @@ const setPageTitle = (name) => { document.title = `${name} · rede de música se
 
 function switchTab(tabName) {
   if (tabName === 'admin' && !auth.isAdmin) tabName = 'feed';
+  if (activeTab === 'desafios' && tabName !== 'desafios') cleanupSpeedQuiz();
   const uid = tabName === 'profile' ? (nextProfileId || getActiveUser().id) : undefined;
   nextProfileId = null;
   const from = screenKey(activeTab, currentProfileUserId);
@@ -615,10 +795,19 @@ function switchTab(tabName) {
   document.body.dataset.tab = tabName; // lets the layout differ per tab (the feed uses the full width)
 
   // Update nav items
+  closeSidebarMore();
   document.querySelectorAll('.nav-item, .sidebar-active-user').forEach(el => el.classList.remove('active'));
-  // Comparar não tem item próprio no menu: fica destacado como parte de Desafios
-  const navEl = document.getElementById(`nav-${tabName === 'comparar' ? 'desafios' : tabName}`);
+  // Comparar fica em Desafios; Admin fica dentro do menu Mais
+  const navKey = tabName === 'comparar' ? 'desafios' : tabName === 'admin' ? 'more' : tabName;
+  const navEl = document.getElementById(`nav-${navKey}`);
   if (navEl) navEl.classList.add('active');
+
+  // Keep reference to outgoing tab for smooth cross-dissolve exit (no abrupt snap)
+  const prevEl = from !== to ? document.querySelector('.tab-view-content.active') : null;
+  document.querySelectorAll('.tab-view-content.is-leaving').forEach(old => {
+    old.getAnimations?.().forEach(a => a.cancel());
+    old.classList.remove('is-leaving');
+  });
 
   // Hide all tab contents
   document.querySelectorAll('.tab-view-content').forEach(el => el.classList.remove('active'));
@@ -638,7 +827,19 @@ function switchTab(tabName) {
   }
 
   const el = document.getElementById(`tab-${tabName}`);
-  if (el) el.classList.add('active');
+  if (el) {
+    el.getAnimations?.().forEach(a => a.cancel());
+    el.classList.remove('is-leaving');
+    el.classList.add('active');
+  }
+  if (prevEl && prevEl !== el && !transitioning() && !reducedMotion()) {
+    prevEl.classList.add('is-leaving');
+    transitionExit(prevEl, {
+      to: { opacity: 0, transform: 'translate3d(0, 6px, 0)' },
+      duration: 140,
+      onDone: () => prevEl.classList.remove('is-leaving')
+    });
+  }
   // Another screen: exactly where it was left (never seen: top), then a short enter.
   // The same one again (its icon tapped): back to the top
   if (from !== to) { restoreScroll(to, el || document.body, ANCHOR); if (!transitioning()) enterPanel(el); } // a View Transition is its enter
@@ -648,16 +849,8 @@ function switchTab(tabName) {
   if (build && el && LIST_ITEMS[tabName]) stagger(el.querySelectorAll(LIST_ITEMS[tabName]));
   syncMobileNav();
 
-  // Floating DM button visibility
-  const dmFab = document.getElementById('dm-fab');
-  if (dmFab) {
-    if (tabName === 'chat' || tabName === 'admin') {
-      dmFab.style.display = 'none';
-      closeDMWindow();
-    } else {
-      dmFab.style.display = 'flex';
-    }
-  }
+  // Fecha janelinha DM se aberta ao trocar para Chat/Admin
+  if (tabName === 'chat' || tabName === 'admin') closeDMWindow();
 
   window.switchTab = switchTab;
 }
@@ -692,54 +885,59 @@ function renderChatTab(firstDraw = false) {
 // FEED TAB
 // ──────────────────────────────────────────
 
+function renderRightSidebar() {
+  const aside = document.getElementById('app-right-sidebar');
+  if (!aside) return;
+  aside.innerHTML = `
+    <section class="sidebar-widget" aria-labelledby="w-following">
+      <div class="widget-header">
+        <h3 id="w-following">Seguindo</h3>
+      </div>
+      <div id="friends-widget"></div>
+    </section>
+
+    <section class="sidebar-widget" aria-labelledby="w-trending">
+      <div class="widget-header">
+        <h3 id="w-trending">Em alta</h3>
+      </div>
+      <div id="trending-widget"></div>
+    </section>
+
+    <section class="sidebar-widget" aria-labelledby="w-lyric">
+      <div class="widget-header">
+        <h3 id="w-lyric">Letra do dia</h3>
+      </div>
+      <div id="lyric-widget-content"></div>
+    </section>
+    ${creditHtml()}`;
+
+  renderDailyLyric(document.getElementById('lyric-widget-content'));
+  const friendsEl = document.getElementById('friends-widget');
+  if (friendsEl) renderFriendsWidget(friendsEl);
+  const trendEl = document.getElementById('trending-widget');
+  if (trendEl) renderTrendingWidget(trendEl);
+}
+
 function renderFeedTab() {
   const tab = document.getElementById('tab-feed');
   if (!tab) return;
 
   tab.innerHTML = `
-    <div class="feed-layout-cols">
-      <!-- Main feed column -->
-      <div class="feed-main">
-        <!-- Cabeçalho fixo da linha do tempo -->
-        <div class="timeline-header">
-        <h1 class="timeline-title">Página inicial</h1>
-        <div class="feed-filter-bar" role="tablist" aria-label="Filtrar feed">
-          <button class="feed-filter-btn${feedFilterMode==='all'?' active':''}" data-filter="all" role="tab" onclick="setFeedFilter('all')">Para você</button>
-          <button class="feed-filter-btn${feedFilterMode==='following'?' active':''}" data-filter="following" role="tab" onclick="setFeedFilter('following')">Seguindo</button>
-        </div>
-        </div>
-
-        <!-- Post Creator -->
-        <div id="creator-wrap"></div>
-
-        <!-- Feed posts -->
-        <div id="feed-posts"></div>
+    <div class="feed-main">
+      <!-- Cabeçalho fixo da linha do tempo -->
+      <div class="timeline-header">
+      <h1 class="timeline-title">Página inicial</h1>
+      <div class="feed-filter-bar" role="tablist" aria-label="Filtrar feed">
+        <button class="feed-filter-btn${feedFilterMode==='all'?' active':''}" data-filter="all" role="tab" onclick="setFeedFilter('all')">Para você</button>
+        <button class="feed-filter-btn${feedFilterMode==='following'?' active':''}" data-filter="following" role="tab" onclick="setFeedFilter('following')">Seguindo</button>
+      </div>
       </div>
 
-      <!-- Right sidebar: Seguindo, Em alta, Letra do dia -->
-      <div class="right-sidebar">
-        <section class="sidebar-widget" aria-labelledby="w-following">
-          <div class="widget-header">
-            <h3 id="w-following">Seguindo</h3>
-          </div>
-          <div id="friends-widget"></div>
-        </section>
+      <!-- Post Creator -->
+      <div id="creator-wrap"></div>
 
-        <section class="sidebar-widget" aria-labelledby="w-trending">
-          <div class="widget-header">
-            <h3 id="w-trending">Em alta</h3>
-          </div>
-          <div id="trending-widget"></div>
-        </section>
-
-        <section class="sidebar-widget" aria-labelledby="w-lyric">
-          <div class="widget-header">
-            <h3 id="w-lyric">Letra do dia</h3>
-          </div>
-          <div id="lyric-widget-content"></div>
-        </section>
-        ${creditHtml()}
-      </div>
+      <!-- Feed posts -->
+      <div id="feed-posts"></div>
     </div>`;
 
   mountTabIndicator(tab.querySelector('.feed-filter-bar'), { key: 'feed' });
@@ -780,13 +978,6 @@ function renderFeedTab() {
       if (direction && !swiped) animatePanel(feedPostsEl, direction);
     }
   };
-
-  // Right sidebar
-  renderDailyLyric(document.getElementById('lyric-widget-content'));
-  const friendsEl = document.getElementById('friends-widget');
-  if (friendsEl) renderFriendsWidget(friendsEl);
-  const trendEl = document.getElementById('trending-widget');
-  if (trendEl) renderTrendingWidget(trendEl);
 }
 
 // ──────────────────────────────────────────
@@ -824,9 +1015,13 @@ function renderDesafiosTab(firstDraw = false) {
   const showChallenge = (id, first = false) => {
     const grid = document.getElementById('questions-grid');
     if (!grid) return;
-    if (isRankingView()) renderRankingChallenge(grid);
-    else renderMusicAskGrid(grid, id, undefined, first);
-    if (id) stagger(grid.querySelectorAll(LIST_ITEMS.desafios)); // a pill tapped: another list (the tab's first draw staggers in switchTab)
+    if (isSpeedQuizView()) renderSpeedQuizChallenge(grid);
+    else if (isRankingView()) { cleanupSpeedQuiz(); renderRankingChallenge(grid); }
+    else { cleanupSpeedQuiz(); renderMusicAskGrid(grid, id, undefined, first); }
+    if (id && !isSpeedQuizView()) stagger(grid.querySelectorAll(LIST_ITEMS.desafios)); // a pill tapped: another list (the tab's first draw staggers in switchTab)
+    if (location.protocol.startsWith('http') && activeTab === 'desafios' && !restoringHistory) {
+      history.replaceState(history.state, '', urlForScreen({ tab: 'desafios' }) || '/');
+    }
   };
   renderChallengePills(document.getElementById('challenge-pills'), showChallenge);
   showChallenge(undefined, firstDraw);
@@ -959,6 +1154,23 @@ function renderNotifBadge() {
 // GLOBAL HANDLERS
 // ──────────────────────────────────────────
 
+function finishCloseCompose() {
+  const wrap = document.getElementById('creator-wrap');
+  if (!document.body.classList.contains('composing')) return;
+  if (!wrap || reducedMotion()) {
+    document.body.classList.remove('composing', 'composing-closing');
+    return;
+  }
+  document.body.classList.add('composing-closing');
+  transitionExit(wrap, {
+    to: { opacity: 0, transform: 'translate3d(0, 26px, 0)' },
+    duration: 170,
+    onDone: () => {
+      document.body.classList.remove('composing', 'composing-closing');
+    }
+  });
+}
+
 function bindGlobalHandlers() {
 
   window._openFeedback = () => openFeedbackModal(activeTab);
@@ -966,6 +1178,9 @@ function bindGlobalHandlers() {
   window._openAccount = () => openAccountSettings();
   window._composeNew = () => {
     const phone = isPhone();
+    const wrap = document.getElementById('creator-wrap');
+    wrap?.getAnimations?.().forEach(a => a.cancel());
+    document.body.classList.remove('composing-closing');
     if (phone) document.body.classList.add('composing'); // before the switch: the composer is already fixed, so the feed enters with a fade only
     if (activeTab !== 'feed') switchTab('feed'); // already there: keep the feed where it was under the composer
     if (phone) {
@@ -977,7 +1192,7 @@ function bindGlobalHandlers() {
   };
   // Closing keeps what you wrote (like a draft) until you post or clear it
   window._closeCompose = () => {
-    document.body.classList.remove('composing');
+    finishCloseCompose();
     window._leaveLayer('compose');
   };
   window._logout = async () => {
@@ -1018,11 +1233,58 @@ function bindGlobalHandlers() {
     window._compareWith(userId);
   };
 
-  // Link that opens the profile directly (see openProfileFromLink)
-  window._copyProfileLink = (handle) => {
-    const url = `${location.origin}/${handle}`;
-    if (!navigator.clipboard) { showDoodleToast(url); return; }
-    navigator.clipboard.writeText(url).then(() => showDoodleToast('Link do perfil copiado!'), () => showDoodleToast(url));
+  // Helper: copy direct URL with subtle icon feedback + discreet toast
+  const copyDirectUrl = (url, successMsg, triggerBtn) => {
+    const flashBtn = () => {
+      if (!triggerBtn || triggerBtn.dataset.copied === '1') return;
+      const origHtml = triggerBtn.innerHTML;
+      triggerBtn.dataset.copied = '1';
+      triggerBtn.classList.add('is-copied');
+      const hasLabel = Boolean(triggerBtn.querySelector('span'));
+      swapContent(triggerBtn, hasLabel ? `${ICONS.check}<span>Copiado</span>` : ICONS.check);
+      popIcon(triggerBtn);
+      setTimeout(() => {
+        if (!triggerBtn.isConnected) return;
+        delete triggerBtn.dataset.copied;
+        triggerBtn.classList.remove('is-copied');
+        swapContent(triggerBtn, origHtml);
+      }, 1500);
+    };
+    const fallbackCopy = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none;top:0;left:0;';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        flashBtn();
+        showDoodleToast(successMsg);
+      } catch {
+        showDoodleToast(url);
+      }
+    };
+    if (!navigator.clipboard?.writeText) { fallbackCopy(); return; }
+    navigator.clipboard.writeText(url).then(() => {
+      flashBtn();
+      showDoodleToast(successMsg);
+    }, fallbackCopy);
+  };
+
+  // Direct link to profile (/@handle)
+  window._copyProfileLink = (handle, btn) => {
+    const clean = String(handle || '').trim();
+    if (!clean) return;
+    const normalized = clean.startsWith('@') ? clean : `@${clean}`;
+    copyDirectUrl(`${location.origin}/${normalized}`, 'Link do perfil copiado!', btn);
+  };
+
+  // Direct link to post (/post/:id)
+  window._copyPostLink = (postId, btn) => {
+    if (!postId) return;
+    copyDirectUrl(`${location.origin}/post/${encodeURIComponent(postId)}`, 'Link do post copiado!', btn);
   };
 
   // Follow toggle
@@ -1276,6 +1538,8 @@ function bindGlobalHandlers() {
   };
 
   window._togglePlayerPlay = () => globalAudio.togglePlayPause();
+  window._prevTrack = () => globalAudio.previousTrack();
+  window._nextTrack = () => globalAudio.nextTrack();
   window._seekPlayer = (event) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const pct = (event.clientX - rect.left) / rect.width * 100;
@@ -1790,6 +2054,14 @@ function bindGlobalHandlers() {
   };
 
   window._addToShowcase = () => openSearchModalForShowcase();
+  window._addToVinylWall = () => openSearchModalForVinylWall();
+  window._profileGoBack = () => {
+    if ((history.state?.depth || 0) > 0) {
+      history.back();
+    } else {
+      switchTab('feed');
+    }
+  };
   window._removeShowcase = (trackId) => {
     removeFromShowcase(trackId);
     if (activeTab === 'profile') renderProfileTab(currentProfileUserId);
@@ -1799,13 +2071,10 @@ function bindGlobalHandlers() {
   window._openDMWith = (userId) => {
     if (!isFollowing(userId)) { showToast('Siga essa pessoa para mandar mensagem.'); return; }
     switchTab('chat');
-    import('./chat.js').then(c => {
+    import('./chat.js').then(() => {
       window._selectChatContact?.(userId);
     });
   };
-  document.getElementById('dm-fab')?.addEventListener('click', () => {
-    toggleDMWindow();
-  });
 
   // Close options dropdowns on outside click
   document.addEventListener('click', (e) => {
@@ -1839,5 +2108,18 @@ function bindGlobalHandlers() {
   // Search from challenges list posts via quick actions
   window._refreshChallenges = () => {
     if (activeTab === 'desafios') renderDesafiosTab();
+  };
+
+  window._openSpeedQuiz = (opts = null) => {
+    if (document.getElementById('post-view')) document.querySelector('#post-view [data-close]')?.click();
+    setPendingQuizBanner(opts || null);
+    setSpecialChallengeMode('speed_quiz');
+    switchTab('desafios');
+    window._switchChallenge?.(SPEED_QUIZ_CHALLENGE_ID);
+  };
+
+  window._onSpeedQuizPosted = () => {
+    flushNewPosts();
+    markPostsShown();
   };
 }

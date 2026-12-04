@@ -19,7 +19,7 @@
 }
 .sidebar-logo-text span { font-size: var(--fs-detail); }
 .auth-title span { display: block; font-size: .42em; margin-top: 8px; }
-@media (max-width: 700px) { .auth-title { font-size: 1.8rem; } }
+@media (max-width: 768px) { .auth-title { font-size: 1.8rem; } }
 
 /* ─── Títulos: peso 800, levemente justos ─── */
 .page-title, .timeline-title, .search-section-head h2, .app-dialog-head h2, .photo-editor-head h2,

@@ -1,9 +1,9 @@
 /* ─── Pesquisa ─────────────────────────────────────────────────────────────── */
-.search-page { max-width: 640px; margin: 0 auto; min-height: 100%; border-inline: 1px solid var(--line); }
+.search-page { max-width: none; margin: 0; min-height: 100%; border-inline: 0; }
 .search-top {
   position: sticky; top: 0; z-index: 20;
   background: var(--scrim); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 0;
 }
 .search-bar-row { display: flex; align-items: center; gap: 8px; padding: 10px 16px; }
 .search-back {
@@ -13,11 +13,12 @@
 .search-back:hover { background: var(--hover); }
 .search-back svg { width: 20px; height: 20px; }
 .search-bar {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px 0 16px;
-  border: 1px solid transparent; border-radius: var(--pill); background: var(--surface); color: var(--text-2);
-  cursor: text; transition: border-color .15s, background .15s;
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px 0 16px;
+  border: 1.5px solid transparent; border-radius: 12px; background: color-mix(in srgb, var(--hover) 90%, var(--surface)); color: var(--text-2);
+  cursor: text; transition: border-color .15s ease, background-color .15s ease, color .15s ease;
 }
-.search-bar:focus-within { border-color: var(--accent); background: var(--bg); color: var(--accent); }
+:root[data-theme="dark"] .search-bar { background: #1c1c24; }
+.search-bar:focus-within { border-color: var(--accent); background: var(--surface); color: var(--accent); }
 .search-bar > svg { width: 18px; height: 18px; flex-shrink: 0; }
 .search-bar input {
   flex: 1; min-width: 0; border: 0; outline: 0; background: none; box-shadow: none; padding: 0;
@@ -40,7 +41,7 @@
 .search-tabs button.active { color: var(--text); font-weight: 800; }
 .search-tabs[hidden], .search-back[hidden], .search-clear[hidden] { display: none; }
 
-.search-section { padding: 4px 0 8px; border-bottom: 1px solid var(--line); }
+.search-section { padding: 6px 0 12px; border-bottom: 0; }
 .search-section:last-child { border-bottom: 0; }
 .search-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 16px 8px; }
 .search-section-head h2 { margin: 0; font: 800 var(--fs-name) var(--f-ui); color: var(--text); }

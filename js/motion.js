@@ -237,3 +237,91 @@ export function stagger(items) {
       { delay: Math.min(i++, 8) * 40, fill: 'backwards' });
   }
 }
+
+// Per-element cancellation token so rapid clicks interrupt cleanly without hiding newly shown views
+const panelSwapSeq = new WeakMap();
+
+/**
+ * Run a smooth GPU exit animation (opacity + optional transform) before running `onDone`.
+ * Interruptible: calling again cancels any running animation; respects `prefers-reduced-motion`.
+ * @param {HTMLElement} el
+ * @param {{ to?: Keyframe, duration?: number, onDone?: () => void }} [opts]
+ */
+export function transitionExit(el, { to = { opacity: 0, transform: 'translateY(6px)' }, duration = 150, onDone } = {}) {
+  if (!el) { onDone?.(); return null; }
+  el.getAnimations?.().forEach(a => a.cancel());
+  if (reducedMotion() || !el.animate) {
+    onDone?.();
+    return null;
+  }
+  const cs = getComputedStyle(el);
+  const from = { opacity: cs.opacity, transform: cs.transform === 'none' ? 'translate3d(0,0,0)' : cs.transform };
+  const anim = el.animate([from, to], { duration, easing: 'cubic-bezier(0.32, 0, 0.67, 0)', fill: 'forwards' });
+  let finished = false;
+  const settle = () => {
+    if (finished) return;
+    finished = true;
+    onDone?.();
+    anim.cancel();
+  };
+  anim.onfinish = settle;
+  anim.oncancel = () => { finished = true; };
+  return anim;
+}
+
+/**
+ * Smoothly swap two sibling panels (outEl -> inEl) with directional transform + opacity.
+ * Handles rapid clicking by cancelling in-flight exit/enter animations on both elements.
+ * @param {HTMLElement | null} outEl
+ * @param {HTMLElement | null} inEl
+ * @param {{ direction?: number, display?: string, onBeforeEnter?: () => void }} [opts]
+ */
+export function swapPanels(outEl, inEl, { direction = 0, display = 'block', onBeforeEnter } = {}) {
+  if (!inEl || outEl === inEl) {
+    if (inEl) inEl.style.display = display;
+    onBeforeEnter?.();
+    return;
+  }
+
+  const nextToken = (panelSwapSeq.get(inEl) || 0) + 1;
+  panelSwapSeq.set(inEl, nextToken);
+  inEl.getAnimations?.().forEach(a => a.cancel());
+
+  const showIncoming = () => {
+    if (panelSwapSeq.get(inEl) !== nextToken) return;
+    if (outEl && outEl !== inEl) {
+      outEl.style.display = 'none';
+      outEl.style.pointerEvents = '';
+    }
+    inEl.style.display = display;
+    inEl.style.pointerEvents = '';
+    onBeforeEnter?.();
+    if (reducedMotion()) {
+      if (inEl.animate) inEl.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 100, easing: 'ease-out' });
+      return;
+    }
+    const shift = direction ? direction * 14 : 0;
+    enterFrom(inEl, shift ? { opacity: 0, transform: `translate3d(${shift}px, 0, 0)` } : { opacity: 0, transform: 'translate3d(0, 6px, 0)' }, 'smooth');
+  };
+
+  if (!outEl || reducedMotion() || getComputedStyle(outEl).display === 'none') {
+    showIncoming();
+    return;
+  }
+
+  const outToken = (panelSwapSeq.get(outEl) || 0) + 1;
+  panelSwapSeq.set(outEl, outToken);
+  outEl.style.pointerEvents = 'none';
+  const shiftOut = direction ? -direction * 10 : 0;
+  transitionExit(outEl, {
+    to: shiftOut ? { opacity: 0, transform: `translate3d(${shiftOut}px, 0, 0)` } : { opacity: 0, transform: 'translate3d(0, 4px, 0)' },
+    duration: 120,
+    onDone: () => {
+      if (panelSwapSeq.get(outEl) === outToken) {
+        outEl.style.display = 'none';
+        outEl.style.pointerEvents = '';
+      }
+      showIncoming();
+    }
+  });
+}

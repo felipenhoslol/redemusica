@@ -15,8 +15,7 @@
   background-size: cover;
   background-position: center;
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  border: var(--border);
-  border-bottom: none;
+  border: 0;
   position: relative;
   overflow: hidden;
 }
@@ -64,9 +63,8 @@
 
 /* Info area below banner */
 .profile-info-card {
-  background: var(--profile-card-bg, var(--bg-card));
-  border: var(--border);
-  border-top: none;
+  background: var(--profile-card-bg, var(--surface));
+  border: 0;
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   padding-bottom: 0;
   position: relative;
@@ -1171,7 +1169,7 @@
 .profile-details { padding: 6px 22px 14px; }
 .profile-status-wrap { margin: 4px 0 8px; }
 
-@media (max-width: 700px) {
+@media (max-width: 768px) {
   .profile-top-row { gap: 12px; padding: 0 14px 4px; margin-top: -44px; }
   .profile-main-avatar { width: 88px; height: 88px; font-size: 34px; border-width: 3px; }
   .profile-identity .profile-name { font-size: var(--fs-title); }
@@ -1184,23 +1182,60 @@
 /* ─── Topo do perfil no estilo do X: foto com metade sobre o banner e metade abaixo,
    ações à direita logo abaixo do banner, nome e @ embaixo da foto ─── */
 .profile-top-row {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
-  margin-top: 0; padding: 0 22px; position: relative; z-index: 5;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+  margin-top: 0; padding: 0 22px 6px; position: relative; z-index: 5;
 }
 .profile-main-avatar { width: 136px; height: 136px; font-size: 48px; border-width: 4px; }
 /* The shift lives on the photo itself: exactly half of it rises over the banner */
 .profile-avatar-wrap { margin-top: -72px; flex: none; }
-.profile-action-row { position: static; padding-top: 12px; }
-.profile-details { padding: 8px 22px 14px; }
+.profile-banner.is-editable {
+  cursor: pointer;
+  transition: filter 160ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .profile-banner.is-editable:hover {
+    filter: brightness(1.06);
+  }
+}
+
+.featured-top-row-end {
+  justify-content: flex-end;
+}
+
+.profile-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.profile-icon-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 !important;
+  border-radius: 50%;
+}
+
+.profile-icon-action svg {
+  display: block;
+}
+
+.profile-action-row { position: static; padding-top: 0; padding-bottom: 10px; }
+.profile-details { padding: 4px 22px 14px; }
 .profile-identity { padding: 0; }
 .profile-identity .profile-name { font-size: var(--fs-title); }
 
-@media (max-width: 700px) {
-  .profile-top-row { padding: 0 14px; margin-top: 0; }
+@media (max-width: 768px) {
+  .profile-top-row { padding: 0 14px 4px; margin-top: 0; align-items: flex-end; }
   .profile-main-avatar { width: 92px; height: 92px; font-size: 34px; border-width: 3px; }
   .profile-avatar-wrap { margin-top: -49px; }
-  .profile-action-row { position: static; padding-top: 10px; }
-  .profile-details { padding: 6px 14px 12px; }
+  .profile-action-row { position: static; padding-top: 0; padding-bottom: 6px; }
+  .profile-details { padding: 4px 14px 12px; }
   .profile-identity .profile-name { font-size: var(--fs-title); }
 }
 
@@ -1251,9 +1286,51 @@
 @media (prefers-reduced-motion: reduce) { .np-wave i { animation: none; transform: scaleY(.5); } }
 
 /* Avaliações no perfil: busca, filtros e lista (capa, música, artista, origem, nota) */
-.rating-search-bar { margin-bottom: 10px; }
-.rating-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.rating-search-bar { margin-bottom: 12px; }
+.rating-filters {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.rating-filters .pill-btn {
+  position: relative;
+  z-index: 1;
+  transition: color 160ms ease, border-color 160ms ease, transform var(--spring-press-dur, 140ms) var(--spring-press, ease-out);
+}
+.rating-filters .pill-btn:active { transform: scale(0.95); }
 .rating-filters .pill-btn span { opacity: .75; font-variant-numeric: tabular-nums; }
+.rating-filters.has-tab-indicator .pill-btn.active { background: transparent !important; border-color: transparent !important; }
+.rating-filters > .tab-indicator,
+.profile-subfilter-centered > .tab-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  border-radius: 999px;
+  background: var(--accent, #A855F7);
+  pointer-events: none;
+}
+.profile-subfilter-centered {
+  position: relative;
+  justify-content: center;
+}
+.profile-subfilter-centered .pill-btn {
+  position: relative;
+  z-index: 1;
+  transition: color 160ms ease, border-color 160ms ease, transform var(--spring-press-dur, 140ms) var(--spring-press, ease-out);
+}
+.profile-subfilter-centered .pill-btn:active { transform: scale(0.95); }
+.profile-subfilter-centered.has-tab-indicator .pill-btn.active { background: transparent !important; border-color: transparent !important; }
+.profile-music-sub-host {
+  padding: 0 14px 20px;
+}
+.profile-music-sub-host .profile-playlists-grid {
+  padding-inline: 0;
+}
 .rating-list { display: flex; flex-direction: column; }
 .rating-row { padding: 10px 4px; }
 .rating-origin { flex-shrink: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-detail); color: var(--text-2); }
@@ -1265,3 +1342,1492 @@
 }
 .rating-value svg { width: 14px; height: 14px; }
 .rating-more { display: block; margin: 8px auto 0; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   EQUALS-STYLE PROFILE & MODULAR "VINYL WALL" MASONRY
+   Palette: #0D0D11 (--bg), #16161D (--surface), #A855F7 (--accent)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.profile-equals {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+/* ─── Clean Top Bar (< | @username + badge | •••) ─── */
+.profile-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  height: 54px;
+  padding: 0 8px;
+  background: var(--scrim);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--line);
+}
+
+.profile-topbar-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color 140ms ease, transform var(--spring-press-dur, 140ms) var(--spring-press, ease-out);
+}
+
+.profile-topbar-btn:active {
+  transform: scale(0.92);
+  background: var(--hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profile-topbar-btn:hover {
+    background: var(--hover);
+  }
+}
+
+.profile-topbar-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 0 6px;
+}
+
+.profile-topbar-handle {
+  font-size: var(--fs-name);
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-topbar-menu-wrap {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.profile-topbar-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 4px;
+  min-width: 196px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 32px rgb(0 0 0 / .42);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 80;
+}
+
+.profile-topbar-dropdown[hidden] {
+  display: none;
+}
+
+.profile-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: 700 var(--fs-detail) var(--f-ui);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+
+.profile-menu-item svg {
+  width: 16px;
+  height: 16px;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.profile-menu-item:active {
+  transform: scale(0.98);
+  background: var(--hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profile-menu-item:hover {
+    background: var(--hover);
+  }
+}
+
+/* ─── Compact Profile Hero ─── */
+.profile-equals .profile-banner {
+  height: 156px;
+  max-height: 168px;
+  border-radius: 0;
+  margin: 0;
+}
+
+.profile-equals .profile-top-row {
+  padding: 0 18px 6px;
+  align-items: flex-end;
+}
+
+.profile-equals .profile-action-row {
+  padding-top: 10px;
+  padding-bottom: 0;
+  margin-bottom: 0;
+  align-self: flex-end;
+}
+
+.profile-equals .profile-main-avatar {
+  width: 96px;
+  height: 96px;
+  font-size: 36px;
+  border-width: 3px;
+}
+
+.profile-equals .profile-avatar-wrap {
+  margin-top: -50px;
+}
+
+.profile-equals .profile-details {
+  padding: 2px 18px 14px;
+}
+
+.profile-equals .profile-identity .profile-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 20px;
+  line-height: 1.25;
+}
+
+.profile-equals .profile-details .profile-stats-row {
+  margin-top: 6px;
+  gap: 14px;
+}
+
+.profile-equals .profile-details .profile-bio {
+  margin-top: 8px;
+  font-size: var(--fs-text);
+  line-height: 1.45;
+}
+
+/* ─── 4 Icon Tabs with Active Bottom Indicator ─── */
+.profile-equals .profile-icon-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  position: relative;
+  padding: 0;
+  margin: 4px 0 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  overflow: visible;
+}
+
+.profile-equals .profile-icon-tabs .profile-subtab-btn {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 48px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: color 150ms ease, background-color 140ms ease, transform var(--spring-press-dur, 140ms) var(--spring-press, ease-out);
+}
+
+.profile-equals .profile-icon-tabs .profile-subtab-btn svg {
+  width: 21px;
+  height: 21px;
+  display: block;
+}
+
+.profile-equals .profile-icon-tabs .profile-subtab-btn:active {
+  transform: scale(0.92);
+}
+
+.profile-equals .profile-icon-tabs .profile-subtab-btn.active {
+  color: var(--accent);
+}
+
+.profile-equals .profile-icon-tabs.has-tab-indicator .profile-subtab-btn.active {
+  border-bottom-color: transparent;
+}
+
+.profile-equals .profile-icon-tabs > .tab-indicator {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2.5px;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.profile-equals .profile-subtab-content {
+  padding-top: 14px;
+}
+
+/* ─── Sub-filter Pill Bar (inside Posts / Respostas / Músicas tabs) ─── */
+.profile-subfilter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 12px;
+  flex-wrap: wrap;
+}
+
+/* ─── Vinyl Wall 2-Column Asymmetric Masonry ─── */
+.vinyl-wall-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0 14px 12px;
+  align-items: start;
+}
+
+.vinyl-wall-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.vw-card {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  min-width: 0;
+  transition:
+    background-color 280ms ease,
+    border-color 280ms ease,
+    transform var(--spring-press-dur, 160ms) var(--spring-press, ease-out);
+}
+
+/* Music / Album Card: darkened/desaturated dominant artwork tint */
+.vw-card-music {
+  background: var(--vw-bg, #16161D);
+  border: 1px solid var(--vw-border, rgba(255, 255, 255, 0.08));
+  padding: 10px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vw-card-compact {
+  padding: 8px 8px 10px;
+  gap: 8px;
+}
+
+.vw-cover-wrap {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+}
+
+.vw-card-compact .vw-cover-wrap {
+  aspect-ratio: 5 / 4;
+}
+
+.vw-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 280ms var(--spring-smooth, ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vw-card-music:hover .vw-cover {
+    transform: scale(1.03);
+  }
+}
+
+.vw-cover-fallback {
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.vw-cover-fallback svg {
+  width: 34px;
+  height: 34px;
+}
+
+.vw-music-footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+  min-width: 0;
+}
+
+.vw-music-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vw-music-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #FFFFFF;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.vw-card-compact .vw-music-title {
+  -webkit-line-clamp: 1;
+}
+
+.vw-music-artist {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.74);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Circular Play Button pinned at bottom-right */
+.vw-play-btn {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: #FFFFFF;
+  color: #0D0D11;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform var(--spring-press-dur, 140ms) var(--spring-press, ease-out), background-color 150ms ease, color 150ms ease;
+}
+
+.vw-play-btn svg {
+  width: 15px !important;
+  height: 15px !important;
+  display: block;
+}
+
+.vw-play-btn:active {
+  transform: scale(0.9);
+}
+
+.vw-play-btn.playing {
+  background: var(--accent, #A855F7);
+  color: #FFFFFF;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vw-play-btn:hover {
+    transform: scale(1.06);
+  }
+}
+
+/* Photo / Art Card */
+.vw-card-photo {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.vw-card-photo:active {
+  transform: scale(0.985);
+}
+
+.vw-photo-tall {
+  aspect-ratio: 4 / 5;
+}
+
+.vw-photo-square {
+  aspect-ratio: 1 / 1;
+}
+
+.vw-photo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.vw-photo-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 24px 12px 10px;
+  background: linear-gradient(to top, rgba(13, 13, 17, 0.85), transparent);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Top Artistas Card: mosaico 2x2 de fotos quadradas inteiras com nome legível embaixo */
+.vw-card-artists {
+  background: var(--surface, #16161D);
+  border: 1px solid var(--line);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.vw-card-artists.vw-card-artists-empty {
+  padding: 14px;
+  gap: 10px;
+}
+
+.vw-artists-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 12px 8px;
+}
+
+.vw-card-artists-empty .vw-artists-head {
+  padding: 0;
+}
+
+.vw-artists-kicker {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.vw-artists-sync {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.vw-artists-sync svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+.vw-artists-sync:active {
+  background: var(--hover);
+  color: var(--accent);
+}
+
+.vw-artists-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  background: var(--bg, #0D0D11);
+}
+
+.vw-artists-grid[data-count="1"] {
+  grid-template-columns: 1fr;
+}
+
+.vw-artist-tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: #1C1C24;
+  color: #FFFFFF;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.vw-artist-photo {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #252035, #181822);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 24px;
+  font-weight: 800;
+  transition: transform 240ms var(--spring-smooth, ease-out);
+}
+
+.vw-artist-tile:active .vw-artist-photo {
+  transform: scale(0.96);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vw-artist-tile:hover .vw-artist-photo {
+    transform: scale(1.05);
+  }
+}
+
+.vw-artist-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 24px 6px 6px;
+  background: linear-gradient(to top, rgba(9, 9, 14, 0.94) 0%, rgba(9, 9, 14, 0.68) 54%, transparent 100%);
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #FFFFFF;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.vw-artists-empty-text {
+  margin: 0;
+  font-size: var(--fs-detail);
+  color: var(--text-2);
+  line-height: 1.4;
+}
+
+.vw-artists-cta {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Centered Edit Button (⊞ Editar) */
+.vw-edit-bar {
+  display: flex;
+  justify-content: center;
+  padding: 10px 14px 24px;
+}
+
+.vw-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  background: var(--surface, #16161D);
+  color: var(--text);
+  font: 800 var(--fs-detail) var(--f-ui);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    transform var(--spring-press-dur, 150ms) var(--spring-press, ease-out);
+}
+
+.vw-edit-btn svg {
+  width: 16px !important;
+  height: 16px !important;
+  color: var(--accent);
+}
+
+.vw-edit-btn:active {
+  transform: scale(0.95);
+  background: var(--hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vw-edit-btn:hover {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  }
+}
+
+/* Empty Vinyl Wall state */
+.vw-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 36px 20px;
+}
+
+.vw-empty-icon {
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+.vw-empty-icon svg {
+  width: 34px !important;
+  height: 34px !important;
+}
+
+.vw-empty-title {
+  font-size: var(--fs-name);
+  font-weight: 800;
+  color: var(--text);
+}
+
+.vw-empty-sub {
+  margin: 0;
+  max-width: 280px;
+  font-size: var(--fs-detail);
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+/* ─── Replies list (Tab 3: Respostas / Reposts) ─── */
+.profile-replies-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.profile-reply-item {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.profile-reply-item:active {
+  background: var(--hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profile-reply-item:hover {
+    background: var(--hover);
+  }
+}
+
+.profile-reply-context {
+  font-size: var(--fs-detail);
+  color: var(--text-2);
+  margin-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-reply-body {
+  font-size: var(--fs-text);
+  color: var(--text);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.profile-reply-meta {
+  font-size: 12px;
+  color: var(--text-2);
+  margin-top: 6px;
+}
+
+/* ─── Playlists Grid (Tab 4: Músicas / Playlists) ─── */
+.profile-playlists-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0 14px 20px;
+}
+
+@media (min-width: 769px) {
+  .profile-playlists-grid {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  }
+}
+
+.profile-playlist-card {
+  background: var(--surface, #16161D);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  transition: transform var(--spring-press-dur, 160ms) var(--spring-press, ease-out), border-color 160ms ease;
+}
+
+.profile-playlist-card:active {
+  transform: scale(0.98);
+}
+
+.profile-playlist-cover {
+  aspect-ratio: 1;
+  width: 100%;
+  background: var(--bg);
+  position: relative;
+  overflow: hidden;
+}
+
+.profile-playlist-play {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.profile-playlist-body {
+  padding: 10px 12px 12px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.profile-playlist-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-playlist-desc {
+  font-size: 12px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-playlist-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.profile-playlist-meta span:last-child {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+/* ─── Vinyl Wall Editor Modal ─── */
+.vw-ed-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vw-ed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.vw-ed-actions .doodle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1 1 130px;
+}
+
+.vw-photo-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.vw-photo-form[hidden] {
+  display: none;
+}
+
+.vw-photo-form-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.vw-file-label {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.vw-size-select {
+  width: auto !important;
+  flex: 0 0 auto;
+}
+
+.vw-ed-section-label {
+  font-size: var(--fs-detail);
+  font-weight: 800;
+  color: var(--text-2);
+}
+
+.vw-ed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.vw-ed-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.vw-ed-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--hover);
+}
+
+.vw-ed-thumb-icon {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+
+.vw-ed-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.vw-ed-title {
+  font-size: var(--fs-detail);
+  font-weight: 800;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vw-ed-sub {
+  font-size: 12px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vw-ed-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.vw-ed-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: 800 13px var(--f-ui);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.vw-ed-btn svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+.vw-ed-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.vw-ed-btn-danger {
+  color: var(--danger);
+}
+
+.vw-ed-empty {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: var(--fs-detail);
+  color: var(--text-2);
+}
+
+@media (max-width: 768px) {
+  .profile-equals .profile-banner {
+    height: 132px;
+    max-height: 132px;
+  }
+  .profile-equals .profile-top-row {
+    padding: 0 14px 4px;
+    align-items: flex-end;
+  }
+  .profile-equals .profile-action-row {
+    padding-top: 8px;
+    padding-bottom: 0;
+    margin-bottom: 0;
+  }
+  .profile-equals .profile-main-avatar {
+    width: 82px;
+    height: 82px;
+    font-size: 30px;
+  }
+  .profile-equals .profile-avatar-wrap {
+    margin-top: -42px;
+  }
+  .profile-equals .profile-details {
+    padding: 2px 14px 12px;
+  }
+  .vinyl-wall-grid {
+    padding: 0 12px 12px;
+    gap: 12px;
+  }
+  .profile-playlists-grid {
+    padding: 0 12px 20px;
+    gap: 12px;
+  }
+}
+
+/* ─── Vinyl Wall Top Toolbar (Editar / + Adicionar / Concluir) ─── */
+.vw-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 14px 10px;
+}
+
+.vw-toolbar .vw-edit-btn,
+.vw-toolbar .vw-add-btn,
+.vw-toolbar .vw-done-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: 800 var(--fs-detail) var(--f-ui);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform var(--spring-press-dur, 140ms) var(--spring-press, ease-out);
+}
+
+.vw-toolbar .vw-add-btn {
+  margin-right: auto;
+  border: 0;
+  background: var(--accent, #A855F7);
+  color: var(--on-accent, #FFFFFF);
+}
+
+.vw-toolbar .vw-add-btn svg {
+  width: 15px !important;
+  height: 15px !important;
+  color: currentColor;
+}
+
+.vw-toolbar .vw-done-btn {
+  border: 1px solid var(--line);
+  background: var(--surface, #16161D);
+  color: var(--text);
+}
+
+.vw-toolbar .vw-done-btn svg {
+  width: 15px !important;
+  height: 15px !important;
+  color: var(--accent);
+}
+
+.vw-toolbar button:active {
+  transform: scale(0.95);
+}
+
+.vw-edit-hint {
+  padding: 0 16px 10px;
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+/* ─── Edit Mode & Press-and-Hold Drag-and-Drop ─── */
+.vinyl-wall-grid.is-editing .vw-card {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
+  outline: 1.5px solid color-mix(in srgb, var(--accent) 42%, var(--line));
+  outline-offset: -1.5px;
+}
+
+.vinyl-wall-grid.is-editing .vw-card.is-pressing {
+  transform: scale(0.97);
+}
+
+.vinyl-wall-grid.is-editing .vw-card * {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.vw-remove-minus {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 14;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  background: #E11D48;
+  color: #FFFFFF;
+  display: grid;
+  place-items: center;
+  font: 900 18px/1 var(--f-ui);
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.42);
+  transition: transform var(--spring-press-dur, 140ms) var(--spring-press, ease-out), background-color 140ms ease;
+}
+
+.vw-remove-minus:active {
+  transform: scale(0.86);
+  background: #BE123C;
+}
+
+.vw-card.is-drag-placeholder {
+  opacity: 0.22;
+  outline: 2px dashed var(--accent, #A855F7) !important;
+  outline-offset: -2px;
+}
+
+.vw-drag-ghost {
+  position: fixed !important;
+  z-index: 960 !important;
+  margin: 0 !important;
+  pointer-events: none !important;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.58) !important;
+  outline: 2px solid var(--accent, #A855F7) !important;
+  opacity: 0.96;
+  will-change: transform;
+}
+
+body.vw-is-dragging,
+body.vw-is-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+/* ─── Single Artist Card ─── */
+.vw-card-artist-single {
+  background: var(--vw-bg, #16161D);
+  border: 1px solid var(--vw-border, rgba(255, 255, 255, 0.08));
+  padding: 16px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.vw-artist-single-photo-wrap {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.3);
+  flex-shrink: 0;
+}
+
+.vw-artist-single-photo {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  color: #FFFFFF;
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.vw-artist-single-body {
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.vw-artist-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.vw-artist-single-name {
+  width: 100%;
+  font-size: 15px;
+  font-weight: 800;
+  color: #FFFFFF;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vw-artist-single-genre {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+/* ─── Review Card ─── */
+.vw-card-review {
+  background: var(--vw-bg, #16161D);
+  border: 1px solid var(--vw-border, rgba(255, 255, 255, 0.08));
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vw-review-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.vw-review-cover {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.vw-review-cover-empty {
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.vw-review-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.vw-review-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #FFFFFF;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vw-review-artist {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.72);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vw-review-score {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--star, #FACC15);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.vw-review-score svg {
+  width: 12px !important;
+  height: 12px !important;
+  fill: currentColor;
+}
+
+.vw-review-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.92);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.vw-review-play {
+  align-self: flex-end;
+  margin-top: 2px;
+}
+
+/* ─── GIF Card ─── */
+.vw-card-gif {
+  aspect-ratio: 4 / 3;
+}
+
+.vw-gif-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(13, 13, 17, 0.78);
+  color: #FFFFFF;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  pointer-events: none;
+}
+
+/* ─── 5-Type Add Block Modal ─── */
+.vw-add-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.vw-add-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+  font: 800 11px var(--f-ui);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.vw-add-tab svg {
+  width: 17px !important;
+  height: 17px !important;
+}
+
+.vw-add-tab.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.vw-add-tab:active {
+  transform: scale(0.95);
+}
+
+.vw-add-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vw-add-music-panel {
+  padding: 8px 0;
+  text-align: center;
+}
+
+.vw-add-full-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.vw-add-hint {
+  padding: 14px 8px;
+  text-align: center;
+  font-size: var(--fs-detail);
+  color: var(--text-2);
+  line-height: 1.4;
+}
+
+.vw-add-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.vw-add-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease;
+}
+
+.vw-add-pick-row:active {
+  transform: scale(0.98);
+  background: var(--hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vw-add-pick-row:hover {
+    border-color: var(--accent);
+    background: var(--hover);
+  }
+}
+
+.vw-ed-thumb-round {
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  color: var(--text);
+  overflow: hidden;
+}
+
+.vw-ed-thumb-round img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.vw-review-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vw-gif-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.vw-gif-picker-grid .vw-add-hint {
+  grid-column: 1 / -1;
+}
+
+.vw-gif-pick {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 130ms ease;
+}
+
+.vw-gif-pick:active {
+  transform: scale(0.94);
+}
+
+.vw-gif-pick img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+@media (max-width: 768px) {
+  .vw-toolbar {
+    padding: 0 12px 10px;
+  }
+}

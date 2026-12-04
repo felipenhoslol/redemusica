@@ -10,17 +10,17 @@
 :root,
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg:        #0b0a10;  /* fundo da página */
-  --surface:   #16141d;  /* caixas laterais, campos */
-  --hover:     #1c1925;  /* hover de linhas e itens */
-  --line:      #2a2633;  /* divisórias e bordas */
+  --bg:        #0d0d11;  /* fundo chumbo escuro da página */
+  --surface:   #16161d;  /* cards, widgets e superfícies elevadas */
+  --hover:     #1f1f29;  /* hover de linhas e itens */
+  --line:      rgba(255, 255, 255, .06);  /* divisórias ultra sutis */
   --text:      #f1ecf8;
   --text-2:    #a59db3;  /* texto secundário */
-  --scrim:     rgba(11, 10, 16, .82); /* cabeçalho/player translúcidos */
+  --scrim:     rgba(13, 13, 17, .84); /* cabeçalho/player translúcidos */
   --tint-1:    rgba(255, 255, 255, .04);
   --tint-2:    rgba(255, 255, 255, .08);
   --tint-3:    rgba(255, 255, 255, .14);
-  --shadow:    0 8px 28px rgba(0, 0, 0, .55);
+  --shadow:    0 8px 28px rgba(0, 0, 0, .42);
   --danger:    #ff6b7d;
   --success:   #3ddc97;
   --warning:   #ffc53d; /* só a força média da senha */
@@ -30,17 +30,17 @@
 /* ─── Neutros: claro ─── */
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg:        #ffffff;
-  --surface:   #f5f4f8;
-  --hover:     #efedf4;
-  --line:      #e6e3ec;
+  --bg:        #f4f3f8;
+  --surface:   #ffffff;
+  --hover:     #eceaf2;
+  --line:      rgba(22, 19, 29, .07);
   --text:      #16131d;
   --text-2:    #625b70;
-  --scrim:     rgba(255, 255, 255, .86);
+  --scrim:     rgba(244, 243, 248, .86);
   --tint-1:    rgba(22, 19, 29, .03);
   --tint-2:    rgba(22, 19, 29, .06);
   --tint-3:    rgba(22, 19, 29, .1);
-  --shadow:    0 8px 28px rgba(22, 19, 29, .14);
+  --shadow:    0 8px 28px rgba(22, 19, 29, .12);
   --danger:    #d6334a;
   --success:   #0f8a55;
   --warning:   #e0a100;

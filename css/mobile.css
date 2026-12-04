@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    Celular e tablet. Carregado por último: só ajusta o layout, as cores vêm dos tokens.
-   ≤ 700px  celular: barra de abas embaixo, menu "você" em folha, uma coluna
-   701–1100 tablet: barra lateral só com ícones (já em social.css) e ajustes finos
+   ≤ 768px  celular: barra de abas embaixo, menu "você" em folha, uma coluna
+   769–1100 tablet: barra lateral só com ícones (já em social.css) e ajustes finos
    ═══════════════════════════════════════════════════════════════════════════ */
 
 .mobile-tabbar, .mobile-header, .me-sheet, .chat-back-btn { display: none; }
@@ -13,7 +13,7 @@
 }
 
 /* ─── Tablet ─────────────────────────────────────────────────────────────── */
-@media (min-width: 701px) and (max-width: 1100px) {
+@media (min-width: 769px) and (max-width: 1100px) {
   .app-content { max-width: 680px; margin: 0 auto; }
   /* O gatinho é a marca: maior no topo da barra de ícones */
   .sidebar-logo { padding: 16px 0 12px; }
@@ -23,12 +23,19 @@
 }
 
 /* ─── Celular ────────────────────────────────────────────────────────────── */
-@media (max-width: 700px) {
-  :root { --tabbar-h: 56px; --safe-b: var(--sab); }
+@media (max-width: 768px) {
+  :root {
+    --tabbar-h: 58px;
+    --safe-b: var(--sab);
+    --player-gap: 8px;
+    --player-h: 60px;
+    --fab-gap: 14px;
+  }
 
   .app-sidebar { display: none; }
-  /* Coluna começando no topo: com justify-content: center o cabeçalho descia até o meio em telas curtas (chat) */
-  .app-main { margin-left: 0; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+  /* Coluna começando no topo e 100% centralizada sem padding lateral fantasma do desktop */
+  .app-main { margin-left: 0; padding: 0; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+  .app-content { width: 100%; max-width: 100%; gap: 0; padding: 0; }
 
   /* Topo: gatinho + nome à esquerda, notificações à direita */
   .mobile-header {
@@ -50,7 +57,7 @@
   /* Faixa da barra de status (app de ponta a ponta / PWA no iPhone): o que rola some por baixo dela */
   body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; z-index: 650; height: var(--sat); background: var(--bg); pointer-events: none; }
   .timeline-header, .search-top { top: var(--sat); }
-  body:has(.player-bar.has-track) { padding-bottom: calc(var(--tabbar-h) + var(--safe-b) + 68px); }
+  body:has(.player-bar.has-track) { padding-bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--player-h) + var(--player-gap) + 12px); }
   .tab-view-content:not(#tab-feed) { padding: 12px 12px 24px; }
 
   /* Barra de abas */
@@ -63,10 +70,19 @@
   .mobile-tab {
     flex: 1; position: relative; display: grid; place-items: center;
     border: 0; background: none; color: var(--text-2); cursor: pointer;
+    touch-action: manipulation; user-select: none; -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
+    transition: color 140ms ease;
   }
+  .mobile-tab::before {
+    content: ""; position: absolute; top: 0; left: 50%; width: 24px; height: 2.5px;
+    border-radius: 0 0 3px 3px; background: var(--accent);
+    transform: translateX(-50%) scaleX(0); opacity: 0;
+    transition: transform var(--spring-press-dur, 180ms) var(--spring-press, ease-out), opacity 140ms ease;
+  }
+  .mobile-tab.active::before { transform: translateX(-50%) scaleX(1); opacity: 1; }
   .mobile-tab svg { width: 25px; height: 25px; transition: transform .12s ease, fill .15s ease; }
-  .mobile-tab.active { color: var(--text); }
+  .mobile-tab.active { color: var(--accent); }
   .mobile-tab.active svg,
   .mobile-tab:active svg { stroke-width: 2.4; fill: currentColor; }
   .mobile-tab:active svg { transform: scale(0.9); }
@@ -77,7 +93,7 @@
     transition: box-shadow .15s, transform .12s ease;
   }
   .mobile-tab-me:active .post-author-avatar { transform: scale(0.92); }
-  .mobile-tab-me.active .post-author-avatar { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
+  .mobile-tab-me.active .post-author-avatar { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
   .mobile-badge {
     position: absolute; top: 7px; left: calc(50% + 3px);
     min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
@@ -85,9 +101,27 @@
     font: 800 var(--fs-detail)/18px var(--f-ui); text-align: center; box-shadow: 0 0 0 2px var(--bg);
   }
 
-  /* Player: só aparece tocando, logo acima das abas */
-  .player-bar { display: none; left: 0; right: 0; bottom: calc(var(--tabbar-h) + var(--safe-b)); height: 60px; }
+  /* Player: só aparece tocando, flutuando logo acima da barra inferior sem colar nem sobrepor */
+  .player-bar {
+    display: none;
+    left: 10px; right: 10px;
+    bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--player-gap));
+    height: var(--player-h);
+    padding: 0 12px; gap: 10px;
+    border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 4px 16px rgb(0 0 0 / .24);
+    z-index: 590; overflow: hidden;
+  }
   .player-bar.has-track { display: flex; }
+  .player-bar .player-track-info { flex: 1; min-width: 0; width: auto; gap: 10px; }
+  .player-bar .player-cover { width: 42px; height: 42px; border-radius: 8px; }
+  .player-bar .player-controls { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
+  .player-bar .player-skip-btn { width: 34px; height: 34px; touch-action: manipulation; }
+  .player-bar .player-play-btn { width: 38px; height: 38px; touch-action: manipulation; }
+  .player-bar .player-play-btn svg { width: 16px; height: 16px; }
+  .player-bar.buffering .player-play-btn::after { width: 38px; height: 38px; }
+  .player-bar .player-progress { top: auto; bottom: 0; left: 0; right: 0; height: 3px; }
+  .player-bar .progress-track { height: 3px; border-radius: 0; }
 
   /* O botão flutuante de mensagens vira a aba Chat */
   .dm-fab { display: none !important; }
@@ -129,26 +163,38 @@
   .me-sheet-item[data-go="feedback"]:active svg path:last-child { fill: none; stroke: var(--bg); }
   .me-sheet-item:active, .me-sheet-user:active { background: var(--hover); }
 
-  /* Notificações ocupam a tela como uma página */
-  .notifications-overlay { top: var(--sat); bottom: calc(var(--tabbar-h) + var(--safe-b)); z-index: 550; background: var(--bg); }
+  /* Notificações ocupam a tela como uma página, com entrada e saída suaves sem travar o scroll */
+  .notifications-overlay {
+    display: block; opacity: 0; pointer-events: none;
+    top: var(--sat); bottom: calc(var(--tabbar-h) + var(--safe-b)); z-index: 550; background: var(--bg);
+    transition: opacity 180ms var(--ease-out, ease-out);
+  }
+  .notifications-overlay.active { opacity: 1; pointer-events: auto; }
   .notifications-panel {
     position: absolute; inset: 0; width: auto; max-height: none;
-    background: var(--bg); border: 0; box-shadow: none; transform: none; animation: none;
+    background: var(--bg); border: 0; box-shadow: none;
+    transform: translate3d(0, 14px, 0);
+    transition: transform var(--spring-smooth-dur, 240ms) var(--spring-smooth, ease-out);
   }
+  .notifications-overlay.active .notifications-panel { transform: translate3d(0, 0, 0); }
   .notif-panel-header { padding: 14px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
   .notif-panel-header h3 { font: 800 var(--fs-name) var(--f-ui); }
   .notif-panel-header .dm-header-btn { width: 40px; height: 40px; }
   .notif-item { padding: 14px 16px; }
 
-  /* Feed */
+  /* Feed: limpo, sem bordas laterais e simétrico (16px de cada lado) */
   .timeline-title { font-size: var(--fs-name); padding: 12px 16px 2px; }
-  .post-card { padding-right: 12px; }
+  .create-post-card { margin: 0; border-radius: 0; }
+  .feed-posts-list { padding: 0 0 20px; gap: 0; }
+  .post-card { padding-left: 66px; padding-right: 16px; border-radius: 0; }
   .post-gallery-item { flex: 0 0 74%; max-width: 240px; height: 220px; }
 
-  /* Perfil: abas roláveis, sem estouro */
-  .profile-subtabs { overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
-  .profile-subtabs::-webkit-scrollbar { display: none; }
-  .profile-subtab-btn { flex: 0 0 auto; padding-inline: 14px; white-space: nowrap; }
+  /* Perfil EQUALS: topbar próprio substitui o mobile-header; 4 abas por ícones em largura igual */
+  body[data-tab="profile"] .mobile-header { display: none; }
+  body[data-tab="profile"] .profile-topbar { top: var(--sat); }
+  .profile-subtabs:not(.profile-icon-tabs) { overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+  .profile-subtabs:not(.profile-icon-tabs)::-webkit-scrollbar { display: none; }
+  .profile-subtabs:not(.profile-icon-tabs) .profile-subtab-btn { flex: 0 0 auto; padding-inline: 14px; white-space: nowrap; }
   .profile-social-add-btn, .profile-status-pill { max-width: 100%; }
 
   /* Playlists: filtros numa linha rolável */
@@ -160,23 +206,23 @@
   .playlists-empty-state { margin: 0; padding: 28px 16px; box-sizing: border-box; max-width: 100%; }
   .playlists-empty-state .doodle-btn { max-width: 100%; white-space: normal; }
 
-  /* Chat: uma tela de cada vez (lista → conversa) */
-  /* Lista: presa entre o topo (56px) e a barra de baixo, nunca por baixo dela.
-     Conversa aberta: tela cheia por cima da barra, como nos apps de mensagem. */
+  /* Chat: uma tela de cada vez (lista → conversa) sem duplicar o header global no topo */
+  body[data-tab="chat"] .mobile-header { display: none; }
   body[data-tab="chat"] #tab-chat { padding: 0 !important; }
   .chat-tab-container {
-    position: fixed; top: calc(56px + var(--sat)); left: 0; right: 0; bottom: calc(var(--tabbar-h) + var(--safe-b));
+    position: fixed; top: var(--sat); left: 0; right: 0; bottom: calc(var(--tabbar-h) + var(--safe-b));
     height: auto; min-height: 0; margin: 0; border: 0; border-radius: 0; z-index: 10;
   }
-  body:has(.player-bar.has-track) .chat-tab-container:not(.has-conversation) { bottom: calc(var(--tabbar-h) + var(--safe-b) + 60px); }
+  body:has(.player-bar.has-track) .chat-tab-container:not(.has-conversation) { bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--player-h) + var(--player-gap) + 6px); }
   .chat-tab-container.has-conversation {
     top: 0; bottom: 0; z-index: 700;
     padding-top: var(--sat); /* the bottom inset is padded by .chat-main-composer, so its background fills the gesture bar */
   }
   .chat-tab-body, .chat-tab-main { min-height: 0; }
   .chat-main-messages { min-height: 0; overscroll-behavior: contain; }
-  .chat-tab-header { padding: 12px 14px; }
+  .chat-tab-header { padding: 10px 14px 8px; border-bottom: 0; }
   .chat-tab-header-sub { display: none; }
+  .chat-tab-search-box { padding: 0 14px 10px; }
   .chat-tab-sidebar { width: 100%; min-width: 0; border-right: 0; }
   .chat-tab-main { display: none; }
   .chat-tab-container.has-conversation .chat-tab-sidebar,
@@ -210,7 +256,7 @@
   .doodle-modal, .modal-content { max-width: 100vw; }
 }
 
-@media (max-width: 700px) and (prefers-reduced-motion: reduce) {
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
   .me-sheet-panel, .me-sheet-scrim { transition: none; }
   .mobile-tab:active svg, .me-sheet-item:active svg, .mobile-tab-me:active .post-author-avatar { transform: none; }
 }
@@ -227,7 +273,7 @@
 .is-drag-scrolling, .is-drag-scrolling * { cursor: grabbing !important; user-select: none; }
 
 /* ─── Celular: sem zoom automático nem página "torta" ───────────────────────── */
-@media (max-width: 700px) {
+@media (max-width: 768px) {
   /* No iPhone, campos com texto menor que 16px dão zoom ao tocar e a página fica deslocada */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
   textarea, select { font-size: var(--fs-name) !important; }
@@ -236,7 +282,7 @@
 html, body { max-width: 100%; overflow-x: clip; }
 
 /* Perfil no celular: disco da música em destaque menor, para o título ter espaço */
-@media (max-width: 700px) {
+@media (max-width: 768px) {
   .featured-vinyl-stage { width: 96px; height: 64px; flex-shrink: 0; }
   .featured-album-sleeve { width: 64px; height: 64px; }
   .featured-vinyl-disk { left: 30px; width: 64px; height: 64px; }
@@ -245,12 +291,12 @@ html, body { max-width: 100%; overflow-x: clip; }
   .featured-info { min-width: 0; flex: 1; }
   .featured-title { font-size: var(--fs-name); }
 }
-@media (max-width: 700px) and (hover: hover) and (pointer: fine) {
+@media (max-width: 768px) and (hover: hover) and (pointer: fine) {
   .featured-vinyl-stage:hover .featured-vinyl-disk { translate: 6px 0; }
 }
 
 /* Campo de postar no celular: os 6 ícones numa linha só, ao lado do "Postar" */
-@media (max-width: 700px) {
+@media (max-width: 768px) {
   .creator-action-bar { flex-wrap: nowrap; gap: 8px; }
   .creator-attach-btns { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .creator-attach-btns::-webkit-scrollbar { display: none; }
@@ -261,7 +307,7 @@ html, body { max-width: 100%; overflow-x: clip; }
 /* ═══ Celular: navegação como no X ═════════════════════════════════════════
    Voltar no topo, "+" flutuando acima da barra, postar em tela cheia e o post na própria tela */
 .mobile-fab, .compose-head, .mobile-back, .profile-menu-btn { display: none; }
-@media (max-width: 700px) {
+@media (max-width: 768px) {
   /* Seta de voltar: aparece quando há uma tela anterior dentro do site */
   .mobile-header.can-go-back .mobile-back {
     display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; margin-right: -4px;
@@ -271,20 +317,26 @@ html, body { max-width: 100%; overflow-x: clip; }
   .mobile-back:active { background: var(--hover); }
   .mobile-header.can-go-back { padding-left: 4px; }
 
-  /* "+" de postar: redondo, embaixo à direita, acima da barra (e do player, quando toca) */
+  /* "+" de postar: redondo, exclusivo da tela de Feed, sempre acima da barra e do player */
   .mobile-fab {
-    display: grid; place-items: center; position: fixed; z-index: 610;
-    right: 16px; bottom: calc(var(--tabbar-h) + var(--safe-b) + 16px);
+    display: none; place-items: center; position: fixed; z-index: 610;
+    right: 16px; bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--fab-gap));
     width: 56px; height: 56px; border: 0; border-radius: 50%;
     background: var(--accent); color: var(--on-accent); box-shadow: 0 6px 20px rgb(0 0 0 / .35);
-    transition: transform var(--spring-press-dur, 160ms) var(--spring-press, var(--ease-out));
+    touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    transition:
+      transform var(--spring-press-dur, 160ms) var(--spring-press, var(--ease-out)),
+      bottom var(--spring-drawer-dur, 360ms) var(--spring-drawer, var(--ease-drawer));
     -webkit-tap-highlight-color: transparent;
+  }
+  body[data-tab="feed"]:not(.composing):not(.auth-open):not(:has(#post-view)):not(:has(.notifications-overlay.active)) .mobile-fab {
+    display: grid;
   }
   .mobile-fab svg { width: 26px; height: 26px; stroke-width: 2.6; }
   .mobile-fab:active { transform: scale(.94); }
-  body:has(.player-bar.has-track) .mobile-fab { bottom: calc(var(--tabbar-h) + var(--safe-b) + 76px); }
-  body[data-tab="chat"] .mobile-fab, body[data-tab="admin"] .mobile-fab, body.composing .mobile-fab,
-  body.auth-open .mobile-fab, body:has(#post-view) .mobile-fab { display: none; }
+  body:has(.player-bar.has-track) .mobile-fab {
+    bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--player-gap) + var(--player-h) + var(--fab-gap));
+  }
 
   /* Sem campo de postar no meio do feed: o "+" abre uma tela só para isso */
   body:not(.composing) #creator-wrap { display: none; }
@@ -294,6 +346,8 @@ html, body { max-width: 100%; overflow-x: clip; }
     animation: compose-in var(--spring-drawer-dur, 320ms) var(--spring-drawer, var(--ease-drawer, ease-out));
   }
   body.composing { overflow: hidden; }
+  body.composing-closing { overflow: auto; }
+  body.composing-closing #creator-wrap { pointer-events: none; }
   body.composing .create-post-card { border: 0; padding: 0 16px 16px; }
   body.composing .compose-head {
     display: flex; align-items: center; justify-content: space-between;
@@ -328,12 +382,12 @@ html, body { max-width: 100%; overflow-x: clip; }
   .q-card { border-radius: 0; border-width: 0 0 1px; margin-inline: -12px; padding-inline: 16px; background: none; }
   .questions-grid { gap: 0; }
 }
-@media (max-width: 700px) and (prefers-reduced-motion: reduce) {
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
   body.composing #creator-wrap { animation: none; }
 }
 
 /* Chat no celular: mais espaço para as mensagens */
-@media (max-width: 700px) {
+@media (max-width: 768px) {
   .chat-main-composer { padding: 6px 8px calc(6px + var(--safe-b)); }
   .chat-composer-row { gap: 4px; }
   .chat-tool-btn { width: 36px; }
@@ -342,19 +396,23 @@ html, body { max-width: 100%; overflow-x: clip; }
   .dm-bubble { max-width: 82%; }
 }
 
-/* Tela do post no celular: caixa de comentário fixa embaixo, como no X; os anexos aparecem ao digitar */
-@media (max-width: 700px) {
-  #post-view .comment-composer-box {
+/* Tela do post no celular: caixa de comentário + avatar fixos embaixo, como no X; os anexos aparecem ao digitar */
+@media (max-width: 768px) {
+  #post-view .comment-composer-wrap {
     position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 3;
-    margin: 0 !important; border-radius: 0 !important; border-width: 1px 0 0 !important;
-    padding: 8px 12px calc(8px + var(--safe-b)) !important; background: var(--bg) !important;
+    margin: 0 !important; padding: 8px 12px calc(8px + var(--safe-b)) !important;
+    background: var(--bg) !important; border-top: 1px solid var(--line);
+    align-items: center;
   }
-  #post-view .comment-composer-box:not(:focus-within) .comment-attach-bar { display: none !important; }
+  #post-view .comment-composer-box {
+    margin: 0 !important; border-radius: 12px !important;
+  }
+  #post-view .comment-composer-wrap:not(:focus-within) .comment-attach-bar { display: none !important; }
   #post-view .post-view-body { padding-bottom: 140px; } /* o último comentário não fica por baixo da caixa */
 }
 
 /* Postar no celular: botões de anexo com nome, numa fileira que arrasta de lado */
-@media (max-width: 700px) {
+@media (max-width: 768px) {
   body.composing .creator-attach-btns { gap: 8px; }
   body.composing .creator-attach-btns .btn-attach {
     flex: 0 0 auto; width: auto; min-width: 0; height: 36px; padding: 0 12px; gap: 6px;
@@ -365,8 +423,8 @@ html, body { max-width: 100%; overflow-x: clip; }
 
 /* Toque: sem blur atrás das barras fixas, que pesa na rolagem; fundo opaco para o texto de baixo não vazar. Com mouse o blur fica */
 @media (hover: none) {
-  .mobile-tabbar, .player-bar, .timeline-header, .search-top, .chat-msg-actions-bar, .playlist-detail-hero { backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .timeline-header, .search-top { background: var(--bg); }
+  .mobile-tabbar, .player-bar, .timeline-header, .search-top, .profile-topbar, .chat-msg-actions-bar, .playlist-detail-hero { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .timeline-header, .search-top, .profile-topbar { background: var(--bg); }
   .mobile-tabbar, .player-bar, .chat-msg-actions-bar { background: var(--surface); }
   .playlist-detail-hero { background: linear-gradient(135deg, color-mix(in srgb, var(--hover) 60%, var(--surface)), var(--surface)); }
 }

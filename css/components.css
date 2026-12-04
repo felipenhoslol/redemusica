@@ -29,7 +29,7 @@
 /* Desktop: the panel grows from the bell (toggleNotifPanel sets transform-origin) and shrinks back there.
    The overlay keeps its display for the exit (allow-discrete); without support it just vanishes.
    Phone: the panel is a page (mobile.css), no scale. */
-@media (min-width: 701px) and (prefers-reduced-motion: no-preference) {
+@media (min-width: 769px) and (prefers-reduced-motion: no-preference) {
   .notifications-overlay { transition: display var(--spring-press-dur, 160ms) allow-discrete; }
   .notifications-overlay:not(.active) { pointer-events: none; }
   .notifications-panel {
@@ -53,15 +53,15 @@
   flex-shrink: 0;
 }
 
-.notif-panel-header h3 { font-size: var(--fs-detail); color: var(--white); }
+.notif-panel-header h3 { font-size: var(--fs-name); color: var(--white); font-weight: 800; }
 
 .notif-list { flex: 1; overflow-y: auto; }
 
 .notif-item {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 10px 14px;
+  gap: 12px;
+  padding: 14px 16px;
   border-bottom: var(--border);
   transition: background 0.15s;
   cursor: pointer;
@@ -71,23 +71,29 @@
 .notif-item.unread { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 
 .notif-avatar {
-  width: 30px;
-  height: 30px;
-  min-width: 30px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
   border-radius: 50%;
   background: var(--purple-dark);
   color: var(--purple-light);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--fs-detail);
+  font-size: var(--fs-name);
   font-weight: 800;
+  flex-shrink: 0;
 }
 
-.notif-text { font-size: var(--fs-detail); color: var(--white); line-height: 1.35; }
+.notif-avatar svg {
+  width: 22px;
+  height: 22px;
+}
+
+.notif-text { font-size: var(--fs-text); color: var(--white); line-height: 1.42; }
 .notif-text strong { color: var(--purple-light); }
-.notif-time { font-size: var(--fs-detail); color: var(--muted); margin-top: 2px; }
-.notif-empty { text-align: center; padding: 30px; color: var(--muted); font-size: var(--fs-detail); }
+.notif-time { font-size: var(--fs-detail); color: var(--muted); margin-top: 4px; }
+.notif-empty { text-align: center; padding: 30px; color: var(--muted); font-size: var(--fs-text); }
 
 /* ─── FLOATING AUDIO PLAYER ─── */
 /* ─── FLOATING AUDIO PLAYER ─── */
@@ -934,13 +940,23 @@
 
 .q-card-answered-badge {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  line-height: 0;
   background: var(--purple-mid);
   color: var(--purple-light);
-  font-size: var(--fs-detail);
-  padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: 50%;
+}
+
+.q-card-answered-badge svg {
+  width: 14px;
+  height: 14px;
+  display: block;
 }
 
 .q-card-actions {
@@ -1029,9 +1045,9 @@ input[type="color"] { border: none; background: none; cursor: pointer; width: 30
   align-items: center;
   gap: 12px;
   padding: 10px 16px;
-  border-bottom: var(--border);
+  border-bottom: 0;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background-color 0.15s ease;
 }
 
 .trending-item:hover { background: var(--bg-card-hover); }

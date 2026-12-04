@@ -266,7 +266,7 @@ export function upsertPostsCache(posts) {
 /** Add or refresh other people's public profiles in the local user list. */
 // Profile data kept in profiles.extras on the server (everything that isn't its own column)
 export const PROFILE_EXTRA_KEYS = [
-  'instagram', 'twitter', 'lastfm', 'socials', 'featuredSong', 'songShowcase', 'pinnedPostId', 'bioFont',
+  'instagram', 'twitter', 'lastfm', 'socials', 'featuredSong', 'songShowcase', 'vinylWall', 'speedQuizStats', 'pinnedPostId', 'bioFont',
   'topArtist', 'topArtistsMonth', 'topTracksMonth', 'musicService', 'spotifyUsername', 'spotifyConnected',
   'musicPeriod', 'musicPeriodLabel', 'musicProfileUrl', 'musicSyncedAt', 'challengeAnswers', 'easterEgg2016',
   'notifReadAt', 'notifReadIds'
@@ -279,8 +279,8 @@ export const PROFILE_EXTRA_KEYS = [
  */
 // Extras are written by each person's own browser, so anyone can put anything there:
 // keep only the shapes the app expects (a wrong type would break the profile page for everyone)
-const EXTRA_ARRAY_KEYS = new Set(['songShowcase', 'topArtistsMonth', 'topTracksMonth']);
-const EXTRA_OBJECT_KEYS = new Set(['socials', 'featuredSong', 'challengeAnswers']);
+const EXTRA_ARRAY_KEYS = new Set(['songShowcase', 'vinylWall', 'topArtistsMonth', 'topTracksMonth']);
+const EXTRA_OBJECT_KEYS = new Set(['socials', 'featuredSong', 'challengeAnswers', 'speedQuizStats']);
 const isoMs = (v) => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? Date.parse(v) : 0);
 function cleanExtra(key, value) {
   if (value === null || value === undefined) return null;
@@ -583,6 +583,35 @@ export function removeFromShowcase(trackId) {
   updateUser(user.id, { songShowcase: showcase });
 }
 
+export function getVinylWall(userId = getActiveUserId()) {
+  const user = getUserById(userId);
+  return Array.isArray(user?.vinylWall) ? user.vinylWall : null;
+}
+
+export function setVinylWall(blocks) {
+  const user = getActiveUser();
+  if (!user) return;
+  const clean = Array.isArray(blocks) ? blocks.slice(0, 16) : [];
+  updateUser(user.id, { vinylWall: clean });
+}
+
+export function addVinylWallBlock(block) {
+  const user = getActiveUser();
+  if (!user) return false;
+  const wall = Array.isArray(user.vinylWall) ? [...user.vinylWall] : [];
+  if (wall.length >= 16) return false;
+  wall.push(block);
+  updateUser(user.id, { vinylWall: wall });
+  return true;
+}
+
+export function removeVinylWallBlock(blockId) {
+  const user = getActiveUser();
+  if (!user) return;
+  const wall = (Array.isArray(user.vinylWall) ? user.vinylWall : []).filter(b => b.id !== blockId);
+  updateUser(user.id, { vinylWall: wall });
+}
+
 // ──────────────────────────────────────────
 //  FOLLOWS
 // ──────────────────────────────────────────
@@ -862,6 +891,175 @@ export function getPostById(postId) {
   return posts.find(p => p.id === postId) || null;
 }
 
+export const SPEED_QUIZ_CHALLENGE_ID = 'speed_quiz_10';
+
+export function cleanSpeedQuizPost(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const score = Math.max(0, Math.min(10, Math.round(Number(raw.score) || 0)));
+  const total = Math.max(1, Math.min(20, Math.round(Number(raw.total) || 10)));
+  const timeMs = Math.max(100, Math.min(600000, Math.round(Number(raw.timeMs) || 0)));
+  if (!timeMs) return null;
+  const theme = typeof raw.theme === 'string' ? raw.theme.trim().slice(0, 60) : '';
+  const artistId = typeof raw.artistId === 'string' ? raw.artistId.trim().slice(0, 32) : '';
+  return { score, total, timeMs, theme, ...(artistId ? { artistId } : {}) };
+}
+
+function normQuizArtist(name) {
+  return String(name || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+export function getSpeedQuizStats(userId = getActiveUserId()) {
+  const user = getUserById(userId);
+  const raw = user?.speedQuizStats;
+  if (!raw || typeof raw !== 'object') {
+    return { bestScore: 0, bestTimeMs: 0, bestTheme: '', gamesPlayed: 0, byArtist: {}, history: [] };
+  }
+  const history = Array.isArray(raw.history) ? raw.history.slice(0, 15) : [];
+  const byArtist = {};
+
+  if (raw.byArtist && typeof raw.byArtist === 'object' && !Array.isArray(raw.byArtist)) {
+    for (const [k, v] of Object.entries(raw.byArtist)) {
+      if (!v || typeof v !== 'object' || !(Number(v.bestTimeMs) > 0)) continue;
+      byArtist[k] = {
+        theme: String(v.theme || k).slice(0, 60),
+        artistId: String(v.artistId || '').slice(0, 32),
+        bestScore: Math.max(0, Math.min(10, Number(v.bestScore) || 0)),
+        bestTimeMs: Math.max(100, Number(v.bestTimeMs) || 0),
+        gamesPlayed: Math.max(1, Number(v.gamesPlayed) || 1),
+        updatedAt: v.updatedAt || '',
+      };
+    }
+  }
+
+  // Backfill from history for older sessions before byArtist existed
+  for (const h of history) {
+    if (!h?.theme || h.theme === 'Hits Gerais' || !(Number(h.timeMs) > 0)) continue;
+    const key = normQuizArtist(h.theme);
+    if (!key) continue;
+    const cur = byArtist[key];
+    const hScore = Math.max(0, Math.min(10, Number(h.score) || 0));
+    const hTime = Math.max(100, Number(h.timeMs) || 0);
+    if (!cur || hScore > cur.bestScore || (hScore === cur.bestScore && hTime < cur.bestTimeMs)) {
+      byArtist[key] = {
+        theme: String(h.theme).slice(0, 60),
+        artistId: String(h.artistId || cur?.artistId || '').slice(0, 32),
+        bestScore: hScore,
+        bestTimeMs: hTime,
+        gamesPlayed: cur ? cur.gamesPlayed : 1,
+        updatedAt: h.playedAt || cur?.updatedAt || '',
+      };
+    }
+  }
+
+  return {
+    bestScore: Math.max(0, Math.min(10, Number(raw.bestScore) || 0)),
+    bestTimeMs: Math.max(0, Number(raw.bestTimeMs) || 0),
+    bestTheme: typeof raw.bestTheme === 'string' ? raw.bestTheme.slice(0, 60) : '',
+    gamesPlayed: Math.max(0, Number(raw.gamesPlayed) || 0),
+    byArtist,
+    history,
+  };
+}
+
+export function getArtistSpeedQuizBest(artistName, artistId = '', userId = getActiveUserId()) {
+  const st = getSpeedQuizStats(userId);
+  const cleanId = String(artistId || '').trim();
+  const key = normQuizArtist(artistName);
+  if (cleanId) {
+    const byId = Object.values(st.byArtist).find(a => a.artistId && a.artistId === cleanId);
+    if (byId) return byId;
+  }
+  if (key && st.byArtist[key]) return st.byArtist[key];
+  return null;
+}
+
+export function recordSpeedQuizResult({ score, total = 10, timeMs, theme = '', artistId = '' }) {
+  const user = getActiveUser();
+  if (!user) return { stats: getSpeedQuizStats(), artistBest: null, isNewBest: false };
+  const prev = getSpeedQuizStats(user.id);
+  const cleanScore = Math.max(0, Math.min(total, Math.round(Number(score) || 0)));
+  const cleanTime = Math.max(100, Math.round(Number(timeMs) || 0));
+  const cleanTheme = String(theme || '').trim().slice(0, 60);
+  const cleanArtistId = String(artistId || '').trim().slice(0, 32);
+
+  const prevArtist = getArtistSpeedQuizBest(cleanTheme, cleanArtistId, user.id);
+  const isNewArtistBest = !prevArtist
+    || cleanScore > prevArtist.bestScore
+    || (cleanScore === prevArtist.bestScore && cleanTime < prevArtist.bestTimeMs);
+
+  const hadGlobalBest = prev.bestTimeMs > 0;
+  const isNewGlobalBest = !hadGlobalBest
+    || cleanScore > prev.bestScore
+    || (cleanScore === prev.bestScore && cleanTime < prev.bestTimeMs);
+
+  const playedAt = new Date().toISOString();
+  const entry = {
+    id: `sq_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+    score: cleanScore,
+    total,
+    timeMs: cleanTime,
+    theme: cleanTheme,
+    ...(cleanArtistId ? { artistId: cleanArtistId } : {}),
+    playedAt,
+  };
+
+  const nextByArtist = { ...prev.byArtist };
+  const artistKey = normQuizArtist(cleanTheme);
+  let artistBest = null;
+  if (artistKey) {
+    artistBest = {
+      theme: cleanTheme,
+      artistId: cleanArtistId || prevArtist?.artistId || '',
+      bestScore: isNewArtistBest ? cleanScore : prevArtist.bestScore,
+      bestTimeMs: isNewArtistBest ? cleanTime : prevArtist.bestTimeMs,
+      gamesPlayed: (prevArtist?.gamesPlayed || 0) + 1,
+      updatedAt: playedAt,
+    };
+    nextByArtist[artistKey] = artistBest;
+  }
+
+  const next = {
+    bestScore: isNewGlobalBest ? cleanScore : prev.bestScore,
+    bestTimeMs: isNewGlobalBest ? cleanTime : prev.bestTimeMs,
+    bestTheme: isNewGlobalBest ? cleanTheme : prev.bestTheme,
+    ...(isNewGlobalBest && cleanArtistId ? { bestArtistId: cleanArtistId } : (prev.bestArtistId ? { bestArtistId: prev.bestArtistId } : {})),
+    gamesPlayed: prev.gamesPlayed + 1,
+    updatedAt: playedAt,
+    byArtist: nextByArtist,
+    history: [entry, ...prev.history].slice(0, 15),
+  };
+  updateUser(user.id, { speedQuizStats: next });
+  return { stats: next, artistBest, isNewBest: isNewArtistBest, entry };
+}
+
+export function getFriendsSpeedQuizLeaderboard(artistName = '', artistId = '') {
+  if (!artistName && !artistId) return [];
+  const me = getActiveUser();
+  if (!me) return [];
+  const followingSet = new Set(getFollowing(me.id));
+  const entries = [];
+  getAllUsers().forEach(u => {
+    if (!u?.id) return;
+    const rec = getArtistSpeedQuizBest(artistName, artistId, u.id);
+    if (!rec || !(rec.bestTimeMs > 0)) return;
+    entries.push({
+      userId: u.id,
+      name: u.name || 'Usuário',
+      handle: u.handle || '',
+      avatar: u.avatar || '',
+      bestScore: rec.bestScore,
+      bestTimeMs: rec.bestTimeMs,
+      isMe: u.id === me.id,
+      isFriend: u.id === me.id || followingSet.has(u.id),
+    });
+  });
+  return entries.sort((a, b) => (b.bestScore - a.bestScore) || (a.bestTimeMs - b.bestTimeMs));
+}
+
 export function createPost(postData) {
   const posts = JSON.parse(lsGet(STORAGE_KEYS.POSTS)) || [];
   const activeUser = getActiveUser();
@@ -880,6 +1078,7 @@ export function createPost(postData) {
     playlistId: postData.playlistId || null,
     poll: postData.poll || null,
     ranking: postData.ranking ? snapshotRanking(postData.ranking) : null,
+    speedQuiz: cleanSpeedQuizPost(postData.speedQuiz),
     votes: {},
     imageUrl: postData.imageUrl || (postData.images || [])[0] || '',
     images: (postData.images || []).slice(0, 4),
@@ -1302,7 +1501,7 @@ export function getChatMessages(userId1, userId2) {
   } catch { return []; }
 }
 
-export function sendMessage(fromUserId, toUserId, text, song = null, imageUrl = '', gifUrl = '', replyTo = null, link = null, size = null) {
+export function sendMessage(fromUserId, toUserId, text, song = null, imageUrl = '', gifUrl = '', replyTo = null, link = null, size = null, challengeInvite = null) {
   try {
     const all = JSON.parse(lsGet(STORAGE_KEYS.MESSAGES)) || [];
     const now = new Date();
@@ -1317,6 +1516,7 @@ export function sendMessage(fromUserId, toUserId, text, song = null, imageUrl = 
       gifUrl: gifUrl || '',
       link: link || null,
       replyTo: replyTo || null,
+      challengeInvite: challengeInvite || null,
       ...(size ? { width: size.width, height: size.height } : {}),
       edited: false,
       createdAt: timeStr,

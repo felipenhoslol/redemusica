@@ -10,6 +10,13 @@
       if (location.hostname === 'felipenhoslol.github.io') {
         var path = location.pathname.replace(/^\/redemusica/, '') || '/';
         location.replace('https://redemusicasemnome.vercel.app' + path + location.search + location.hash);
+        return;
+      }
+      // Fallback SPA para servidores estáticos sem rewrite: rotas /@handle, /perfil/:handle, /post/:id e /desafio/relampago
+      var p = location.pathname;
+      if (/^\/(@[a-z0-9_.]{2,24}|perfil\/[a-z0-9_.@]{2,25}|post\/[a-z0-9_-]{1,120}|desafio\/relampago)\/?$/i.test(p)) {
+        try { sessionStorage.setItem('rmsn_redirect_path', p + location.search + location.hash); } catch (e) {}
+        location.replace('/');
       }
     })();
   </script>

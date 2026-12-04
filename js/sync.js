@@ -155,7 +155,8 @@ export function toBody(post) {
     mentions: (post.mentions || []).filter(isAccountId).slice(0, 20),
     playlistId: post.playlistId || null, playlist: playlistSnapshot(post),
     poll: post.poll?.options?.length ? { options: post.poll.options.slice(0, 4) } : null,
-    ranking: cleanRanking(post.ranking)
+    ranking: cleanRanking(post.ranking),
+    speedQuiz: Storage.cleanSpeedQuizPost(post.speedQuiz)
   };
 }
 
@@ -185,6 +186,7 @@ export function fromRow(row) {
     playlistId: safeId(b.playlistId), playlist: cleanPlaylist(b.playlist),
     poll: Array.isArray(b.poll?.options) && b.poll.options.filter(obj).length >= 2 ? { options: b.poll.options.filter(obj).slice(0, 4) } : null,
     ranking: cleanRanking(b.ranking),
+    speedQuiz: Storage.cleanSpeedQuizPost(b.speedQuiz),
     votes: Object.fromEntries((row.post_votes || []).map(v => [v.user_id, v.option])),
     likes: (row.post_likes || []).map(l => l.user_id),
     reposts: (row.post_reposts || []).map(r => r.user_id),
@@ -210,6 +212,7 @@ function fromMessageRow(r) {
     text: str(b.text), song: obj(b.song), imageUrl: str(b.imageUrl), gifUrl: str(b.gifUrl),
     width: Number(b.width) || 0, height: Number(b.height) || 0,
     link: obj(b.link) || (typeof b.link === 'string' ? b.link : null), replyTo: obj(b.replyTo),
+    challengeInvite: obj(b.challengeInvite),
     edited: Boolean(r.edited), createdAt: messageTime(r.created_at), createdAtIso: r.created_at, synced: true,
     readAt: r.read_at || null
   };
@@ -223,7 +226,7 @@ function messageBody(m) {
     gifUrl: m.replyTo.gifUrl || ''
   } : null;
   const size = m.width > 0 && m.height > 0 ? { width: m.width, height: m.height } : {}; // reserves the media box on the other side
-  return { text: m.text || '', song: m.song || null, imageUrl: m.imageUrl || '', gifUrl: m.gifUrl || '', ...size, link: m.link || null, replyTo: reply };
+  return { text: m.text || '', song: m.song || null, imageUrl: m.imageUrl || '', gifUrl: m.gifUrl || '', ...size, link: m.link || null, replyTo: reply, challengeInvite: m.challengeInvite || null };
 }
 
 // Messages outbox: anything you sent that the server never got (sent before the chat had a table,
@@ -696,11 +699,11 @@ export function pullNow() {
 const POST_FIELDS = `id, author_id, edited, created_at,
   text:body->>text, lyrics:body->>lyrics, lyricsSong:body->>lyricsSong, lyricsArt:body->>lyricsArt,
   tag:body->>tag, rating:body->rating, song:body->song, playlistId:body->>playlistId, poll:body->poll,
-  images:body->images, mentions:body->mentions, ranking:body->ranking, width:body->width, height:body->height,
+  images:body->images, mentions:body->mentions, ranking:body->ranking, speedQuiz:body->speedQuiz, width:body->width, height:body->height,
   plId:body->playlist->>id, plTitle:body->playlist->>title, plDescription:body->playlist->>description,
   plAuthorId:body->playlist->>authorId, plSongs:body->playlist->songs`;
 const COMMENT_FIELDS = `id, user_id, created_at, text:body->>text, song:body->song, gifUrl:body->>gifUrl, parentId:body->>parentId`;
-const LIGHT_KEYS = ['text', 'lyrics', 'lyricsSong', 'lyricsArt', 'tag', 'rating', 'song', 'playlistId', 'poll', 'images', 'mentions', 'ranking', 'width', 'height'];
+const LIGHT_KEYS = ['text', 'lyrics', 'lyricsSong', 'lyricsArt', 'tag', 'rating', 'song', 'playlistId', 'poll', 'images', 'mentions', 'ranking', 'speedQuiz', 'width', 'height'];
 
 async function fetchPostRows(db, refine) {
   for (;;) {
@@ -946,7 +949,7 @@ async function uploadLegacyProfile(db) {
   const serverEmpty = !mine.avatar_url && !mine.banner_url && !mine.bio && !mine.status && !Object.keys(mine.extras || {}).length;
   const local = Storage.getUserById(me) || {};
   const localHasData = /^(data:image|https:)/.test(local.avatar || '') || local.bannerUrl || local.bio || local.status
-    || (local.topArtistsMonth || []).length || local.featuredSong || (local.songShowcase || []).length || local.lastfm;
+    || (local.topArtistsMonth || []).length || local.featuredSong || (local.songShowcase || []).length || (local.vinylWall || []).length || local.speedQuizStats?.bestTimeMs || local.lastfm;
   if (serverEmpty && localHasData) {
     profileDirty = true;
     await pushProfile();

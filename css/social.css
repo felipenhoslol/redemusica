@@ -560,27 +560,27 @@ a {
 
 /* ─── Barra lateral ─── */
 .app-sidebar {
-  background: var(--bg);
+  background: color-mix(in srgb, var(--surface) 45%, var(--bg));
   border-right: 1px solid var(--line);
 }
 
 .sidebar-logo {
   gap: 10px;
-  padding: 14px 20px 10px;
+  padding: 14px 16px 8px;
   border-bottom: 0;
 }
 
 .sidebar-logo-icon {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
   background: none;
   border: 0;
   border-radius: 0;
 }
 
 .sidebar-logo-text h1 {
-  font: 800 var(--fs-name)/1.15 var(--f-ui);
+  font: 800 var(--fs-text)/1.15 var(--f-ui);
   letter-spacing: 0;
   overflow: visible;
 }
@@ -591,22 +591,23 @@ a {
 }
 
 .sidebar-nav {
-  padding: 4px 12px;
+  flex: 0 1 auto;
+  padding: 6px 12px 4px;
   gap: 2px;
 }
 
 .nav-item {
-  width: auto;
-  align-self: flex-start;
-  gap: 18px;
-  padding: 11px 20px 11px 14px;
-  min-height: 50px;
+  width: 100%;
+  align-self: stretch;
+  gap: 12px;
+  padding: 8px 12px;
+  min-height: 40px;
   border: 0;
-  border-radius: var(--pill);
-  font: 400 var(--fs-title) var(--f-ui);
-  color: var(--text);
+  border-radius: 10px;
+  font: 500 var(--fs-name) var(--f-ui);
+  color: var(--text-2);
   background: none;
-  transition: background .15s;
+  transition: background-color .15s ease, color .15s ease;
 }
 
 .nav-item:hover {
@@ -615,9 +616,9 @@ a {
 }
 
 .nav-item.active {
-  background: none;
+  background: var(--tint-1);
   border-left: 0;
-  border-radius: var(--pill);
+  border-radius: 10px;
   font-weight: 800;
   color: var(--text);
 }
@@ -627,15 +628,15 @@ a {
 }
 
 .nav-item svg {
-  width: 26px;
-  height: 26px;
+  width: 20px;
+  height: 20px;
   stroke-width: 2;
   transition: transform .12s ease, fill .15s ease;
 }
 
 .nav-item.active svg,
 .nav-item:active svg {
-  stroke-width: 2.4;
+  stroke-width: 2.3;
   fill: currentColor;
 }
 
@@ -644,12 +645,12 @@ a {
   transform: scale(0.9);
 }
 
-/* Ícones de traço aberto (lupa, linhas de playlist, paleta) ficam mais encorpados em vez de virar um círculo sólido */
+/* Ícones de traço aberto (lupa, linhas de playlist, menu Mais) ficam mais encorpados em vez de virar um círculo sólido */
 #nav-search:is(.active, :active) svg,
 #nav-playlists:is(.active, :active) svg,
-#nav-display:is(.active, :active) svg {
+#nav-more:is(.active, :active) svg {
   fill: none;
-  stroke-width: 2.7;
+  stroke-width: 2.5;
 }
 
 /* Ícones com detalhes internos: preenche só o contorno externo e recorta os traços de dentro */
@@ -680,57 +681,146 @@ a {
 
 .nav-badge {
   position: absolute;
-  top: 6px;
-  left: 30px;
-  min-width: 18px;
+  top: 4px;
+  left: 22px;
+  min-width: 17px;
   padding: 0 5px;
   background: var(--accent);
   color: var(--on-accent);
-  font: 800 var(--fs-detail)/18px var(--f-ui);
+  font: 800 var(--fs-detail)/17px var(--f-ui);
   border-radius: 9px;
   text-align: center;
 }
 
 .nav-post-btn {
-  margin: 14px 12px 4px;
-  min-height: 52px;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 10px 12px 6px;
+  padding: 0 20px;
+  min-height: 38px;
   border: 0;
-  border-radius: var(--pill);
+  border-radius: 10px;
   background: var(--accent);
   color: var(--on-accent);
-  font: 800 var(--fs-name) var(--f-ui);
+  font: 800 var(--fs-text) var(--f-ui);
   cursor: pointer;
-  transition: background .15s;
+  transition: background-color .15s ease;
 }
 
 .nav-post-btn:hover {
   background: var(--accent-hover);
 }
 
-.nav-post-btn .ico-only {
-  display: none;
+.nav-post-btn .ico-btn {
+  display: inline-flex;
+  align-items: center;
+}
+
+.nav-post-btn .ico-btn svg {
+  width: 17px;
+  height: 17px;
 }
 
 .sidebar-extra {
-  padding: 0 12px 6px;
+  margin-top: auto;
+  padding: 4px 12px 4px;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
 .nav-item-quiet {
-  font-size: var(--fs-name);
-  min-height: 44px;
+  font-size: var(--fs-text);
+  min-height: 38px;
 }
 
 .nav-item-quiet svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
+}
+
+.sidebar-more-menu {
+  position: fixed;
+  z-index: 350;
+  min-width: 210px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  opacity: 0;
+  transform: scale(0.95) translateY(6px);
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity 140ms ease,
+    transform var(--spring-snappy-dur, 200ms) var(--spring-snappy, var(--ease-out)),
+    visibility 0s linear 180ms;
+}
+
+.sidebar-more-menu[data-open="true"] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  visibility: visible;
+  transition:
+    opacity 120ms ease,
+    transform var(--spring-snappy-dur, 200ms) var(--spring-snappy, var(--ease-out)),
+    visibility 0s;
+}
+
+.sidebar-more-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: 500 var(--fs-text) var(--f-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.sidebar-more-item:hover {
+  background: var(--tint-2);
+}
+
+.sidebar-more-item.active {
+  background: var(--tint-1);
+  font-weight: 800;
+}
+
+.sidebar-more-item svg {
+  width: 18px;
+  height: 18px;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.sidebar-more-item.active svg {
+  color: var(--text);
+}
+
+.sidebar-more-sep {
+  height: 1px;
+  background: var(--line);
+  margin: 4px 6px;
 }
 
 .sidebar-footer {
   border-top: 0;
-  padding: 10px 12px 14px;
+  padding: 6px 10px 10px;
   flex-direction: row;
   align-items: center;
   gap: 4px;
@@ -742,8 +832,8 @@ a {
 }
 
 .sidebar-active-user {
-  border-radius: var(--pill);
-  padding: 10px 12px;
+  border-radius: 10px;
+  padding: 7px 8px;
 }
 
 .sidebar-active-user:hover,
@@ -827,8 +917,8 @@ a {
   flex: 0 1 600px;
   min-width: 0;
   min-height: 100vh;
-  border-left: 1px solid var(--line);
-  border-right: 1px solid var(--line);
+  border-left: 0;
+  border-right: 0;
 }
 
 /* Cabeçalho fixo da linha do tempo */
@@ -839,7 +929,7 @@ a {
   background: var(--scrim);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 0;
 }
 
 .timeline-title {
@@ -892,13 +982,13 @@ a {
   background: var(--accent);
 }
 
-/* Composer */
+/* Composer: limpo e integrado ao fluxo, sem caixa fechada ao redor */
 .create-post-card {
-  background: none;
+  background: transparent;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
-  padding: 12px 16px 10px;
+  padding: 14px 16px 12px;
   margin: 0;
 }
 
@@ -949,9 +1039,9 @@ a {
 
 .creator-lyrics-box,
 .creator-attached-song {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg) 55%, var(--surface));
+  border: 0;
+  border-radius: 12px;
 }
 
 .creator-lyrics-textarea {
@@ -970,23 +1060,24 @@ a {
   font-weight: 800;
 }
 
-/* Posts: avatar numa coluna à esquerda, conteúdo alinhado ao lado */
+/* Posts: fluxo limpo sem caixas ou bordas fechadas ao redor */
 .feed-posts-list {
   gap: 0;
+  padding: 0 0 24px;
 }
 
 .post-card {
-  background: none;
+  background: transparent;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
-  padding: 12px 16px 6px 72px;
-  transition: background .15s;
+  padding: 14px 16px 10px 70px;
+  transition: background-color .15s ease;
   min-width: 0;
 }
 
 .post-card:hover {
-  background: var(--tint-1);
+  background: var(--hover);
   border-color: var(--line);
 }
 
@@ -1618,6 +1709,40 @@ a {
   color: var(--text-2);
 }
 
+.player-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.player-skip-btn {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.player-skip-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.player-skip-btn:hover {
+  background: var(--tint-2);
+  color: var(--text);
+}
+
+.player-skip-btn:active {
+  transform: scale(0.92);
+}
+
 .player-play-btn {
   width: 40px;
   height: 40px;
@@ -1633,16 +1758,20 @@ a {
   }
 }
 
+.player-progress {
+  gap: 14px;
+}
+
 .player-time {
-  font: 400 var(--fs-detail) var(--f-ui);
+  font: 500 var(--fs-detail) var(--f-ui);
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
 
 .progress-track,
 .progress-track:hover {
-  height: 4px;
-  background: var(--line);
+  height: 6px;
+  background: var(--tint-3);
   border-radius: var(--pill);
   position: relative;
 }
@@ -2134,43 +2263,44 @@ a.top-artists-service-badge:hover {
   }
 
   .nav-item {
+    width: 42px;
     align-self: center;
-    padding: 12px;
+    justify-content: center;
+    padding: 0;
     gap: 0;
   }
 
   .nav-post-btn {
-    width: 52px;
-    height: 52px;
+    align-self: center;
+    width: 42px;
+    height: 42px;
+    min-height: 42px;
     padding: 0;
-    margin: 14px auto 4px;
-  }
-
-  .nav-post-btn .ico-only {
-    display: inline;
+    gap: 0;
+    margin: 10px auto 4px;
   }
 
   .sidebar-logo {
     justify-content: center;
-    padding: 14px 0 10px;
+    padding: 14px 0 8px;
   }
 
   .sidebar-extra {
-    padding: 0 8px 6px;
+    padding: 4px 8px;
   }
 
   .sidebar-footer {
     flex-direction: column;
     gap: 4px;
-    padding: 10px 6px;
+    padding: 8px 6px;
   }
 
   :root {
-    --sidebar-w: 88px;
+    --sidebar-w: 72px;
   }
 
   .app-main {
-    margin-left: 88px;
+    margin-left: 72px;
   }
 
   .player-bar {
@@ -2178,9 +2308,10 @@ a.top-artists-service-badge:hover {
   }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 768px) {
   .post-card {
-    padding-left: 64px;
+    padding-left: 66px;
+    padding-right: 16px;
   }
 
   .post-header .post-author-avatar {
@@ -2883,7 +3014,7 @@ a.top-artists-service-badge:hover {
   border-radius: 12px;
 }
 
-@media (max-width: 700px) {
+@media (max-width: 768px) {
   .lyric-lines {
     max-height: 46vh;
   }
@@ -3017,19 +3148,19 @@ a.top-artists-service-badge:hover {
 
 .notif-handle {
   color: var(--text-2);
-  font-size: var(--fs-detail);
+  font-size: 14px;
 }
 
 .notif-kind {
   display: inline-flex;
-  vertical-align: -3px;
-  margin-right: 4px;
+  vertical-align: -4px;
+  margin-right: 6px;
   color: var(--accent);
 }
 
 .notif-kind svg {
-  width: 14px;
-  height: 14px;
+  width: 19px;
+  height: 19px;
 }
 
 .notif-kind-like,
@@ -3042,8 +3173,8 @@ a.top-artists-service-badge:hover {
 }
 
 .notif-preview {
-  margin-top: 2px;
-  font-size: var(--fs-detail);
+  margin-top: 4px;
+  font-size: 14px;
   color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3429,7 +3560,7 @@ a.top-artists-service-badge:hover {
   }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 768px) {
   .notif-popups {
     top: calc(64px + var(--sat));
     right: 50%;
@@ -3805,7 +3936,7 @@ a.top-artists-service-badge:hover {
   }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 768px) {
   .btn-attach span {
     display: none;
   }
@@ -3832,6 +3963,8 @@ img[data-zoom],
 }
 
 .post-view-body .post-card {
+  background: transparent;
+  border-radius: 0;
   border-bottom: 0;
 }
 
@@ -3862,29 +3995,40 @@ img[data-zoom],
   }
 }
 
-/* Home: o feed começa logo depois do menu e ocupa a largura até a coluna da direita (sem vão à esquerda) */
-body[data-tab="feed"] .app-main {
-  justify-content: flex-start;
-  padding-left: 0;
-  padding-right: 20px;
+/* Layout unificado entre abas: coluna central consistente + coluna direita fixa no desktop */
+.app-main {
+  justify-content: center;
+  padding: 0 24px;
 }
 
-body[data-tab="feed"] .app-content {
-  max-width: none;
-}
-
-body[data-tab="feed"] .feed-layout-cols {
+.app-content {
   width: 100%;
+  max-width: 1120px;
+  gap: 28px;
+  align-items: flex-start;
+  padding: 0;
 }
 
-body[data-tab="feed"] .feed-main {
+.feed-main {
   flex: 1 1 auto;
   max-width: none;
   border-left: 0;
+  border-right: 0;
 }
 
-body[data-tab="feed"] .right-sidebar {
+.right-sidebar {
   flex: none;
+  width: 320px;
+  min-width: 280px;
+}
+
+body[data-tab="chat"] #app-right-sidebar,
+body[data-tab="admin"] #app-right-sidebar {
+  display: none;
+}
+
+.dm-fab {
+  display: none !important;
 }
 
 /* Quem votou em cada música da enquete */
@@ -4022,19 +4166,20 @@ body[data-tab="feed"] .right-sidebar {
 }
 
 .comment-replies {
-  margin: -2px 0 8px 34px;
+  margin: -2px 0 8px 46px;
   padding-left: 10px;
   border-left: 2px solid var(--tint-2, rgba(127, 127, 127, .25));
 }
 
 .comment-replies .comment-row {
-  margin-bottom: 6px !important;
+  margin-bottom: 8px !important;
 }
 
 .comment-replies .comment-avatar {
-  width: 22px;
-  height: 22px;
-  min-width: 22px;
+  width: 30px;
+  height: 30px;
+  min-width: 30px;
+  font-size: var(--fs-detail);
 }
 
 .comment-reply-banner {

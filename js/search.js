@@ -13,11 +13,11 @@ import { mountTabIndicator, tabDirection, animatePanel } from './tabs.js';
 
 const TABS = [
   { id: 'tudo', label: 'Tudo' },
+  { id: 'artistas', label: 'Artistas' },
+  { id: 'musicas', label: 'Músicas' },
+  { id: 'albuns', label: 'Álbuns' },
   { id: 'pessoas', label: 'Pessoas' },
   { id: 'posts', label: 'Posts' },
-  { id: 'musicas', label: 'Músicas' },
-  { id: 'artistas', label: 'Artistas' },
-  { id: 'albuns', label: 'Álbuns' },
   { id: 'playlists', label: 'Playlists' }
 ];
 const SONG_PAGES = [25, 50, 100, 200];
@@ -277,7 +277,7 @@ async function renderExplore(mySeq) {
     : `<div class="search-loading">Não foi possível carregar as paradas agora.</div>`;
 }
 
-const ALL_SLOTS = [['musicas', 'Músicas'], ['albuns', 'Álbuns'], ['artistas', 'Artistas'], ['pessoas', 'Pessoas'], ['posts', 'Posts'], ['playlists', 'Playlists']];
+const ALL_SLOTS = [['artistas', 'Artistas'], ['musicas', 'Músicas'], ['albuns', 'Álbuns'], ['pessoas', 'Pessoas'], ['posts', 'Posts'], ['playlists', 'Playlists']];
 /** The "Todos" view while loading: one section per kind, each with a single skeleton row. */
 export const allSlotsHtml = () => ALL_SLOTS.map(([slot, title]) =>
   `<section class="search-section" data-slot="${slot}">${sectionHead(title, slot)}${loading('Buscando…', 1)}</section>`).join('');
@@ -589,7 +589,6 @@ export function renderSearchPage(container) {
   });
 
   run();
-  if (!state.q && !state.view) setTimeout(() => input.focus({ preventScroll: true }), 50);
 }
 
 // Back/forward through search detail views: keep the view as deep as the history step says

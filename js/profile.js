@@ -5,14 +5,736 @@ import { ICONS } from './icons.js';
 import { renderPostCard } from './feed.js';
 import { openSearchModalForFeaturedSong } from './ui.js';
 import { getArtistImage } from './lastfm.js';
+import { searchArtists } from './api.js';
 import { presenceOf, fetchReviewsBy, fetchPostsBy, fetchRankingsBy } from './sync.js';
 import { mergeRatings } from './ratings.js';
 import { openRankingView } from './rankingCard.js';
 import { mountTabIndicator, tabDirection, animatePanel } from './tabs.js';
-import { growFrom, stagger } from './motion.js';
+import { growFrom, stagger, animateSpring, reducedMotion, swapPanels, transitionExit } from './motion.js';
 import { BIO_FONTS, bioFont, bioFontStyle } from './bioFonts.js';
 import { adminBadge } from './badges.js';
 import { vinylStage, playAttr, playIcon, playClass } from './audio.js';
+
+// ──────────────────────────────────────────
+// DOMINANT COLOR EXTRACTION (VINYL WALL CARDS)
+// ──────────────────────────────────────────
+
+const CURATED_DARK_TINTS = [
+  { bg: '#231830', border: '#38264D' }, // deep plum
+  { bg: '#181E30', border: '#27314E' }, // midnight indigo
+  { bg: '#261B18', border: '#3D2B26' }, // warm espresso
+  { bg: '#2B1822', border: '#452536' }, // dusty burgundy
+  { bg: '#162520', border: '#243D35' }, // deep forest
+  { bg: '#1B222C', border: '#2C3747' }, // slate dusk
+  { bg: '#282016', border: '#403323' }, // dark umber
+  { bg: '#1F192B', border: '#332947' }, // obsidian violet
+];
+
+const artworkTintCache = new Map();
+
+function fallbackTintFor(seed) {
+  const s = String(seed || 'vinyl');
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+  return CURATED_DARK_TINTS[Math.abs(h) % CURATED_DARK_TINTS.length];
+}
+
+function rgbToHsl(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  let h = 0, s = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+    else if (max === g) h = ((b - r) / d + 2) / 6;
+    else h = ((r - g) / d + 4) / 6;
+  }
+  return [h * 360, s * 100, l * 100];
+}
+
+function hslCss(h, s, l) {
+  return `hsl(${Math.round(h)} ${Math.round(s)}% ${Math.round(l)}%)`;
+}
+
+function extractDominantTint(url) {
+  if (!url) return Promise.resolve(null);
+  if (artworkTintCache.has(url)) return Promise.resolve(artworkTintCache.get(url));
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 12;
+        canvas.height = 12;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, 12, 12);
+        const { data } = ctx.getImageData(0, 0, 12, 12);
+        let rSum = 0, gSum = 0, bSum = 0, wSum = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 128) continue;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const [, sat, lum] = rgbToHsl(r, g, b);
+          // Favor mid-tone chromatic pixels over pure white/black corners
+          const weight = (lum > 10 && lum < 88 ? 1 : 0.25) * (0.35 + sat / 100);
+          rSum += r * weight;
+          gSum += g * weight;
+          bSum += b * weight;
+          wSum += weight;
+        }
+        if (!wSum) { artworkTintCache.set(url, null); resolve(null); return; }
+        const [h, s] = rgbToHsl(rSum / wSum, gSum / wSum, bSum / wSum);
+        const clampedSat = s < 8 ? 10 : Math.min(42, Math.max(24, s * 0.65));
+        const tint = {
+          bg: hslCss(h, clampedSat, 17),
+          border: hslCss(h, clampedSat, 26),
+        };
+        artworkTintCache.set(url, tint);
+        resolve(tint);
+      } catch {
+        artworkTintCache.set(url, null);
+        resolve(null);
+      }
+    };
+    img.onerror = () => { artworkTintCache.set(url, null); resolve(null); };
+    img.src = url;
+  });
+}
+
+function hydrateVinylWallTints(root) {
+  root?.querySelectorAll?.('[data-vw-tint-src]').forEach(card => {
+    const url = card.dataset.vwTintSrc;
+    if (!url) return;
+    extractDominantTint(url).then(tint => {
+      if (!tint || !card.isConnected) return;
+      card.style.setProperty('--vw-bg', tint.bg);
+      card.style.setProperty('--vw-border', tint.border);
+    });
+  });
+}
+
+const hiResArtwork = (url) => (typeof url === 'string' && url
+  ? url.replace(/100x100bb|60x60bb/, '600x600bb')
+  : '');
+
+// ──────────────────────────────────────────
+// VINYL WALL BLOCK RESOLUTION & RENDER
+// ──────────────────────────────────────────
+
+function resolveVinylWallBlocks(user, isMe) {
+  if (Array.isArray(user.vinylWall)) {
+    return user.vinylWall;
+  }
+  const blocks = [];
+  if (user.featuredSong) {
+    blocks.push({
+      id: 'auto_featured',
+      type: 'music',
+      track: user.featuredSong,
+      size: 'tall',
+      featured: true,
+    });
+  }
+  const topArtists = (user.topArtistsMonth || (user.topArtist ? [user.topArtist] : [])).slice(0, 5);
+  if (topArtists.length || isMe) {
+    blocks.push({ id: 'auto_artists', type: 'artists' });
+  }
+  (user.songShowcase || []).slice(0, 8).forEach((song, idx) => {
+    if (user.featuredSong && song.id && song.id === user.featuredSong.id) return;
+    blocks.push({
+      id: `auto_song_${song.id || idx}`,
+      type: 'music',
+      track: song,
+      size: idx % 2 === 0 ? 'compact' : 'tall',
+    });
+  });
+
+  // Recent photo posts from this user as mixed-media art tiles
+  const recentPhotos = Storage.getFeedPosts('all')
+    .filter(p => p.authorId === user.id && (p.imageUrl || (Array.isArray(p.images) && p.images[0])))
+    .slice(0, 2);
+  recentPhotos.forEach((p, idx) => {
+    const imgUrl = p.imageUrl || p.images?.[0];
+    if (imgUrl) {
+      blocks.push({
+        id: `auto_photo_${p.id || idx}`,
+        type: 'photo',
+        imageUrl: imgUrl,
+        caption: (p.text || '').trim().slice(0, 64),
+        size: idx % 2 === 0 ? 'tall' : 'compact',
+      });
+    }
+  });
+
+  // Fill with Top Tracks from Last.fm if showcase is still sparse
+  const musicCount = blocks.filter(b => b.type === 'music').length;
+  if (musicCount < 3 && Array.isArray(user.topTracksMonth)) {
+    user.topTracksMonth.slice(0, 3 - musicCount).forEach((t, idx) => {
+      if (!t?.title) return;
+      blocks.push({
+        id: `auto_toptrack_${idx}`,
+        type: 'music',
+        track: {
+          id: t.id || `top_${idx}_${t.title}`,
+          title: t.title,
+          artist: t.artist || '',
+          artwork: t.artwork || '',
+          previewUrl: t.previewUrl || '',
+        },
+        size: idx % 2 === 0 ? 'compact' : 'tall',
+      });
+    });
+  }
+
+  return blocks;
+}
+
+// ──────────────────────────────────────────
+// VINYL WALL STATE, 2D FLIP & PRESS-AND-HOLD DRAG-AND-DROP
+// ──────────────────────────────────────────
+
+let vinylEditMode = false;
+let vinylActiveUserId = null;
+
+function ensureMaterializedWall() {
+  const cur = Storage.getActiveUser();
+  if (!cur) return [];
+  if (Array.isArray(cur.vinylWall)) return [...cur.vinylWall];
+  const resolved = resolveVinylWallBlocks(cur, true).map((b, i) => ({
+    ...b,
+    id: b.id?.startsWith('auto_') ? `vw_${Date.now()}_${i}` : (b.id || `vw_${Date.now()}_${i}`),
+  }));
+  Storage.setVinylWall(resolved);
+  return resolved;
+}
+
+function flipMasonry(container, mutate) {
+  if (!container) { mutate(); return; }
+  const before = new Map();
+  container.querySelectorAll('.vw-card[data-vw-id]').forEach(el => {
+    const r = el.getBoundingClientRect();
+    before.set(el.dataset.vwId, { left: r.left, top: r.top });
+  });
+  mutate();
+  if (reducedMotion() || !before.size) return;
+  container.querySelectorAll('.vw-card[data-vw-id]').forEach(el => {
+    if (el.classList.contains('is-drag-placeholder')) return;
+    const prev = before.get(el.dataset.vwId);
+    if (!prev) return;
+    const next = el.getBoundingClientRect();
+    const dx = prev.left - next.left;
+    const dy = prev.top - next.top;
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
+      animateSpring(el, [
+        { transform: `translate3d(${dx}px, ${dy}px, 0)` },
+        { transform: 'translate3d(0, 0, 0)' }
+      ], 'smooth');
+    }
+  });
+}
+
+function minusBtnHtml(idx, editMode) {
+  if (!editMode) return '';
+  return `<button type="button" class="vw-remove-minus" aria-label="Remover bloco" title="Remover" onclick="event.stopPropagation();window._vwRemoveAt(${idx})"><span aria-hidden="true">−</span></button>`;
+}
+
+function vinylMusicCardHtml(block, idx, editMode) {
+  const t = block.track || {};
+  const art = hiResArtwork(t.artwork);
+  const safeArt = safeUrl(art);
+  const tint = artworkTintCache.get(safeArt) || fallbackTintFor(`${t.title || ''}|${t.artist || ''}`);
+  const sizeClass = block.size === 'compact' ? ' vw-card-compact' : ' vw-card-tall';
+  const playAction = editMode ? '' : `onclick="window._playTrack(${jsArg(t)})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window._playTrack(${jsArg(t)});}"`;
+  return `
+    <article class="vw-card vw-card-music${sizeClass}" data-vw-idx="${idx}" data-vw-id="${esc(block.id)}"
+      style="--vw-bg:${tint.bg};--vw-border:${tint.border};"
+      ${safeArt ? `data-vw-tint-src="${esc(safeArt)}"` : ''}>
+      ${minusBtnHtml(idx, editMode)}
+      <div class="vw-cover-wrap" ${editMode ? '' : 'role="button" tabindex="0"'} ${playAction}
+        aria-label="Tocar ${esc(t.title || 'música')}">
+        ${safeArt
+          ? `<img class="vw-cover" src="${safeArt}" alt="${esc(t.title || '')}" loading="lazy" decoding="async" draggable="false">`
+          : `<div class="vw-cover vw-cover-fallback">${ICONS.disc}</div>`}
+      </div>
+      <div class="vw-music-footer">
+        <div class="vw-music-meta">
+          <div class="vw-music-title" title="${esc(t.title || '')}">${esc(t.title || 'Sem título')}</div>
+          <div class="vw-music-artist" title="${esc(t.artist || '')}">${esc(t.artist || 'Artista')}</div>
+        </div>
+        <button type="button" class="vw-play-btn${playClass(t)}" ${playAttr(t)}
+          ${editMode ? 'tabindex="-1"' : `onclick="event.stopPropagation();window._playTrack(${jsArg(t)})"`}
+          aria-label="Reproduzir ${esc(t.title || 'música')}" title="Tocar / Pausar">
+          ${playIcon(t)}
+        </button>
+      </div>
+    </article>`;
+}
+
+function vinylArtistSingleCardHtml(block, idx, editMode) {
+  const a = block.artist || {};
+  const name = a.name || 'Artista';
+  const img = safeUrl(a.imageUrl);
+  const tint = artworkTintCache.get(img) || fallbackTintFor(`artist|${name}`);
+  const clickAttr = editMode ? '' : `role="button" tabindex="0" onclick="window._searchArtistInCatalog(${jsArg(name)})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window._searchArtistInCatalog(${jsArg(name)});}"`;
+  return `
+    <article class="vw-card vw-card-artist-single" data-vw-idx="${idx}" data-vw-id="${esc(block.id)}"
+      style="--vw-bg:${tint.bg};--vw-border:${tint.border};"
+      ${img ? `data-vw-tint-src="${esc(img)}"` : ''} ${clickAttr} aria-label="Artista ${esc(name)}">
+      ${minusBtnHtml(idx, editMode)}
+      <div class="vw-artist-single-photo-wrap">
+        ${artistPhotoHtml({ name, imageUrl: a.imageUrl }, 'vw-artist-single-photo')}
+      </div>
+      <div class="vw-artist-single-body">
+        <span class="vw-artist-badge">Artista</span>
+        <div class="vw-artist-single-name" title="${esc(name)}">${esc(name)}</div>
+        ${a.genre ? `<div class="vw-artist-single-genre">${esc(a.genre)}</div>` : ''}
+      </div>
+    </article>`;
+}
+
+function vinylReviewCardHtml(block, idx, editMode) {
+  const r = block.review || {};
+  const t = r.track || {};
+  const art = safeUrl(hiResArtwork(t.artwork));
+  const tint = artworkTintCache.get(art) || fallbackTintFor(`review|${t.title || r.text || ''}`);
+  const score = Number(r.rating) > 0 ? Number(r.rating).toFixed(1) : '';
+  const openAttr = (!editMode && r.postId)
+    ? `role="button" tabindex="0" onclick="window._openPostView(${jsArg(r.postId)})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window._openPostView(${jsArg(r.postId)});}"`
+    : '';
+  return `
+    <article class="vw-card vw-card-review" data-vw-idx="${idx}" data-vw-id="${esc(block.id)}"
+      style="--vw-bg:${tint.bg};--vw-border:${tint.border};"
+      ${art ? `data-vw-tint-src="${esc(art)}"` : ''} ${openAttr}>
+      ${minusBtnHtml(idx, editMode)}
+      <div class="vw-review-head">
+        ${art
+          ? `<img class="vw-review-cover" src="${art}" alt="${esc(t.title || '')}" loading="lazy" decoding="async" draggable="false">`
+          : `<span class="vw-review-cover vw-review-cover-empty">${ICONS.disc}</span>`}
+        <div class="vw-review-meta">
+          <div class="vw-review-title">${esc(t.title || 'Review')}</div>
+          ${t.artist ? `<div class="vw-review-artist">${esc(t.artist)}</div>` : ''}
+        </div>
+      </div>
+      ${score ? `<div class="vw-review-score">${ICONS.star}<span>${score}</span></div>` : ''}
+      ${r.text ? `<p class="vw-review-text">“${esc(r.text)}”</p>` : ''}
+      ${t.previewUrl && !editMode ? `
+        <button type="button" class="vw-play-btn vw-review-play${playClass(t)}" ${playAttr(t)}
+          onclick="event.stopPropagation();window._playTrack(${jsArg(t)})"
+          aria-label="Reproduzir ${esc(t.title || 'música')}">${playIcon(t)}</button>` : ''}
+    </article>`;
+}
+
+function vinylPhotoCardHtml(block, idx, editMode) {
+  const src = safeUrl(block.imageUrl);
+  if (!src) return '';
+  const sizeClass = block.size === 'compact' ? ' vw-photo-square' : ' vw-photo-tall';
+  return `
+    <article class="vw-card vw-card-photo${sizeClass}" data-vw-idx="${idx}" data-vw-id="${esc(block.id)}"
+      ${editMode ? '' : `data-zoom-src="${esc(src)}" role="button" tabindex="0"`}
+      aria-label="${esc(block.caption || 'Ver imagem do mural')}">
+      ${minusBtnHtml(idx, editMode)}
+      <img class="vw-photo-img" src="${src}" alt="${esc(block.caption || '')}" loading="lazy" decoding="async" draggable="false">
+      ${block.caption ? `<div class="vw-photo-caption">${esc(block.caption)}</div>` : ''}
+    </article>`;
+}
+
+function vinylGifCardHtml(block, idx, editMode) {
+  const src = safeUrl(block.gifUrl || block.imageUrl);
+  if (!src) return '';
+  return `
+    <article class="vw-card vw-card-photo vw-card-gif" data-vw-idx="${idx}" data-vw-id="${esc(block.id)}"
+      ${editMode ? '' : `data-zoom-src="${esc(src)}" role="button" tabindex="0"`}
+      aria-label="${esc(block.caption || 'GIF do mural')}">
+      ${minusBtnHtml(idx, editMode)}
+      <img class="vw-photo-img" src="${src}" alt="${esc(block.caption || 'GIF')}" loading="lazy" decoding="async" draggable="false">
+      <span class="vw-gif-badge" aria-hidden="true">GIF</span>
+      ${block.caption ? `<div class="vw-photo-caption">${esc(block.caption)}</div>` : ''}
+    </article>`;
+}
+
+function vinylArtistsCardHtml(block, idx, user, isMe, editMode) {
+  const topArtists = (user.topArtistsMonth || (user.topArtist ? [user.topArtist] : [])).slice(0, 4);
+  if (!topArtists.length) {
+    if (!isMe) return '';
+    return `
+      <article class="vw-card vw-card-artists vw-card-artists-empty" data-vw-idx="${idx}" data-vw-id="${esc(block.id)}">
+        ${minusBtnHtml(idx, editMode)}
+        <div class="vw-artists-head">
+          <span class="vw-artists-kicker">Top Artistas</span>
+        </div>
+        <p class="vw-artists-empty-text">Conecte seu Last.fm ou escolha seus artistas favoritos.</p>
+        ${!editMode ? `<button type="button" class="doodle-btn doodle-btn-primary doodle-btn-sm vw-artists-cta" onclick="window._openSpotifyModal()">
+          ${ICONS.lastfm}<span>Conectar</span>
+        </button>` : ''}
+      </article>`;
+  }
+  return `
+    <article class="vw-card vw-card-artists" data-vw-idx="${idx}" data-vw-id="${esc(block.id)}">
+      ${minusBtnHtml(idx, editMode)}
+      <div class="vw-artists-head">
+        <span class="vw-artists-kicker">Top Artistas</span>
+        ${isMe && !editMode ? `<button type="button" class="vw-artists-sync" onclick="window._openSpotifyModal()" title="Atualizar Top Artistas" aria-label="Atualizar Top Artistas">${ICONS.edit}</button>` : ''}
+      </div>
+      <div class="vw-artists-grid" data-count="${topArtists.length}">
+        ${topArtists.map(a => `
+          <button type="button" class="vw-artist-tile" ${editMode ? 'tabindex="-1"' : `onclick="window._searchArtistInCatalog(${jsArg(a.name)})"`} title="Ver músicas de ${esc(a.name)}">
+            ${artistPhotoHtml(a, 'vw-artist-photo')}
+            <span class="vw-artist-name">${esc(a.name)}</span>
+          </button>`).join('')}
+      </div>
+    </article>`;
+}
+
+function buildMasonryColumnsHtml(blocks, user, isMe, editMode, dragId = null) {
+  const rendered = blocks.map((b, idx) => {
+    let html = '';
+    let weight = 1;
+    if (b.type === 'music') {
+      html = vinylMusicCardHtml(b, idx, editMode);
+      weight = b.size === 'compact' ? 0.92 : 1.32;
+    } else if (b.type === 'artist') {
+      html = vinylArtistSingleCardHtml(b, idx, editMode);
+      weight = 1.15;
+    } else if (b.type === 'review') {
+      html = vinylReviewCardHtml(b, idx, editMode);
+      weight = 1.18;
+    } else if (b.type === 'photo') {
+      html = vinylPhotoCardHtml(b, idx, editMode);
+      weight = b.size === 'compact' ? 1.02 : 1.38;
+    } else if (b.type === 'gif') {
+      html = vinylGifCardHtml(b, idx, editMode);
+      weight = 1.08;
+    } else if (b.type === 'artists') {
+      html = vinylArtistsCardHtml(b, idx, user, isMe, editMode);
+      weight = 1.24;
+    }
+    if (!html) return null;
+    if (dragId && b.id === dragId) {
+      html = html.replace('class="vw-card ', 'class="vw-card is-drag-placeholder ');
+    }
+    return { html, weight };
+  }).filter(Boolean);
+
+  const left = [], right = [];
+  let hLeft = 0, hRight = 0;
+  rendered.forEach(item => {
+    if (hLeft <= hRight) { left.push(item.html); hLeft += item.weight; }
+    else { right.push(item.html); hRight += item.weight; }
+  });
+  return { count: rendered.length, left, right };
+}
+
+function blockWeight(b) {
+  if (!b) return 1;
+  if (b.type === 'music') return b.size === 'compact' ? 0.92 : 1.32;
+  if (b.type === 'artist') return 1.15;
+  if (b.type === 'review') return 1.18;
+  if (b.type === 'photo') return b.size === 'compact' ? 1.02 : 1.38;
+  if (b.type === 'gif') return 1.08;
+  if (b.type === 'artists') return 1.24;
+  return 1;
+}
+
+// Single global drag state so switching profiles never leaks window pointer listeners
+let vwDrag = null;
+
+function ensureGlobalVwDragListeners() {
+  if (window._vwGlobalDragListeners) return;
+  window._vwGlobalDragListeners = true;
+
+  const stopTouchScroll = (e) => { if (vwDrag?.dragging) e.preventDefault(); };
+  window.addEventListener('touchmove', stopTouchScroll, { passive: false });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!vwDrag || e.pointerId !== vwDrag.pointerId) return;
+    vwDrag.onMove(e);
+  });
+  window.addEventListener('pointerup', (e) => {
+    if (!vwDrag || e.pointerId !== vwDrag.pointerId) return;
+    vwDrag.onEnd();
+  });
+  window.addEventListener('pointercancel', (e) => {
+    if (!vwDrag || e.pointerId !== vwDrag.pointerId) return;
+    vwDrag.onEnd();
+  });
+}
+
+function bindVinylWallDrag(host) {
+  if (host._vwDragBound) return;
+  host._vwDragBound = true;
+  ensureGlobalVwDragListeners();
+
+  // Never let browser image-drag or mobile long-press context menu steal the drag gesture
+  host.addEventListener('dragstart', (e) => {
+    if (host.dataset.isMe === '1' && vinylEditMode) e.preventDefault();
+  });
+  host.addEventListener('contextmenu', (e) => {
+    if (host.dataset.isMe === '1' && vinylEditMode && e.target.closest('.vw-card')) e.preventDefault();
+  });
+
+  host.addEventListener('pointerdown', (e) => {
+    if (vwDrag) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (e.target.closest('.vw-remove-minus, .vw-toolbar, button.vw-edit-btn, button.vw-add-btn, button.vw-done-btn')) return;
+    if (!vinylEditMode && e.target.closest('button')) return;
+    const card = e.target.closest('.vw-card[data-vw-idx]');
+    if (!card || host.dataset.isMe !== '1') return;
+
+    const isTouch = e.pointerType === 'touch';
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let lastX = startX;
+    let lastY = startY;
+    let pressTimer = 0;
+    let scrollRaf = 0;
+    let lastSwapAt = 0;
+    let dragging = false;
+    let dragBlocks = null;
+    let dragId = null;
+    let dragIdx = -1;
+    let ghost = null;
+    let ghostOrigLeft = 0;
+    let ghostOrigTop = 0;
+
+    if (vinylEditMode) card.classList.add('is-pressing');
+
+    const stopAutoScroll = () => {
+      if (scrollRaf) { cancelAnimationFrame(scrollRaf); scrollRaf = 0; }
+    };
+
+    // Move existing live DOM cards between the 2 columns — ZERO innerHTML rebuild, ZERO image flicker!
+    const reorderDomInPlace = () => {
+      const grid = host.querySelector('.vinyl-wall-grid');
+      if (!grid || !dragBlocks) return;
+      const cols = grid.querySelectorAll('.vinyl-wall-col');
+      if (cols.length < 2) return;
+      const byId = new Map();
+      grid.querySelectorAll('.vw-card[data-vw-id]').forEach(el => byId.set(el.dataset.vwId, el));
+
+      flipMasonry(grid, () => {
+        let hLeft = 0, hRight = 0;
+        dragBlocks.forEach((b, idx) => {
+          const el = byId.get(b.id);
+          if (!el) return;
+          el.dataset.vwIdx = String(idx);
+          const rm = el.querySelector('.vw-remove-minus');
+          if (rm) rm.setAttribute('onclick', `event.stopPropagation();window._vwRemoveAt(${idx})`);
+          const w = blockWeight(b);
+          if (hLeft <= hRight) { cols[0].appendChild(el); hLeft += w; }
+          else { cols[1].appendChild(el); hRight += w; }
+        });
+      });
+    };
+
+    const hitTestSwap = (cx, cy) => {
+      if (!dragging || !dragBlocks) return;
+      const now = Date.now();
+      if (now - lastSwapAt < 230) return; // cooldown kills ping-pong oscillation completely
+
+      const grid = host.querySelector('.vinyl-wall-grid');
+      if (!grid) return;
+      const cards = [...grid.querySelectorAll('.vw-card[data-vw-idx]')];
+      let targetIdx = -1;
+      for (const c of cards) {
+        const i = Number(c.dataset.vwIdx);
+        if (i === dragIdx || c.dataset.vwId === dragId) continue;
+        const r = c.getBoundingClientRect();
+        // Inner 76% core hit box so brushing an edge never causes erratic jumps
+        const padX = Math.min(18, r.width * 0.12);
+        const padY = Math.min(18, r.height * 0.12);
+        if (cx >= r.left + padX && cx <= r.right - padX && cy >= r.top + padY && cy <= r.bottom - padY) {
+          targetIdx = i;
+          break;
+        }
+      }
+      if (targetIdx === -1 || targetIdx === dragIdx) return;
+      const [moved] = dragBlocks.splice(dragIdx, 1);
+      dragBlocks.splice(targetIdx, 0, moved);
+      dragIdx = targetIdx;
+      lastSwapAt = now;
+      reorderDomInPlace();
+      navigator.vibrate?.(6);
+    };
+
+    const runAutoScroll = () => {
+      if (!dragging) { scrollRaf = 0; return; }
+      const edge = 84;
+      const vh = window.innerHeight;
+      let delta = 0;
+      if (lastY < edge) delta = -Math.round(((edge - lastY) / edge) * 14);
+      else if (lastY > vh - edge) delta = Math.round(((lastY - (vh - edge)) / edge) * 14);
+      if (delta) {
+        window.scrollBy(0, delta);
+        hitTestSwap(lastX, lastY);
+      }
+      scrollRaf = requestAnimationFrame(runAutoScroll);
+    };
+
+    const beginDrag = () => {
+      clearTimeout(pressTimer);
+      pressTimer = 0;
+      let liveCard = card;
+      if (!vinylEditMode) {
+        vinylEditMode = true;
+        const u = Storage.getActiveUser();
+        if (u) renderVinylWall(host, u, true);
+        liveCard = host.querySelector(`.vw-card[data-vw-id="${CSS.escape(card.dataset.vwId || '')}"]`) || card;
+      }
+      liveCard.classList.remove('is-pressing');
+      dragBlocks = ensureMaterializedWall();
+      const id = liveCard.dataset.vwId;
+      dragIdx = dragBlocks.findIndex(b => b.id === id);
+      if (dragIdx === -1) dragIdx = Number(liveCard.dataset.vwIdx);
+      if (dragIdx < 0 || dragIdx >= dragBlocks.length) { vwDrag = null; return; }
+      dragId = dragBlocks[dragIdx].id;
+      liveCard.dataset.vwId = dragId;
+      dragging = true;
+      if (vwDrag) vwDrag.dragging = true;
+      navigator.vibrate?.(14);
+
+      const rect = liveCard.getBoundingClientRect();
+      ghostOrigLeft = rect.left;
+      ghostOrigTop = rect.top;
+      ghost = liveCard.cloneNode(true);
+      ghost.classList.remove('is-drag-placeholder', 'is-pressing');
+      ghost.classList.add('vw-drag-ghost');
+      ghost.style.width = `${rect.width}px`;
+      ghost.style.height = `${rect.height}px`;
+      ghost.style.left = `${ghostOrigLeft}px`;
+      ghost.style.top = `${ghostOrigTop}px`;
+      ghost.style.transform = `translate3d(${lastX - startX}px, ${lastY - startY}px, 0) scale(1.04)`;
+      document.body.appendChild(ghost);
+
+      liveCard.classList.add('is-drag-placeholder');
+      document.body.classList.add('vw-is-dragging');
+      scrollRaf = requestAnimationFrame(runAutoScroll);
+    };
+
+    const onMove = (ev) => {
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+      const dx = lastX - startX;
+      const dy = lastY - startY;
+      const dist = Math.hypot(dx, dy);
+
+      if (!dragging) {
+        // Mouse in edit mode: start dragging immediately once moved >= 5px (zero lag!)
+        if (!isTouch && vinylEditMode && dist >= 5) {
+          beginDrag();
+          return;
+        }
+        // Touch or non-edit mode: cancel hold if user clearly intends to scroll
+        const wobbleLimit = isTouch ? 16 : 10;
+        if (dist > wobbleLimit) {
+          clearTimeout(pressTimer);
+          pressTimer = 0;
+          card.classList.remove('is-pressing');
+          vwDrag = null;
+        }
+        return;
+      }
+
+      if (ghost) {
+        ghost.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.04)`;
+      }
+      hitTestSwap(lastX, lastY);
+    };
+
+    const onEnd = () => {
+      clearTimeout(pressTimer);
+      pressTimer = 0;
+      stopAutoScroll();
+      card.classList.remove('is-pressing');
+      document.body.classList.remove('vw-is-dragging');
+      const wasDragging = dragging;
+      dragging = false;
+      vwDrag = null;
+      if (!wasDragging) return;
+
+      const finalBlocks = dragBlocks;
+      const finalId = dragId;
+      const g = ghost;
+      ghost = null;
+      if (finalBlocks) Storage.setVinylWall(finalBlocks);
+
+      const targetCard = finalId ? host.querySelector(`.vw-card[data-vw-id="${CSS.escape(finalId)}"]`) : null;
+      if (g && targetCard && !reducedMotion()) {
+        const dest = targetCard.getBoundingClientRect();
+        g.style.transition = 'transform 180ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 180ms ease';
+        g.style.transform = `translate3d(${dest.left - ghostOrigLeft}px, ${dest.top - ghostOrigTop}px, 0) scale(1)`;
+        setTimeout(() => {
+          g.remove();
+          targetCard.classList.remove('is-drag-placeholder');
+        }, 185);
+      } else {
+        g?.remove();
+        targetCard?.classList.remove('is-drag-placeholder');
+      }
+    };
+
+    vwDrag = { pointerId: e.pointerId, dragging: false, onMove, onEnd };
+    const holdMs = vinylEditMode ? (isTouch ? 150 : 110) : (isTouch ? 380 : 320);
+    pressTimer = setTimeout(() => {
+      pressTimer = 0;
+      if (vwDrag && card.isConnected) beginDrag();
+    }, holdMs);
+  });
+}
+
+function renderVinylWall(el, user, isMe) {
+  if (!isMe) vinylEditMode = false;
+  if (vinylActiveUserId !== user.id) {
+    vinylEditMode = false;
+    vinylActiveUserId = user.id;
+  }
+  el.dataset.isMe = isMe ? '1' : '0';
+
+  const editMode = isMe && vinylEditMode;
+  const blocks = resolveVinylWallBlocks(user, isMe);
+  const { count, left, right } = buildMasonryColumnsHtml(blocks, user, isMe, editMode);
+
+  const toolbarHtml = isMe ? `
+    <div class="vw-toolbar">
+      ${editMode ? `
+        <button type="button" class="vw-add-btn" onclick="window._openWallAddModal()">
+          ${ICONS.plus}<span>Adicionar</span>
+        </button>
+        <button type="button" class="vw-done-btn" onclick="window._toggleWallEditMode(false)">
+          ${ICONS.check}<span>Concluir</span>
+        </button>
+      ` : `
+        <button type="button" class="vw-edit-btn" onclick="window._toggleWallEditMode(true)">
+          ${ICONS.gridEdit}<span>Editar</span>
+        </button>
+      `}
+    </div>
+    ${editMode ? `<div class="vw-edit-hint">Segure e arraste um bloco para mudar a posição</div>` : ''}` : '';
+
+  if (!count) {
+    el.innerHTML = `
+      ${toolbarHtml}
+      <div class="vw-empty">
+        <div class="vw-empty-icon">${ICONS.vinylWall}</div>
+        <div class="vw-empty-title">${isMe ? 'Seu Vinyl Wall está vazio' : 'Mural ainda vazio'}</div>
+        <p class="vw-empty-sub">${isMe ? 'Toque em Editar ou Adicionar acima para montar seu mural com artistas, músicas, reviews, fotos ou GIFs.' : 'Este perfil ainda não adicionou blocos ao mural.'}</p>
+      </div>`;
+    return;
+  }
+
+  el.innerHTML = `
+    ${toolbarHtml}
+    <div class="vinyl-wall-grid${editMode ? ' is-editing' : ''}">
+      <div class="vinyl-wall-col">${left.join('')}</div>
+      <div class="vinyl-wall-col">${right.join('')}</div>
+    </div>`;
+
+  hydrateArtistImages(el, user.id);
+  hydrateVinylWallTints(el);
+  if (isMe) bindVinylWallDrag(el, user);
+}
 
 // ──────────────────────────────────────────
 // PROFILE RENDER
@@ -24,67 +746,26 @@ function matchLineHtml(user) {
   return match.hasEnoughData ? `<div class="profile-match-line">${Number(match.percentage) || 0}% de sintonia musical</div>` : '';
 }
 
-export function renderProfileView(container, targetUserId, subTab = 'posts') {
+export function renderProfileView(container, targetUserId, subTab = 'mural') {
   const user = Storage.getUserById(targetUserId) || Storage.getActiveUser();
   const activeUser = Storage.getActiveUser();
   const isMe = user.id === activeUser.id;
   const following = Storage.isFollowing(user.id);
   const followers = Storage.getFollowers(user.id);
   const followingList = Storage.getFollowing(user.id);
-
-  const artworkUrl = typeof user.featuredSong?.artwork === 'string'
-    ? user.featuredSong.artwork.replace(/100x100bb|60x60bb/, '600x600bb')
-    : 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop&q=80';
-
-  const featuredHtml = user.featuredSong ? `
-    <div class="featured-song-box">
-      <!-- Blurred Album Art Background -->
-      <div class="featured-bg-blur" style="background-image:url(${cssUrl(artworkUrl)});"></div>
-      <div class="featured-bg-overlay"></div>
-
-      <!-- Top Row Header -->
-      <div class="featured-top-row">
-        <div class="featured-label-pill">
-          ${ICONS.disc || '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle></svg>'}
-          <span>Música em Destaque</span>
-        </div>
-        ${isMe ? `
-          <button class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="font-size:var(--fs-detail);padding:3px 10px;background:rgba(0,0,0,0.45);border:1px solid var(--tint-3);color:#fff;" onclick="window._editFeaturedSong()" title="Alterar música de destaque">
-            Alterar
-          </button>
-        ` : ''}
-      </div>
-
-      <!-- Main Content Row -->
-      <div class="featured-content-row">
-        <!-- Vinyl Stage: Realistic 90px Sleeve + 90px Spinning Vinyl Record -->
-        ${vinylStage({ ...user.featuredSong, artwork: artworkUrl }, { onclick: `window._playTrack(${jsArg(user.featuredSong)})`, title: 'Clique para reproduzir / pausar' })}
-
-        <!-- Info Details -->
-        <div class="featured-info">
-          <div class="featured-title" title="${esc(user.featuredSong.title)}">${esc(user.featuredSong.title)}</div>
-          <div class="featured-artist">${esc(user.featuredSong.artist)}</div>
-        </div>
-
-        <!-- Large Play Button -->
-        <div class="featured-actions">
-          <button class="featured-play-btn${playClass(user.featuredSong)}" ${playAttr(user.featuredSong)} onclick="window._playTrack(${jsArg(user.featuredSong)})" title="Tocar música de destaque">${playIcon(user.featuredSong)}</button>
-        </div>
-      </div>
-    </div>` : (isMe ? `
-    <div class="featured-song-box empty" role="button" tabindex="0" style="cursor:pointer;justify-content:center;padding:18px 20px;" onclick="window._editFeaturedSong()" onkeydown="if(event.key==='Enter')window._editFeaturedSong()">
-      <span style="font-size:var(--fs-detail);color:var(--purple-light);font-weight:800;display:flex;align-items:center;gap:8px;">
-        ${ICONS.disc || ICONS.music} Escolher música em destaque
-      </span>
-    </div>` : '');
-
-  const topArtistsHtml = buildTopArtistsMonthHtml(user, isMe);
   const presence = isMe ? { online: true, known: true, label: 'online' } : presenceOf(user);
 
-  // Banner: the user's image, or a neutral wash of the chosen accent color
+  // Normalize legacy tab ids cleanly
+  const normalizedTab = subTab === 'playlists' || subTab === 'avaliados' ? 'musicas'
+    : subTab === 'salvos' ? 'posts'
+    : subTab;
+
+  const handleDisplay = user.handle || `@${(user.name || 'usuario').toLowerCase().replace(/\s+/g, '')}`;
+
+  // Banner: the user's image, or a subtle dark tint
   const bannerStyle = user.bannerUrl && cssUrl(user.bannerUrl)
     ? `background-image:url(${cssUrl(user.bannerUrl)});background-size:cover;background-position:center;`
-    : `background:linear-gradient(135deg, var(--accent-soft), var(--surface));`;
+    : `background:linear-gradient(135deg, color-mix(in srgb, var(--accent) 18%, var(--surface)), var(--surface));`;
 
   const avatarMarkup = avatarInner(user.avatar, user.name);
 
@@ -96,46 +777,77 @@ export function renderProfileView(container, targetUserId, subTab = 'posts') {
       </div>
       ${isMe ? `
         <div class="avatar-edit-overlay">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
         </div>` : ''}
     </div>`;
 
+  const menuItemsHtml = isMe ? `
+    <button type="button" class="profile-menu-item" onclick="window._closeProfileMenu();window._openProfileEdit()">${ICONS.edit}<span>Editar perfil</span></button>
+    <button type="button" class="profile-menu-item" onclick="window._closeProfileMenu();window._openWallEditor()">${ICONS.gridEdit}<span>Editar mural</span></button>
+    ${user.handle ? `<button type="button" class="profile-menu-item" onclick="window._closeProfileMenu();window._copyProfileLink(${jsArg(user.handle)})">${ICONS.share}<span>Copiar link</span></button>` : ''}
+    <button type="button" class="profile-menu-item" onclick="window._closeProfileMenu();window._openMeSheet ? window._openMeSheet() : window._openDisplayModal?.()">${ICONS.gear}<span>Configurações</span></button>
+  ` : `
+    ${user.handle ? `<button type="button" class="profile-menu-item" onclick="window._closeProfileMenu();window._copyProfileLink(${jsArg(user.handle)})">${ICONS.share}<span>Copiar link</span></button>` : ''}
+    <button type="button" class="profile-menu-item" onclick="window._closeProfileMenu();window._compareFromProfile(${jsArg(user.id)})">${ICONS.compare}<span>Comparar desafios</span></button>
+    ${following ? `<button type="button" class="profile-menu-item" onclick="window._closeProfileMenu();window._openDMWith(${jsArg(user.id)})">${ICONS.chat}<span>Enviar mensagem</span></button>` : ''}
+  `;
+
   container.innerHTML = `
-    <div class="profile-wrap">
-      <div class="profile-banner" style="${bannerStyle}"${!isMe && user.bannerUrl && safeUrl(user.bannerUrl) ? ` data-zoom-src="${esc(safeUrl(user.bannerUrl))}" role="button" tabindex="0" aria-label="Ver banner maior"` : ''}>
-        ${isMe ? `<button class="btn-edit-banner" onclick="window._editBanner()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg> Alterar banner</button>` : ''}
+    <div class="profile-wrap profile-equals">
+      <!-- EQUALS Top Bar: < | @username + badge | ••• -->
+      <header class="profile-topbar">
+        <button type="button" class="profile-topbar-btn" onclick="window._profileGoBack()" aria-label="Voltar" title="Voltar">
+          ${ICONS.chevronLeft}
+        </button>
+        <div class="profile-topbar-center">
+          <span class="profile-topbar-handle">${esc(handleDisplay)}</span>${adminBadge(user.id)}
+        </div>
+        <div class="profile-topbar-menu-wrap">
+          <button type="button" class="profile-topbar-btn" id="profile-topbar-menu-btn" onclick="window._toggleProfileMenu(event)"
+            aria-label="Opções do perfil" aria-haspopup="menu" aria-expanded="false" title="Mais opções">
+            ${ICONS.dotsHorizontal}
+          </button>
+          <div class="profile-topbar-dropdown" id="profile-topbar-menu" role="menu" hidden>
+            ${menuItemsHtml}
+          </div>
+        </div>
+      </header>
+
+      <!-- Clickable Banner (no giant button) -->
+      <div class="profile-banner${isMe ? ' is-editable' : ''}" style="${bannerStyle}"${isMe
+        ? ' onclick="window._editBanner()" role="button" tabindex="0" aria-label="Alterar banner do perfil" title="Toque para alterar o banner" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();window._editBanner();}"'
+        : (user.bannerUrl && safeUrl(user.bannerUrl) ? ` data-zoom-src="${esc(safeUrl(user.bannerUrl))}" role="button" tabindex="0" aria-label="Ver banner maior"` : '')}>
       </div>
+
+      <!-- Compact Profile Summary -->
       <div class="profile-info-card">
         <div class="profile-top-row">
           ${avatarHtml}
           <div class="profile-action-row">
             ${user.handle ? `
-              <button class="doodle-btn doodle-btn-ghost doodle-btn-sm" onclick="window._copyProfileLink(${jsArg(user.handle)})"
+              <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm profile-icon-action" onclick="window._copyProfileLink(${jsArg(user.handle)}, this)"
                 title="Copiar link do perfil" aria-label="Copiar link do perfil">${ICONS.share}</button>` : ''}
             ${!isMe ? `
-              <button class="doodle-btn doodle-btn-follow${following ? ' following' : ''}" id="follow-btn-${user.id}" data-follow-id="${user.id}"
+              <button type="button" class="doodle-btn doodle-btn-follow${following ? ' following' : ''}" id="follow-btn-${user.id}" data-follow-id="${user.id}"
                 onclick="window._toggleFollow('${user.id}')">
                 ${following ? 'Seguindo' : 'Seguir'}
               </button>
-              <button class="doodle-btn doodle-btn-ghost doodle-btn-sm" data-dm-id="${user.id}" onclick="window._openDMWith('${user.id}')"
+              <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm profile-icon-action" data-dm-id="${user.id}" onclick="window._openDMWith('${user.id}')"
                 title="Mandar mensagem" aria-label="Mandar mensagem"${following ? '' : ' hidden'}>
                 ${ICONS.chat}
               </button>
-              <button class="doodle-btn doodle-btn-ghost doodle-btn-sm profile-compare-btn" onclick="window._compareFromProfile('${user.id}')"
+              <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm profile-compare-btn" onclick="window._compareFromProfile('${user.id}')"
                 title="Comparar desafios" aria-label="Comparar desafios">${ICONS.compare}<span>Comparar</span></button>
             ` : `
-              <button class="doodle-btn doodle-btn-secondary doodle-btn-sm" onclick="window._openProfileEdit()">
-                ${ICONS.edit} Editar
-              </button>
-              <button class="doodle-btn doodle-btn-ghost doodle-btn-sm profile-menu-btn" onclick="window._openMeSheet()"
-                aria-label="Mais: playlists, exibição, conta e sair" aria-haspopup="dialog">${ICONS.gear}</button>
+              <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm profile-icon-action profile-menu-btn" onclick="window._openMeSheet()"
+                title="Configurações" aria-label="Configurações: playlists, exibição, conta e sair" aria-haspopup="dialog">${ICONS.gear}</button>
             `}
           </div>
         </div>
+
         <div class="profile-details">
           <div class="profile-identity">
-            <div class="profile-name">${esc(user.name)}${adminBadge(user.id)}</div>
-            <div class="profile-handle">${esc(user.handle || '@' + user.name.toLowerCase())}
+            <div class="profile-name">${esc(user.name)}${adminBadge(user.id)}
               ${presence.known ? `<span class="profile-presence${presence.online ? ' online' : ''}"><i aria-hidden="true"></i>${esc(presence.online ? 'Online' : presence.label.replace(/^visto/, 'Visto'))}</span>` : ''}
             </div>
           </div>
@@ -151,49 +863,149 @@ export function renderProfileView(container, targetUserId, subTab = 'posts') {
           ${user.bio ? `<div class="profile-bio" style="${bioFontStyle(user.bioFont)}">${esc(user.bio)}</div>` : ''}
           ${buildSocialsHtml(user, isMe)}
         </div>
-        ${featuredHtml}
-        ${topArtistsHtml}
-        ${buildShowcaseHtml(user, isMe)}
-        <div class="profile-subtabs">
-          <button class="profile-subtab-btn active" data-profile-tab="posts" onclick="window._switchProfileTab('posts', this)">Posts</button>
-          <button class="profile-subtab-btn" data-profile-tab="playlists" onclick="window._switchProfileTab('playlists', this)">Playlists</button>
-          <button class="profile-subtab-btn" data-profile-tab="avaliados" onclick="window._switchProfileTab('avaliados', this)">Avaliados</button>
-          ${isMe ? `<button class="profile-subtab-btn" data-profile-tab="salvos" onclick="window._switchProfileTab('salvos', this)">Salvos</button>` : ''}
+
+        <!-- 4 Icon Tabs (Mural, Posts/Reviews, Respostas/Reposts, Músicas/Playlists) -->
+        <div class="profile-subtabs profile-icon-tabs" role="tablist" aria-label="Seções do perfil">
+          <button type="button" role="tab" class="profile-subtab-btn active" data-profile-tab="mural"
+            aria-label="Mural (Vinyl Wall)" title="Mural" aria-selected="true"
+            onclick="window._switchProfileTab('mural', this)">${ICONS.vinylWall}</button>
+          <button type="button" role="tab" class="profile-subtab-btn" data-profile-tab="posts"
+            aria-label="Posts e Reviews" title="Posts e Reviews" aria-selected="false"
+            onclick="window._switchProfileTab('posts', this)">${ICONS.feed}</button>
+          <button type="button" role="tab" class="profile-subtab-btn" data-profile-tab="respostas"
+            aria-label="Respostas e Reposts" title="Respostas e Reposts" aria-selected="false"
+            onclick="window._switchProfileTab('respostas', this)">${ICONS.repost}</button>
+          <button type="button" role="tab" class="profile-subtab-btn" data-profile-tab="musicas"
+            aria-label="Músicas e Playlists" title="Músicas e Playlists" aria-selected="false"
+            onclick="window._switchProfileTab('musicas', this)">${ICONS.disc}</button>
         </div>
       </div>
 
       <!-- Sub-tab content -->
-      <div id="profile-tab-posts"     class="profile-subtab-content" style="margin-top:10px;"></div>
-      <div id="profile-tab-playlists" class="profile-subtab-content" style="display:none;margin-top:10px;"></div>
-      <div id="profile-tab-avaliados" class="profile-subtab-content" style="display:none;margin-top:10px;"></div>
-      ${isMe ? `<div id="profile-tab-salvos" class="profile-subtab-content" style="display:none;margin-top:10px;"></div>` : ''}
+      <div id="profile-tab-mural"     class="profile-subtab-content"></div>
+      <div id="profile-tab-posts"     class="profile-subtab-content" style="display:none;"></div>
+      <div id="profile-tab-respostas" class="profile-subtab-content" style="display:none;"></div>
+      <div id="profile-tab-musicas"   class="profile-subtab-content" style="display:none;"></div>
     </div>`;
 
-  // A redraw opens on the sub-tab that was showing (an unknown one, e.g. "Salvos" on someone else: Posts)
-  const shownTab = container.querySelector(`.profile-subtab-btn[data-profile-tab="${subTab}"]`) ? subTab : 'posts';
-  if (shownTab !== 'posts') {
-    container.querySelectorAll('.profile-subtab-btn').forEach(b => b.classList.toggle('active', b.dataset.profileTab === shownTab));
+  // Topbar ••• menu handlers (with smooth exit transition)
+  window._closeProfileMenu = () => {
+    const m = document.getElementById('profile-topbar-menu');
+    const b = document.getElementById('profile-topbar-menu-btn');
+    if (b) b.setAttribute('aria-expanded', 'false');
+    if (!m || m.hidden) return;
+    if (reducedMotion()) { m.hidden = true; m.classList.remove('open'); return; }
+    m.classList.remove('open');
+    transitionExit(m, {
+      to: { opacity: 0, transform: 'translate3d(0, -6px, 0) scale(0.96)' },
+      duration: 130,
+      onDone: () => { if (!m.classList.contains('open')) m.hidden = true; }
+    });
+  };
+  window._toggleProfileMenu = (e) => {
+    e?.stopPropagation?.();
+    const m = document.getElementById('profile-topbar-menu');
+    const b = document.getElementById('profile-topbar-menu-btn');
+    if (!m) return;
+    const willOpen = m.hidden || !m.classList.contains('open');
+    if (!willOpen) { window._closeProfileMenu(); return; }
+    m.getAnimations?.().forEach(a => a.cancel());
+    m.hidden = false;
+    m.classList.add('open');
+    if (b) b.setAttribute('aria-expanded', 'true');
+    if (!reducedMotion()) {
+      animateSpring(m, [
+        { opacity: 0, transform: 'translate3d(0, -6px, 0) scale(0.96)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
+      ], 'snappy');
+    }
+  };
+  if (!window._profileMenuDocListener) {
+    window._profileMenuDocListener = true;
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest?.('.profile-topbar-menu-wrap')) window._closeProfileMenu?.();
+    });
+  }
+
+  // Open on the preserved sub-tab (default: mural)
+  const shownTab = container.querySelector(`.profile-subtab-btn[data-profile-tab="${normalizedTab}"]`) ? normalizedTab : 'mural';
+  if (shownTab !== 'mural') {
+    container.querySelectorAll('.profile-subtab-btn').forEach(b => {
+      const on = b.dataset.profileTab === shownTab;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
     container.querySelectorAll('.profile-subtab-content').forEach(c => { c.style.display = c.id === `profile-tab-${shownTab}` ? 'block' : 'none'; });
   }
-  mountTabIndicator(container.querySelector('.profile-subtabs'));
+  mountTabIndicator(container.querySelector('.profile-subtabs'), { key: 'profile-tabs' });
 
-  // Swap initial placeholders for real artist photos (async; cached afterwards)
-  hydrateArtistImages(container, user.id);
-
-  loadProfileTab(shownTab, user.id);
-
-
+  loadProfileTab(shownTab, user.id, { initialSub: subTab });
 
   window._switchProfileTab = (tabId, btn) => {
     const buttons = [...document.querySelectorAll('.profile-subtab-btn')];
-    const direction = tabDirection(buttons.findIndex(b => b.classList.contains('active')), buttons.indexOf(btn));
-    buttons.forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.profile-subtab-content').forEach(c => c.style.display = 'none');
+    const prevBtn = buttons.find(b => b.classList.contains('active'));
+    if (prevBtn === btn) return;
+    const prevTabId = prevBtn?.dataset.profileTab;
+    const direction = tabDirection(buttons.indexOf(prevBtn), buttons.indexOf(btn));
+    buttons.forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
     btn.classList.add('active');
-    const el = document.getElementById(`profile-tab-${tabId}`);
-    if (el) el.style.display = 'block';
-    loadProfileTab(tabId, user.id);
-    animatePanel(el, direction);
+    btn.setAttribute('aria-selected', 'true');
+    const outEl = prevTabId ? document.getElementById(`profile-tab-${prevTabId}`) : null;
+    const inEl = document.getElementById(`profile-tab-${tabId}`);
+    // Ensure any other stray panels are hidden cleanly
+    document.querySelectorAll('.profile-subtab-content').forEach(c => {
+      if (c !== outEl && c !== inEl) {
+        c.getAnimations?.().forEach(a => a.cancel());
+        c.style.display = 'none';
+      }
+    });
+    swapPanels(outEl, inEl, {
+      direction,
+      onBeforeEnter: () => loadProfileTab(tabId, user.id)
+    });
+  };
+
+  window._toggleWallEditMode = (force) => {
+    vinylEditMode = typeof force === 'boolean' ? force : !vinylEditMode;
+    const muralEl = document.getElementById('profile-tab-mural');
+    const u = Storage.getActiveUser();
+    if (muralEl && u && u.id === user.id) renderVinylWall(muralEl, u, true);
+  };
+
+  window._vwRemoveAt = (idx) => {
+    const muralEl = document.getElementById('profile-tab-mural');
+    const grid = muralEl?.querySelector('.vinyl-wall-grid');
+    const blocks = ensureMaterializedWall();
+    if (idx < 0 || idx >= blocks.length) return;
+    blocks.splice(idx, 1);
+    Storage.setVinylWall(blocks);
+    const u = Storage.getActiveUser();
+    if (muralEl && u) {
+      if (grid) {
+        flipMasonry(grid, () => {
+          const { count, left, right } = buildMasonryColumnsHtml(blocks, u, true, true);
+          if (!count) { renderVinylWall(muralEl, u, true); return; }
+          const cols = grid.querySelectorAll('.vinyl-wall-col');
+          if (cols[0]) cols[0].innerHTML = left.join('');
+          if (cols[1]) cols[1].innerHTML = right.join('');
+        });
+        hydrateArtistImages(grid, u.id);
+        hydrateVinylWallTints(grid);
+      } else {
+        renderVinylWall(muralEl, u, true);
+      }
+    }
+    showToast('Bloco removido do mural.');
+  };
+
+  window._openWallAddModal = () => renderWallAddModal();
+
+  window._openWallEditor = () => {
+    const muralBtn = container.querySelector('.profile-subtab-btn[data-profile-tab="mural"]');
+    if (muralBtn && !muralBtn.classList.contains('active')) {
+      window._switchProfileTab('mural', muralBtn);
+    }
+    window._toggleWallEditMode(true);
   };
 }
 
@@ -356,121 +1168,612 @@ export async function hydrateArtistImages(root, userId) {
 }
 
 
-function loadProfileTab(tabId, userId) {
+function renderPlaylistsGridHtml(userPlaylists, isMe) {
+  if (!userPlaylists.length) {
+    return `
+      <div class="empty-state" style="padding:36px 20px;text-align:center;">
+        <div style="font-size:2rem;color:var(--purple-light);margin-bottom:8px;display:flex;justify-content:center;">${ICONS.playlist}</div>
+        <div class="empty-state-title" style="font-size:var(--fs-name);margin-bottom:6px;">Nenhuma playlist criada</div>
+        <p style="font-size:var(--fs-detail);color:var(--muted);margin-bottom:14px;">${isMe ? 'Crie suas próprias playlists de músicas e compartilhe com a comunidade.' : 'Este usuário ainda não criou nenhuma playlist.'}</p>
+        ${isMe ? `
+          <button class="doodle-btn doodle-btn-primary doodle-btn-sm" onclick="window.switchTab('playlists');window._openCreatePlaylistModal();">
+            ${ICONS.plus} Criar Playlist
+          </button>` : ''}
+      </div>`;
+  }
+
+  return `
+    <div class="profile-playlists-grid">
+      ${userPlaylists.map(pl => {
+        const songs = pl.songs || [];
+        const songsWithArt = songs.filter(s => !!s.artwork);
+        let coverHtml = '';
+        if (pl.coverUrl) {
+          coverHtml = `<img src="${safeUrl(pl.coverUrl)}" alt="${esc(pl.title)}" style="width:100%;height:100%;object-fit:cover;">`;
+        } else if (songsWithArt.length >= 4) {
+          coverHtml = `
+            <div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;width:100%;height:100%;">
+              <img alt="" src="${safeUrl(songsWithArt[0].artwork)}" style="width:100%;height:100%;object-fit:cover;">
+              <img alt="" src="${safeUrl(songsWithArt[1].artwork)}" style="width:100%;height:100%;object-fit:cover;">
+              <img alt="" src="${safeUrl(songsWithArt[2].artwork)}" style="width:100%;height:100%;object-fit:cover;">
+              <img alt="" src="${safeUrl(songsWithArt[3].artwork)}" style="width:100%;height:100%;object-fit:cover;">
+            </div>`;
+        } else if (songsWithArt.length > 0) {
+          coverHtml = `<img alt="" src="${safeUrl(songsWithArt[0].artwork)}" style="width:100%;height:100%;object-fit:cover;">`;
+        } else {
+          coverHtml = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--hover),var(--surface));color:var(--purple-light);font-size:1.8rem;">${ICONS.playlist}</div>`;
+        }
+
+        return `
+          <div class="profile-playlist-card" onclick="window._goToSharedPlaylist('${pl.id}')">
+            <div class="profile-playlist-cover">
+              ${coverHtml}
+              ${songs.length > 0 ? `
+                <button type="button" class="vw-play-btn profile-playlist-play" title="Tocar Playlist" aria-label="Tocar ${esc(pl.title)}" onclick="event.stopPropagation();window._playEntirePlaylist('${pl.id}')">
+                  ${ICONS.play}
+                </button>` : ''}
+            </div>
+            <div class="profile-playlist-body">
+              <div class="profile-playlist-title">${esc(pl.title)}</div>
+              ${pl.description ? `<div class="profile-playlist-desc">${esc(pl.description)}</div>` : ''}
+              <div class="profile-playlist-meta">
+                <span>${songs.length} ${songs.length === 1 ? 'música' : 'músicas'}</span>
+                <span>${esc(pl.createdAt || '')}</span>
+              </div>
+            </div>
+          </div>`;
+      }).join('')}
+    </div>`;
+}
+
+function loadProfileTab(tabId, userId, opts = {}) {
   const el = document.getElementById(`profile-tab-${tabId}`);
   if (!el) return;
 
   const activeUser = Storage.getActiveUser();
   const isMe = userId === activeUser.id;
   const user = Storage.getUserById(userId);
+  if (!user) return;
+
+  if (tabId === 'mural') {
+    renderVinylWall(el, user, isMe);
+    return;
+  }
 
   if (tabId === 'posts') {
-    const allPosts = Storage.getFeedPosts('all');
-    const pinnedId = user?.pinnedPostId;
+    let mode = opts.initialSub === 'salvos' && isMe ? 'salvos' : (el.dataset.postsMode || 'posts');
+    const drawPosts = () => {
+      el.dataset.postsMode = mode;
+      const pillBar = isMe ? `
+        <div class="profile-subfilter-bar">
+          <button type="button" class="pill-btn${mode === 'posts' ? ' active' : ''}" data-posts-mode="posts">Posts e Reviews</button>
+          <button type="button" class="pill-btn${mode === 'salvos' ? ' active' : ''}" data-posts-mode="salvos">Salvos</button>
+        </div>` : '';
 
-    const userPosts = [];
-    allPosts.forEach(p => {
-      const isAuthor = p.authorId === userId;
-      const isUserRepost = Array.isArray(p.reposts) && p.reposts.includes(userId);
-      if (isAuthor) {
-        userPosts.push(p);
-      } else if (isUserRepost) {
-        userPosts.push({
-          ...p,
-          isRepost: true,
-          reposterName: isMe ? 'Você' : (user?.name || 'Alguém')
-        });
+      if (mode === 'salvos' && isMe) {
+        const saved = Storage.getUserBookmarkedPosts();
+        el.innerHTML = `${pillBar}${saved.length
+          ? `<div class="feed-posts-list">${saved.map(p => renderPostCard(p, { isMyProfile: isMe })).join('')}</div>`
+          : `<div class="empty-state"><div class="empty-state-title">Nada salvo ainda</div></div>`}`;
+      } else {
+        const allPosts = Storage.getFeedPosts('all');
+        const pinnedId = user.pinnedPostId;
+        const userPosts = allPosts.filter(p => p.authorId === userId);
+        const sorted = [...userPosts].sort((a, b) => (a.id === pinnedId ? -1 : b.id === pinnedId ? 1 : 0));
+        el.innerHTML = `${pillBar}${sorted.length
+          ? `<div class="feed-posts-list">${sorted.map(p => renderPostCard(p, { isMyProfile: isMe })).join('')}</div>`
+          : `<div class="empty-state"><div class="empty-state-title">Sem posts ainda</div></div>`}`;
       }
+
+      el.querySelectorAll('[data-posts-mode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          mode = btn.dataset.postsMode;
+          drawPosts();
+        });
+      });
+    };
+    drawPosts();
+    return;
+  }
+
+  if (tabId === 'respostas') {
+    const allPosts = Storage.getFeedPosts('all');
+    const reposts = allPosts
+      .filter(p => Array.isArray(p.reposts) && p.reposts.includes(userId))
+      .map(p => ({ ...p, isRepost: true, reposterName: isMe ? 'Você' : (user.name || 'Alguém') }));
+
+    const replies = [];
+    allPosts.forEach(p => {
+      (p.comments || []).forEach(c => {
+        if (c.authorId === userId) {
+          const parentAuthor = Storage.getUserById(p.authorId);
+          replies.push({ comment: c, post: p, parentAuthor });
+        }
+      });
     });
 
-    if (!userPosts.length) {
-      el.innerHTML = `<div class="empty-state"><div class="empty-state-title">Sem posts ainda</div></div>`;
-      return;
-    }
+    let filter = el.dataset.respFilter || 'tudo';
+    const drawResp = () => {
+      el.dataset.respFilter = filter;
+      const showReposts = filter === 'tudo' || filter === 'reposts';
+      const showReplies = filter === 'tudo' || filter === 'respostas';
 
-    // Sort: pinned first
-    const sorted = [...userPosts].sort((a, b) => {
-      if (a.id === pinnedId) return -1;
-      if (b.id === pinnedId) return  1;
-      return 0;
-    });
+      const pillBar = (reposts.length && replies.length) ? `
+        <div class="profile-subfilter-bar">
+          <button type="button" class="pill-btn${filter === 'tudo' ? ' active' : ''}" data-resp-filter="tudo">Tudo</button>
+          <button type="button" class="pill-btn${filter === 'reposts' ? ' active' : ''}" data-resp-filter="reposts">Reposts (${reposts.length})</button>
+          <button type="button" class="pill-btn${filter === 'respostas' ? ' active' : ''}" data-resp-filter="respostas">Respostas (${replies.length})</button>
+        </div>` : '';
 
-    el.innerHTML = `<div class="feed-posts-list">${sorted.map(p => renderPostCard(p, { isMyProfile: isMe })).join('')}</div>`;
+      const repliesHtml = showReplies && replies.length ? `
+        <div class="profile-replies-list">
+          ${replies.map(({ comment: c, post: p, parentAuthor }) => `
+            <article class="profile-reply-item" role="button" tabindex="0" onclick="window._openPostView(${jsArg(p.id)})"
+              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window._openPostView(${jsArg(p.id)});}">
+              <div class="profile-reply-context">
+                Respondendo a <strong>${esc(parentAuthor?.handle || parentAuthor?.name || 'alguém')}</strong>
+                ${p.text ? ` · “${esc(p.text.slice(0, 64))}${p.text.length > 64 ? '…' : ''}”` : ''}
+              </div>
+              <div class="profile-reply-body">${esc(c.text || (c.song ? `🎵 ${c.song.title}` : c.gifUrl ? 'GIF' : 'Imagem'))}</div>
+              <div class="profile-reply-meta">${esc(c.createdAt || '')}</div>
+            </article>`).join('')}
+        </div>` : '';
 
-  } else if (tabId === 'playlists') {
+      const repostsHtml = showReposts && reposts.length
+        ? `<div class="feed-posts-list">${reposts.map(p => renderPostCard(p, { isMyProfile: isMe })).join('')}</div>`
+        : '';
+
+      const combined = `${repostsHtml}${repliesHtml}`;
+      el.innerHTML = `${pillBar}${combined || `<div class="empty-state"><div class="empty-state-title">Sem respostas ou reposts ainda</div></div>`}`;
+
+      el.querySelectorAll('[data-resp-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          filter = btn.dataset.respFilter;
+          drawResp();
+        });
+      });
+    };
+    drawResp();
+    return;
+  }
+
+  if (tabId === 'musicas') {
     const allPlaylists = Storage.getAllPlaylists ? Storage.getAllPlaylists() : [];
     const userPlaylists = allPlaylists.filter(p => p.authorId === userId);
-
-    if (!userPlaylists.length) {
-      el.innerHTML = `
-        <div class="empty-state" style="padding:40px 20px;text-align:center;">
-          <div style="font-size:2rem;color:var(--purple-light);margin-bottom:8px;display:flex;justify-content:center;">${ICONS.playlist}</div>
-          <div class="empty-state-title" style="font-size:var(--fs-name);margin-bottom:6px;">Nenhuma playlist criada</div>
-          <p style="font-size:var(--fs-detail);color:var(--muted);margin-bottom:14px;">${isMe ? 'Crie suas próprias playlists de músicas e compartilhe com a comunidade.' : 'Este usuário ainda não criou nenhuma playlist.'}</p>
-          ${isMe ? `
-            <button class="doodle-btn doodle-btn-primary doodle-btn-sm" onclick="window.switchTab('playlists');window._openCreatePlaylistModal();">
-              ${ICONS.plus} Criar Playlist
-            </button>` : ''}
-        </div>`;
-      return;
-    }
+    let sub = opts.initialSub === 'playlists' ? 'playlists' : (el.dataset.musicSub || 'avaliados');
 
     el.innerHTML = `
-      <div class="profile-playlists-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;padding:10px 0;">
-        ${userPlaylists.map(pl => {
-          const songs = pl.songs || [];
-          const songsWithArt = songs.filter(s => !!s.artwork);
-          let coverHtml = '';
-          if (pl.coverUrl) {
-            coverHtml = `<img src="${safeUrl(pl.coverUrl)}" alt="${esc(pl.title)}" style="width:100%;height:100%;object-fit:cover;">`;
-          } else if (songsWithArt.length >= 4) {
-            coverHtml = `
-              <div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;width:100%;height:100%;">
-                <img alt="" src="${safeUrl(songsWithArt[0].artwork)}" style="width:100%;height:100%;object-fit:cover;">
-                <img alt="" src="${safeUrl(songsWithArt[1].artwork)}" style="width:100%;height:100%;object-fit:cover;">
-                <img alt="" src="${safeUrl(songsWithArt[2].artwork)}" style="width:100%;height:100%;object-fit:cover;">
-                <img alt="" src="${safeUrl(songsWithArt[3].artwork)}" style="width:100%;height:100%;object-fit:cover;">
-              </div>`;
-          } else if (songsWithArt.length > 0) {
-            coverHtml = `<img alt="" src="${safeUrl(songsWithArt[0].artwork)}" style="width:100%;height:100%;object-fit:cover;">`;
-          } else {
-            coverHtml = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--hover),var(--surface));color:var(--purple-light);font-size:1.8rem;">${ICONS.playlist}</div>`;
-          }
+      <div class="profile-subfilter-bar profile-subfilter-centered">
+        <button type="button" class="pill-btn${sub === 'avaliados' ? ' active' : ''}" data-music-sub="avaliados">Avaliados</button>
+        <button type="button" class="pill-btn${sub === 'playlists' ? ' active' : ''}" data-music-sub="playlists">Playlists${userPlaylists.length ? ` (${userPlaylists.length})` : ''}</button>
+      </div>
+      <div id="profile-music-sub-host" class="profile-music-sub-host"></div>`;
 
-          return `
-            <div class="profile-playlist-card" onclick="window._goToSharedPlaylist('${pl.id}')" style="background:var(--bg-card);border:1px solid var(--border-accent);border-radius:12px;overflow:hidden;cursor:pointer;transition:transform 0.2s ease, border-color 0.2s ease;display:flex;flex-direction:column;">
-              <div style="aspect-ratio:1;width:100%;background:#000;position:relative;overflow:hidden;">
-                ${coverHtml}
-                ${songs.length > 0 ? `
-                  <button class="doodle-btn doodle-btn-primary doodle-btn-sm" style="position:absolute;bottom:8px;right:8px;border-radius:50%;width:34px;height:34px;padding:0;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,0.6);" title="Tocar Playlist" onclick="event.stopPropagation();window._playEntirePlaylist('${pl.id}')">
-                    ${ICONS.play}
-                  </button>` : ''}
-              </div>
-              <div style="padding:10px 12px;flex:1;display:flex;flex-direction:column;justify-content:space-between;">
-                <div>
-                  <div style="font-size:var(--fs-detail);font-weight:800;color:var(--white);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(pl.title)}</div>
-                  ${pl.description ? `<div style="font-size:var(--fs-detail);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;">${esc(pl.description)}</div>` : ''}
-                </div>
-                <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;font-size:var(--fs-detail);color:var(--purple-light);font-weight:800;">
-                  <span>${songs.length} ${songs.length === 1 ? 'música' : 'músicas'}</span>
-                  <span style="color:var(--muted);font-weight:normal;">${esc(pl.createdAt || '')}</span>
-                </div>
-              </div>
-            </div>`;
-        }).join('')}
-      </div>`;
+    const subBar = el.querySelector('.profile-subfilter-bar');
+    const host = el.querySelector('#profile-music-sub-host');
+    mountTabIndicator(subBar, { key: 'profile-music-sub', variant: 'pill' });
 
-  } else if (tabId === 'avaliados') {
-    renderRatingsList(el, userId);
-  } else if (tabId === 'salvos' && isMe) {
-    const saved = Storage.getUserBookmarkedPosts();
-    if (!saved.length) {
-      el.innerHTML = `<div class="empty-state"><div class="empty-state-title">Nada salvo ainda</div></div>`;
-      return;
-    }
-    el.innerHTML = `<div class="feed-posts-list">${saved.map(p => renderPostCard(p, { isMyProfile: isMe })).join('')}</div>`;
+    const renderSubContent = (direction = 0) => {
+      el.dataset.musicSub = sub;
+      delete host.dataset.ratingsInit;
+      if (sub === 'playlists') {
+        host.innerHTML = renderPlaylistsGridHtml(userPlaylists, isMe);
+      } else {
+        renderRatingsList(host, userId);
+      }
+      if (direction) animatePanel(host, direction);
+    };
+
+    renderSubContent(0);
+
+    const buttons = [...subBar.querySelectorAll('[data-music-sub]')];
+    buttons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextSub = btn.dataset.musicSub;
+        if (nextSub === sub) return;
+        const fromIdx = buttons.findIndex(b => b.classList.contains('active'));
+        const toIdx = buttons.indexOf(btn);
+        buttons.forEach(b => b.classList.toggle('active', b === btn));
+        sub = nextSub;
+        renderSubContent(tabDirection(fromIdx, toIdx));
+      });
+    });
   }
 }
+
+// ──────────────────────────────────────────
+// VINYL WALL EDITOR MODAL (⊞ Editar)
+// ──────────────────────────────────────────
+
+function compressWallImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const maxDim = 760;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.84));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+const VW_GIPHY_KEY = 'sXpGFDGZs0Dv1mmNFvYaGUvYwKX0PWIh';
+const VW_FALLBACK_GIFS = [
+  { title: 'Disco de Vinil', url: 'https://media.giphy.com/media/ule4akeEDWA0g/giphy.gif' },
+  { title: 'Gato Dançando', url: 'https://media.giphy.com/media/Q5Ra0QQUpPYdlFmFrj/200.gif' },
+  { title: 'Vibing Music', url: 'https://media.giphy.com/media/zU7nqukycyxBm/200.gif' },
+  { title: 'Fones Ouvindo', url: 'https://media.giphy.com/media/l41lI4bYmcsPJX9G8/giphy.gif' },
+  { title: 'Dança Disco', url: 'https://media.giphy.com/media/blSTtZehjAZ8I/200.gif' },
+  { title: 'Guitarra Rock', url: 'https://media.giphy.com/media/sBikoeGRyOrK0/200.gif' },
+];
+
+let pendingReviewTrack = null;
+let vinylTrackPickPurpose = 'music'; // 'music' | 'review'
+
+export function renderWallAddModal(initialCategory = 'artista') {
+  const modal = document.getElementById('vinyl-wall-modal');
+  if (!modal) return;
+  const user = Storage.getActiveUser();
+  if (!user) return;
+
+  const titleEl = modal.querySelector('.modal-header h3');
+  if (titleEl) titleEl.textContent = 'Adicionar ao Mural';
+
+  let category = initialCategory;
+  let artistResults = [];
+  let artistTimer = 0;
+  let gifTimer = 0;
+  let reviewScore = 4.5;
+
+  const appendBlock = (block, msg) => {
+    const blocks = ensureMaterializedWall();
+    if (blocks.length >= 16) {
+      showToast('Mural cheio (máx. 16 blocos). Remova um antes de adicionar.');
+      return false;
+    }
+    blocks.unshift(block);
+    Storage.setVinylWall(blocks);
+    const muralEl = document.getElementById('profile-tab-mural');
+    const u = Storage.getActiveUser();
+    if (muralEl && u) renderVinylWall(muralEl, u, true);
+    if (msg) showToast(msg);
+    closeModal('vinyl-wall-modal');
+    return true;
+  };
+
+  window._onVinylWallTrackPicked = (track) => {
+    if (vinylTrackPickPurpose === 'review') {
+      vinylTrackPickPurpose = 'music';
+      pendingReviewTrack = track;
+      renderWallAddModal('review');
+      return;
+    }
+    const blocks = ensureMaterializedWall();
+    if (blocks.length >= 16) { showToast('Mural cheio (máx. 16 blocos).'); return; }
+    blocks.unshift({
+      id: `vw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'music',
+      track,
+      size: blocks.length % 2 === 0 ? 'tall' : 'compact',
+    });
+    Storage.setVinylWall(blocks);
+    const muralEl = document.getElementById('profile-tab-mural');
+    const u = Storage.getActiveUser();
+    if (muralEl && u) renderVinylWall(muralEl, u, true);
+    showToast(`Adicionado ao mural: ${track.title}`);
+  };
+
+  const CATEGORIES = [
+    ['artista', 'Artista', ICONS.profile],
+    ['musica',  'Música',  ICONS.disc],
+    ['review',  'Review',  ICONS.star],
+    ['foto',    'Foto',    ICONS.image],
+    ['gif',     'GIF',     ICONS.sparkles],
+  ];
+
+  const drawBody = () => {
+    const body = modal.querySelector('.modal-body');
+    if (!body) return;
+
+    const tabsHtml = `
+      <div class="vw-add-tabs" role="tablist" aria-label="Tipo de bloco">
+        ${CATEGORIES.map(([id, label, icon]) => `
+          <button type="button" role="tab" class="vw-add-tab${category === id ? ' active' : ''}"
+            aria-selected="${category === id}" onclick="window._vwSetAddCat('${id}')">
+            ${icon}<span>${label}</span>
+          </button>`).join('')}
+      </div>`;
+
+    let panelHtml = '';
+
+    if (category === 'artista') {
+      const hasTopCard = resolveVinylWallBlocks(Storage.getActiveUser(), true).some(b => b.type === 'artists');
+      panelHtml = `
+        <div class="vw-add-panel">
+          <div class="vw-add-search-row">
+            <input id="vw-artist-search" class="doodle-input" type="search" placeholder="Buscar artista (ex: Frank Ocean, Björk...)" autocomplete="off">
+          </div>
+          ${!hasTopCard ? `
+            <button type="button" class="doodle-btn doodle-btn-secondary doodle-btn-sm vw-add-full-btn" onclick="window._vwAddTopArtistsCard()">
+              ${ICONS.crown}<span>Adicionar card “Top Artistas”</span>
+            </button>` : ''}
+          <div id="vw-artist-results" class="vw-add-results">
+            <div class="vw-add-hint">Digite o nome de um artista para adicionar o card ao mural.</div>
+          </div>
+        </div>`;
+    } else if (category === 'musica') {
+      panelHtml = `
+        <div class="vw-add-panel vw-add-music-panel">
+          <p class="vw-add-hint">Escolha qualquer música ou álbum do catálogo para adicionar como card colorido no seu mural.</p>
+          <button type="button" class="doodle-btn doodle-btn-primary vw-add-full-btn" onclick="window._vwPickMusicBlock()">
+            ${ICONS.search}<span>Buscar Música ou Álbum</span>
+          </button>
+        </div>`;
+    } else if (category === 'review') {
+      const myPostsWithReview = Storage.getFeedPosts('all')
+        .filter(p => p.authorId === user.id && (p.song || p.rating) && (p.text || p.rating))
+        .slice(0, 8);
+      const picked = pendingReviewTrack;
+
+      panelHtml = `
+        <div class="vw-add-panel">
+          <div class="vw-review-compose">
+            <div class="vw-ed-section-label">Criar card de review</div>
+            <button type="button" class="doodle-btn doodle-btn-secondary doodle-btn-sm vw-add-full-btn" onclick="window._vwPickReviewTrack()">
+              ${ICONS.disc}<span>${picked ? `${esc(picked.title)} — ${esc(picked.artist)}` : 'Escolher música / álbum'}</span>
+            </button>
+            <div class="review-presets-grid" role="group" aria-label="Nota do review">
+              ${[0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0].map(p => `
+                <button type="button" class="review-preset-btn${reviewScore === p ? ' active' : ''}" onclick="window._vwSetReviewScore(${p})">${p.toFixed(1)}</button>`).join('')}
+            </div>
+            <textarea id="vw-review-text" class="doodle-input" rows="2" maxlength="160" placeholder="Escreva sua opinião curta sobre essa música ou álbum..." style="resize:none;"></textarea>
+            <button type="button" class="doodle-btn doodle-btn-primary doodle-btn-sm vw-add-full-btn" onclick="window._vwSaveCustomReview()">
+              ${ICONS.check}<span>Adicionar Review ao Mural</span>
+            </button>
+          </div>
+
+          ${myPostsWithReview.length ? `
+            <div class="vw-ed-section-label" style="margin-top:4px;">Ou escolha um review já postado</div>
+            <div class="vw-add-results">
+              ${myPostsWithReview.map((p, idx) => `
+                <button type="button" class="vw-add-pick-row" onclick="window._vwPickExistingReview(${idx})">
+                  ${p.song?.artwork ? `<img class="vw-ed-thumb" src="${safeUrl(p.song.artwork)}" alt="">` : `<span class="vw-ed-thumb vw-ed-thumb-icon">${ICONS.star}</span>`}
+                  <div class="vw-ed-info">
+                    <div class="vw-ed-title">${esc(p.song?.title || 'Post')} ${p.rating ? `· ★ ${Number(p.rating).toFixed(1)}` : ''}</div>
+                    <div class="vw-ed-sub">${esc((p.text || p.song?.artist || '').slice(0, 80))}</div>
+                  </div>
+                </button>`).join('')}
+            </div>` : ''}
+        </div>`;
+
+      window._vwPickExistingReview = (idx) => {
+        const p = myPostsWithReview[idx];
+        if (!p) return;
+        appendBlock({
+          id: `vw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          type: 'review',
+          review: {
+            postId: p.id,
+            rating: p.rating || 0,
+            text: (p.text || '').trim().slice(0, 160),
+            track: p.song || { title: 'Review', artist: '' },
+          },
+        }, 'Review adicionado ao mural!');
+      };
+    } else if (category === 'foto') {
+      panelHtml = `
+        <div class="vw-add-panel">
+          <div class="vw-photo-form-row">
+            <label class="doodle-btn doodle-btn-secondary doodle-btn-sm vw-file-label">
+              ${ICONS.image}<span>Escolher do dispositivo</span>
+              <input type="file" id="vw-photo-file" accept="image/*" hidden>
+            </label>
+            <select id="vw-photo-size" class="doodle-input vw-size-select" aria-label="Formato">
+              <option value="tall">Vertical (4:5)</option>
+              <option value="compact">Quadrado (1:1)</option>
+            </select>
+          </div>
+          <input id="vw-photo-url" class="doodle-input" placeholder="Ou cole a URL da imagem (https://...)" autocomplete="off">
+          <input id="vw-photo-caption" class="doodle-input" placeholder="Legenda opcional" maxlength="64" autocomplete="off">
+          <button type="button" class="doodle-btn doodle-btn-primary vw-add-full-btn" onclick="window._vwSavePhoto()">
+            ${ICONS.check}<span>Adicionar Foto ao Mural</span>
+          </button>
+        </div>`;
+    } else if (category === 'gif') {
+      panelHtml = `
+        <div class="vw-add-panel">
+          <input id="vw-gif-search" class="doodle-input" type="search" placeholder="Buscar GIF no Giphy (ex: vinyl, dance, cat...)" autocomplete="off">
+          <div id="vw-gif-grid" class="vw-gif-picker-grid">
+            <div class="vw-add-hint">Carregando GIFs…</div>
+          </div>
+        </div>`;
+    }
+
+    body.innerHTML = `<div class="vw-ed-wrap">${tabsHtml}${panelHtml}</div>`;
+
+    if (category === 'artista') {
+      const inp = body.querySelector('#vw-artist-search');
+      const resBox = body.querySelector('#vw-artist-results');
+      inp?.focus();
+      inp?.addEventListener('input', () => {
+        clearTimeout(artistTimer);
+        const q = inp.value.trim();
+        if (q.length < 2) {
+          if (resBox) resBox.innerHTML = '<div class="vw-add-hint">Digite pelo menos 2 letras para buscar.</div>';
+          return;
+        }
+        if (resBox) resBox.innerHTML = '<div class="vw-add-hint">Buscando artistas…</div>';
+        artistTimer = setTimeout(async () => {
+          try {
+            artistResults = (await searchArtists(q, 10)) || [];
+            if (!resBox?.isConnected) return;
+            if (!artistResults.length) {
+              resBox.innerHTML = '<div class="vw-add-hint">Nenhum artista encontrado.</div>';
+              return;
+            }
+            resBox.innerHTML = artistResults.map((a, i) => `
+              <button type="button" class="vw-add-pick-row" onclick="window._vwPickArtist(${i})">
+                <span class="vw-ed-thumb vw-ed-thumb-round" data-artist-img="${esc(a.name)}">${esc((a.name || '?')[0])}</span>
+                <div class="vw-ed-info">
+                  <div class="vw-ed-title">${esc(a.name)}</div>
+                  <div class="vw-ed-sub">${esc(a.genre || 'Artista')}</div>
+                </div>
+              </button>`).join('');
+            hydrateArtistImages(resBox, user.id);
+          } catch {
+            if (resBox?.isConnected) resBox.innerHTML = '<div class="vw-add-hint">Erro ao buscar artistas.</div>';
+          }
+        }, 280);
+      });
+    } else if (category === 'foto') {
+      const fileInput = body.querySelector('#vw-photo-file');
+      fileInput?.addEventListener('change', async () => {
+        const f = fileInput.files?.[0];
+        if (!f) return;
+        try {
+          const dataUrl = await compressWallImage(f);
+          const urlInput = body.querySelector('#vw-photo-url');
+          if (urlInput) urlInput.value = dataUrl;
+          showToast('Imagem carregada! Toque em "Adicionar Foto ao Mural".');
+        } catch {
+          showToast('Não foi possível ler essa imagem.');
+        }
+      });
+    } else if (category === 'gif') {
+      const inp = body.querySelector('#vw-gif-search');
+      const grid = body.querySelector('#vw-gif-grid');
+      const loadGifs = async (q = '') => {
+        if (!grid?.isConnected) return;
+        grid.innerHTML = '<div class="vw-add-hint">Buscando GIFs…</div>';
+        try {
+          const endpoint = q
+            ? `https://api.giphy.com/v1/gifs/search?api_key=${VW_GIPHY_KEY}&q=${encodeURIComponent(q)}&limit=18&rating=g`
+            : `https://api.giphy.com/v1/gifs/trending?api_key=${VW_GIPHY_KEY}&limit=18&rating=g`;
+          const res = await fetch(endpoint);
+          const json = await res.json();
+          const list = (json?.data || []).map(g => ({
+            title: g.title || 'GIF',
+            url: g.images?.fixed_width?.url || g.images?.downsized?.url || '',
+          })).filter(g => g.url);
+          renderGifs(list.length ? list : VW_FALLBACK_GIFS);
+        } catch {
+          renderGifs(VW_FALLBACK_GIFS);
+        }
+      };
+      const renderGifs = (list) => {
+        if (!grid?.isConnected) return;
+        grid.innerHTML = list.map(g => `
+          <button type="button" class="vw-gif-pick" onclick="window._vwPickGif(${jsArg(g.url)}, ${jsArg(g.title)})" title="${esc(g.title)}">
+            <img src="${safeUrl(g.url)}" alt="${esc(g.title)}" loading="lazy" decoding="async">
+          </button>`).join('');
+      };
+      loadGifs('');
+      inp?.addEventListener('input', () => {
+        clearTimeout(gifTimer);
+        gifTimer = setTimeout(() => loadGifs(inp.value.trim()), 320);
+      });
+    }
+  };
+
+  window._vwSetAddCat = (cat) => {
+    category = cat;
+    drawBody();
+  };
+
+  window._vwPickArtist = async (i) => {
+    const a = artistResults[i];
+    if (!a) return;
+    let imageUrl = '';
+    try { imageUrl = (await getArtistImage(a.name)) || ''; } catch { /* fallback initial */ }
+    appendBlock({
+      id: `vw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'artist',
+      artist: { id: a.id, name: a.name, genre: a.genre || '', imageUrl },
+    }, `Artista adicionado: ${a.name}`);
+  };
+
+  window._vwAddTopArtistsCard = () => {
+    appendBlock({ id: `vw_artists_${Date.now()}`, type: 'artists' }, 'Card Top Artistas adicionado!');
+  };
+
+  window._vwPickMusicBlock = () => {
+    vinylTrackPickPurpose = 'music';
+    closeModal('vinyl-wall-modal');
+    window._addToVinylWall?.();
+  };
+
+  window._vwPickReviewTrack = () => {
+    vinylTrackPickPurpose = 'review';
+    closeModal('vinyl-wall-modal');
+    window._addToVinylWall?.();
+  };
+
+  window._vwSetReviewScore = (val) => {
+    reviewScore = val;
+    const prevText = document.getElementById('vw-review-text')?.value || '';
+    drawBody();
+    const ta = document.getElementById('vw-review-text');
+    if (ta) ta.value = prevText;
+  };
+
+  window._vwSaveCustomReview = () => {
+    const text = (document.getElementById('vw-review-text')?.value || '').trim().slice(0, 160);
+    if (!pendingReviewTrack && !text) {
+      showToast('Escolha uma música ou escreva sua opinião.');
+      return;
+    }
+    const track = pendingReviewTrack || { title: 'Review', artist: '' };
+    pendingReviewTrack = null;
+    appendBlock({
+      id: `vw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'review',
+      review: { rating: reviewScore, text, track },
+    }, 'Review adicionado ao mural!');
+  };
+
+  window._vwSavePhoto = () => {
+    const raw = document.getElementById('vw-photo-url')?.value?.trim() || '';
+    const src = safeUrl(raw);
+    if (!src) { showToast('Escolha uma imagem ou cole um link válido.'); return; }
+    const caption = (document.getElementById('vw-photo-caption')?.value || '').trim().slice(0, 64);
+    const size = document.getElementById('vw-photo-size')?.value === 'compact' ? 'compact' : 'tall';
+    appendBlock({
+      id: `vw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'photo',
+      imageUrl: src,
+      caption,
+      size,
+    }, 'Foto adicionada ao mural!');
+  };
+
+  window._vwPickGif = (url, title) => {
+    const src = safeUrl(url);
+    if (!src) return;
+    appendBlock({
+      id: `vw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'gif',
+      gifUrl: src,
+      caption: '',
+    }, `GIF adicionado ao mural!`);
+  };
+
+  drawBody();
+  openModal('vinyl-wall-modal');
+}
+
+export const renderWallEditorModal = renderWallAddModal;
 
 // Ratings this person gave across the site (posts, challenges, albums, artists, tracks), newest first.
 const RATINGS_PAGE = 20;
@@ -584,9 +1887,14 @@ function renderRatingsList(el, userId) {
       resultsArea?.addEventListener('click', (e) => {
         const pill = e.target.closest('[data-rating-filter]');
         if (pill) {
-          filter = pill.dataset.ratingFilter;
+          const pillsNow = [...resultsArea.querySelectorAll('[data-rating-filter]')];
+          const fromIdx = pillsNow.findIndex(b => b.classList.contains('active'));
+          const toIdx = pillsNow.indexOf(pill);
+          const nextFilter = pill.dataset.ratingFilter;
+          if (nextFilter === filter) return;
+          filter = nextFilter;
           shown = RATINGS_PAGE;
-          drawResults();
+          drawResults(tabDirection(fromIdx, toIdx));
           return;
         }
         if (e.target.closest('.rating-more')) {
@@ -617,7 +1925,7 @@ function renderRatingsList(el, userId) {
     return resultsArea;
   };
 
-  const drawResults = () => {
+  const drawResults = (animateDir = 0) => {
     const resultsArea = ensureShell();
     if (!resultsArea) return;
     const qNorm = normSearch(query.trim());
@@ -652,9 +1960,15 @@ function renderRatingsList(el, userId) {
       ${pills.length > 2 ? `<div class="rating-filters">${pills.map(([k, label]) => `
         <button type="button" class="pill-btn${filter === k ? ' active' : ''}" data-rating-filter="${k}">${label} <span>${counts[k]}</span></button>`).join('')}
       </div>` : ''}
-      ${filtered.length ? `<div class="rating-list">${filtered.slice(0, shown).map(ratingRowHtml).join('')}</div>`
-        : `<div class="empty-state"><div class="empty-state-title">${emptyMsg}</div></div>`}
-      ${filtered.length > shown ? '<button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm rating-more">Ver mais</button>' : ''}`;
+      <div class="rating-list-wrap">
+        ${filtered.length ? `<div class="rating-list">${filtered.slice(0, shown).map(ratingRowHtml).join('')}</div>`
+          : `<div class="empty-state"><div class="empty-state-title">${emptyMsg}</div></div>`}
+        ${filtered.length > shown ? '<button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm rating-more">Ver mais</button>' : ''}
+      </div>`;
+
+    const filtersBar = resultsArea.querySelector('.rating-filters');
+    if (filtersBar) mountTabIndicator(filtersBar, { key: 'profile-rating-filters', variant: 'pill' });
+    if (animateDir) animatePanel(resultsArea.querySelector('.rating-list-wrap'), animateDir);
 
     hydrateArtistImages(resultsArea, userId);
   };
@@ -879,9 +2193,14 @@ export function refreshProfileFollowState() {
 }
 
 // helpers re-exported for app.js
+const modalCloseTimers = new WeakMap();
+
 export function openModal(id) {
   const modal = document.getElementById(id);
   if (!modal) return;
+  const prevTimer = modalCloseTimers.get(modal);
+  if (prevTimer) { clearTimeout(prevTimer); modalCloseTimers.delete(modal); }
+  modal.classList.remove('closing');
   // Modais e diálogos dividem o mesmo z-index: ir para o fim do body põe este por cima do que já estava aberto
   document.body.appendChild(modal);
   void modal.offsetWidth; // nó recém-movido: sem isso o fade de entrada não roda
@@ -889,7 +2208,24 @@ export function openModal(id) {
   modal.classList.add('active');
 }
 export function closeModal(id) {
-  document.getElementById(id)?.classList.remove('active');
+  const modal = document.getElementById(id);
+  if (!modal || !modal.classList.contains('active')) return;
+  if (reducedMotion()) {
+    modal.classList.remove('active', 'closing');
+    return;
+  }
+  modal.classList.add('closing');
+  modal.classList.remove('active');
+  const prevTimer = modalCloseTimers.get(modal);
+  if (prevTimer) clearTimeout(prevTimer);
+  const finish = () => {
+    modal.classList.remove('closing');
+    modalCloseTimers.delete(modal);
+  };
+  modal.addEventListener('transitionend', (ev) => {
+    if (ev.target === modal) finish();
+  }, { once: true });
+  modalCloseTimers.set(modal, setTimeout(finish, 220));
 }
 // One toast at a time: a new message replaces the visible one's text instead of stacking
 let liveToast = null;
@@ -897,15 +2233,26 @@ let liveToastTimer = 0;
 export function showToast(msg) {
   const c = document.getElementById('toast-container');
   if (!c) return;
-  if (liveToast?.isConnected) { clearTimeout(liveToastTimer); liveToast.textContent = msg; }
-  else {
+  if (liveToast?.isConnected) {
+    clearTimeout(liveToastTimer);
+    liveToast.getAnimations?.().forEach(a => a.cancel());
+    liveToast.style.opacity = '1';
+    liveToast.textContent = msg;
+  } else {
     liveToast = document.createElement('div');
     liveToast.className = 'toast';
     liveToast.textContent = msg;
     c.appendChild(liveToast);
   }
   const t = liveToast;
-  liveToastTimer = setTimeout(() => t.remove(), 2500);
+  liveToastTimer = setTimeout(() => {
+    if (!t.isConnected) return;
+    transitionExit(t, {
+      to: { opacity: 0, transform: 'translate3d(0, 8px, 0) scale(0.96)' },
+      duration: 160,
+      onDone: () => { if (liveToast === t) liveToast = null; t.remove(); }
+    });
+  }, 2400);
 }
 
 window.openModal = openModal;

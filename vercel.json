@@ -3,6 +3,18 @@
     {
       "source": "/@:handle",
       "destination": "/index.html"
+    },
+    {
+      "source": "/perfil/:handle",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/post/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/desafio/relampago",
+      "destination": "/index.html"
     }
   ],
   "headers": [
