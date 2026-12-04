@@ -31,6 +31,7 @@ export function initBackButton({ getTab, switchTab }) {
     const step = backStep({ dropdown: dropdowns.length > 0, overlay: !!closer || isModal, depth: history.state?.depth || 0, tab: getTab() });
     if (step === 'dropdown') dropdowns.forEach(d => setPopover(d, false));
     else if (step === 'overlay') closer ? closer.click() : overlay.classList.remove('active');
+    else if (document.body.classList.contains('quiz-playing')) window._quitSpeedQuiz?.();
     else if (step === 'back') history.back(); // the popstate handler in app.js redraws the screen
     else if (step === 'feed') {
       // Feed takes the bottom step's place (switchTab then sees "same screen" and pushes nothing), so the next back leaves

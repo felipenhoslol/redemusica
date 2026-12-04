@@ -19,7 +19,9 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* modo privado: a janela pode voltar, sem problema */ } }
 };
 
+export const PUBLIC_ORIGIN = 'https://redemusicasemnome.vercel.app';
 export const isNativeApp = () => !!window.Capacitor?.isNativePlatform?.();
+export const publicOrigin = () => (isNativeApp() ? PUBLIC_ORIGIN : location.origin);
 export const isAndroidWeb = () => /Android/i.test(navigator.userAgent) && !isNativeApp();
 
 /** Parse a GitHub "latest release" response into the version info, or null if it isn't a usable app release. */

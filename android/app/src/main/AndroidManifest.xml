@@ -18,6 +18,15 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="redemusicasemnome.vercel.app" android:pathPrefix="/@" />
+                <data android:scheme="https" android:host="redemusicasemnome.vercel.app" android:pathPrefix="/perfil/" />
+                <data android:scheme="https" android:host="redemusicasemnome.vercel.app" android:pathPrefix="/post/" />
+                <data android:scheme="https" android:host="redemusicasemnome.vercel.app" android:pathPrefix="/desafio/relampago" />
+            </intent-filter>
         </activity>
 
         <!-- Avisos do FCM com o app fechado: ícone, cor e canal padrão (o canal "avisos" é criado em js/push.js) -->

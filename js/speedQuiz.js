@@ -8,6 +8,7 @@ import { ICONS } from './icons.js';
 import { animateSpring, reducedMotion, swapContent, popIcon } from './motion.js';
 import { showToast, openModal, closeModal } from './profile.js';
 import { attachMentionAutocomplete, mentionedIds } from './mentions.js';
+import { publicOrigin } from './appPromo.js';
 
 export const SPEED_QUIZ_CHALLENGE_ID = Storage.SPEED_QUIZ_CHALLENGE_ID;
 
@@ -826,7 +827,7 @@ function buildShareUrl(result) {
   if (result.theme) params.set('theme', result.theme);
   if (result.artistId) params.set('artistId', result.artistId);
   if (me?.handle) params.set('by', me.handle);
-  return `${location.origin}/desafio/relampago?${params.toString()}`;
+  return `${publicOrigin()}/desafio/relampago?${params.toString()}`;
 }
 
 function renderChallengeOutcomeHtml(result) {

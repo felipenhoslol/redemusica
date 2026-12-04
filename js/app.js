@@ -33,7 +33,7 @@ import { withTransition, withReturn, transitioning, afterPending } from './viewT
 import { openAccountSettings } from './account.js';
 import { openPollBuilder } from './poll.js';
 import { creditHtml } from './credit.js';
-import { initAppPromo, appMenuItemHtml, openDownloadPage, isNativeApp } from './appPromo.js';
+import { initAppPromo, appMenuItemHtml, openDownloadPage, isNativeApp, publicOrigin } from './appPromo.js';
 import { adminBadge } from './badges.js';
 import { renderAdminTab } from './admin.js';
 import { renderDailyLyric } from './dailyLyric.js';
@@ -132,7 +132,16 @@ function startApp() {
   else { switchTab('feed'); }
   restoringHistory = false;
   syncBackButton(); // the header was drawn before this reset, with the old page's depth
-  if (isNativeApp()) import('./backButton.js').then(b => b.initBackButton({ getTab: () => activeTab, switchTab })).catch(e => console.warn('back button:', e));
+  if (isNativeApp()) {
+    import('./backButton.js').then(b => b.initBackButton({ getTab: () => activeTab, switchTab })).catch(e => console.warn('back button:', e));
+    window.Capacitor?.Plugins?.App?.addListener?.('appUrlOpen', ({ url }) => {
+      try {
+        const u = new URL(url);
+        const r = parseAppRoute(u.pathname, u.search);
+        if (r) openRouteFromUrl(r);
+      } catch { /* ignore malformed url */ }
+    });
+  }
 
   if (auth.mode === 'signed-in') {
     startSync(auth.user.id, {
@@ -1278,13 +1287,13 @@ function bindGlobalHandlers() {
     const clean = String(handle || '').trim();
     if (!clean) return;
     const normalized = clean.startsWith('@') ? clean : `@${clean}`;
-    copyDirectUrl(`${location.origin}/${normalized}`, 'Link do perfil copiado!', btn);
+    copyDirectUrl(`${publicOrigin()}/${normalized}`, 'Link do perfil copiado!', btn);
   };
 
   // Direct link to post (/post/:id)
   window._copyPostLink = (postId, btn) => {
     if (!postId) return;
-    copyDirectUrl(`${location.origin}/post/${encodeURIComponent(postId)}`, 'Link do post copiado!', btn);
+    copyDirectUrl(`${publicOrigin()}/post/${encodeURIComponent(postId)}`, 'Link do post copiado!', btn);
   };
 
   // Follow toggle
