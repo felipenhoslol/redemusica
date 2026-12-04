@@ -1053,11 +1053,81 @@ export function getFriendsSpeedQuizLeaderboard(artistName = '', artistId = '') {
       avatar: u.avatar || '',
       bestScore: rec.bestScore,
       bestTimeMs: rec.bestTimeMs,
+      gamesPlayed: rec.gamesPlayed || 1,
       isMe: u.id === me.id,
       isFriend: u.id === me.id || followingSet.has(u.id),
     });
   });
   return entries.sort((a, b) => (b.bestScore - a.bestScore) || (a.bestTimeMs - b.bestTimeMs));
+}
+
+export function getSpeedQuizOverview() {
+  const me = getActiveUser();
+  const meId = me?.id || '';
+  let myAttempts = 0;
+  let totalAttempts = 0;
+  let topRecord = null;
+  const recentAttempts = [];
+
+  getAllUsers().forEach(u => {
+    if (!u?.id) return;
+    const st = getSpeedQuizStats(u.id);
+    const played = st.gamesPlayed || 0;
+    totalAttempts += played;
+    if (u.id === meId) myAttempts = played;
+
+    // Best record across all artists for this user
+    Object.values(st.byArtist || {}).forEach(rec => {
+      if (!(rec.bestTimeMs > 0) || !rec.theme) return;
+      const cand = {
+        userId: u.id,
+        name: u.name || 'Usuário',
+        handle: u.handle || '',
+        avatar: u.avatar || '',
+        artist: rec.theme,
+        artistId: rec.artistId || '',
+        score: rec.bestScore,
+        total: 10,
+        timeMs: rec.bestTimeMs,
+        attempts: rec.gamesPlayed || 1,
+        isMe: u.id === meId,
+      };
+      if (
+        !topRecord
+        || cand.score > topRecord.score
+        || (cand.score === topRecord.score && cand.timeMs < topRecord.timeMs)
+      ) {
+        topRecord = cand;
+      }
+    });
+
+    // Recent individual attempts
+    (st.history || []).forEach(h => {
+      if (!(Number(h?.timeMs) > 0) || !h?.theme || h.theme === 'Hits Gerais') return;
+      recentAttempts.push({
+        id: h.id || `${u.id}_${h.playedAt || ''}_${h.timeMs}`,
+        userId: u.id,
+        name: u.name || 'Usuário',
+        handle: u.handle || '',
+        avatar: u.avatar || '',
+        artist: h.theme,
+        artistId: h.artistId || '',
+        score: Math.max(0, Math.min(10, Number(h.score) || 0)),
+        total: Math.max(1, Number(h.total) || 10),
+        timeMs: Number(h.timeMs),
+        playedAt: h.playedAt || '',
+        isMe: u.id === meId,
+      });
+    });
+  });
+
+  recentAttempts.sort((a, b) => String(b.playedAt).localeCompare(String(a.playedAt)));
+  return {
+    myAttempts,
+    totalAttempts,
+    topRecord,
+    recentAttempts: recentAttempts.slice(0, 12),
+  };
 }
 
 export function createPost(postData) {

@@ -255,6 +255,60 @@ export function cleanupSpeedQuiz() {
   document.body.classList.remove('quiz-playing');
 }
 
+function renderOverviewHtml(overview) {
+  const { topRecord, recentAttempts, totalAttempts } = overview;
+  if (!topRecord && !recentAttempts.length) return '';
+
+  const recordHtml = topRecord ? `
+    <div class="sq-section sq-record-box">
+      <div class="sq-section-head">
+        <h3>${ICONS.trophy} <span>Recorde</span></h3>
+        <button type="button" class="sq-inline-play-btn" onclick="window._pickSpeedQuizArtistDirect(${jsArg(topRecord.artist)}, ${jsArg(topRecord.artistId)})">
+          ${BOLT_ICON}<span>Jogar ${esc(topRecord.artist)}</span>
+        </button>
+      </div>
+      <div class="sq-attempt-row is-record${topRecord.isMe ? ' is-me' : ''}">
+        <button type="button" class="sq-attempt-user" onclick="window._goToProfile(${jsArg(topRecord.userId)})">
+          <span class="sq-lb-avatar">${avatarInner(topRecord.avatar, topRecord.name)}</span>
+          <span class="sq-lb-user">
+            <strong>${esc(topRecord.name)}</strong>
+            <span class="sq-attempt-artist">${esc(topRecord.artist)}</span>
+          </span>
+        </button>
+        <div class="sq-lb-score">
+          <strong>${topRecord.score}/${topRecord.total} acertos</strong>
+          <small>${esc(formatQuizTime(topRecord.timeMs))}</small>
+        </div>
+      </div>
+    </div>` : '';
+
+  const attemptsHtml = recentAttempts.length ? `
+    <div class="sq-section">
+      <div class="sq-section-head">
+        <h3><span>Tentativas</span></h3>
+        <span class="sq-section-count">${totalAttempts} ${totalAttempts === 1 ? 'tentativa' : 'tentativas'}</span>
+      </div>
+      <div class="sq-leaderboard">
+        ${recentAttempts.map(item => `
+          <div class="sq-attempt-row${item.isMe ? ' is-me' : ''}">
+            <button type="button" class="sq-attempt-user" onclick="window._goToProfile(${jsArg(item.userId)})">
+              <span class="sq-lb-avatar">${avatarInner(item.avatar, item.name)}</span>
+              <span class="sq-lb-user">
+                <strong>${esc(item.name)}</strong>
+                <span class="sq-attempt-artist-link" onclick="event.stopPropagation();window._pickSpeedQuizArtistDirect(${jsArg(item.artist)}, ${jsArg(item.artistId)})">${esc(item.artist)}</span>
+              </span>
+            </button>
+            <div class="sq-lb-score">
+              <strong>${item.score}/${item.total} acertos</strong>
+              <small>${esc(formatQuizTime(item.timeMs))}</small>
+            </div>
+          </div>`).join('')}
+      </div>
+    </div>` : '';
+
+  return `${recordHtml}${attemptsHtml}`;
+}
+
 function renderArtistLeaderboardHtml(artistName, artistId = '') {
   if (!artistName) return '';
   const leaderboard = Storage.getFriendsSpeedQuizLeaderboard(artistName, artistId);
@@ -271,10 +325,10 @@ function renderArtistLeaderboardHtml(artistName, artistId = '') {
               <span class="sq-lb-avatar">${avatarInner(row.avatar, row.name)}</span>
               <span class="sq-lb-user">
                 <strong>${esc(row.name)}</strong>
-                ${row.handle ? `<span>${esc(row.handle)}</span>` : ''}
+                <span>${row.gamesPlayed} ${row.gamesPlayed === 1 ? 'tentativa' : 'tentativas'}</span>
               </span>
               <span class="sq-lb-score">
-                <strong>${row.bestScore}/10</strong>
+                <strong>${row.bestScore}/10 acertos</strong>
                 <small>${esc(formatQuizTime(row.bestTimeMs))}</small>
               </span>
             </div>`).join('')}
@@ -311,6 +365,7 @@ export function renderSpeedQuizChallenge(container = document.getElementById('qu
   const banner = pendingBanner;
   const showPicker = !selectedArtist || pickingArtist;
   const suggestions = showPicker ? getSuggestedArtists() : [];
+  const overview = showPicker ? Storage.getSpeedQuizOverview() : null;
   const artistRecord = (!showPicker && selectedArtist)
     ? Storage.getArtistSpeedQuizBest(selectedArtist.name, selectedArtist.id)
     : null;
@@ -327,7 +382,9 @@ export function renderSpeedQuizChallenge(container = document.getElementById('qu
 
   const recordBadgeHtml = (!showPicker && artistRecord?.bestTimeMs > 0)
     ? `<span class="sq-best-chip">${ICONS.trophy}<span>${artistRecord.bestScore}/10 · ${esc(formatQuizTime(artistRecord.bestTimeMs))}</span></span>`
-    : `<span class="sq-best-chip is-muted">10 músicas</span>`;
+    : (showPicker && overview?.myAttempts > 0)
+      ? `<span class="sq-best-chip is-muted">${overview.myAttempts} ${overview.myAttempts === 1 ? 'tentativa' : 'tentativas'}</span>`
+      : `<span class="sq-best-chip is-muted">10 músicas</span>`;
 
   const pickerHtml = `
     <div class="sq-picker-wrap">
@@ -356,7 +413,7 @@ export function renderSpeedQuizChallenge(container = document.getElementById('qu
       </div>
       <div class="sq-artist-hero-name">${esc(selectedArtist.name)}</div>
       ${artistRecord?.bestTimeMs > 0
-        ? `<div class="sq-artist-hero-best">Seu tempo: <strong>${artistRecord.bestScore}/10</strong> · <strong>${esc(formatQuizTime(artistRecord.bestTimeMs))}</strong></div>`
+        ? `<div class="sq-artist-hero-best">Recorde: <strong>${artistRecord.bestScore}/10</strong> · <strong>${esc(formatQuizTime(artistRecord.bestTimeMs))}</strong> · ${artistRecord.gamesPlayed} ${artistRecord.gamesPlayed === 1 ? 'tentativa' : 'tentativas'}</div>`
         : ''}
       <button type="button" class="sq-change-artist-btn" onclick="window._openSpeedQuizPicker()">
         ${ICONS.search}<span>Trocar artista</span>
@@ -373,7 +430,7 @@ export function renderSpeedQuizChallenge(container = document.getElementById('qu
 
   const leaderboardHtml = (!showPicker && selectedArtist)
     ? renderArtistLeaderboardHtml(selectedArtist.name, selectedArtist.id)
-    : '';
+    : renderOverviewHtml(overview);
 
   container.innerHTML = `
     <div class="sq-wrap" id="sq-root">
@@ -1211,6 +1268,11 @@ window._pickSuggestedSpeedArtist = (idx) => {
     name: picked.name,
     photo: chipImg?.src || picked.photo || '',
   });
+};
+
+window._pickSpeedQuizArtistDirect = (name, artistId = '') => {
+  if (!name) return;
+  selectArtist({ id: artistId || '', name, photo: '' });
 };
 
 window._openSpeedQuizPicker = () => {
