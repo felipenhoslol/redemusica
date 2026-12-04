@@ -896,13 +896,41 @@ async function pushProfile() {
     let banner = user.bannerUrl || '';
     if (/^data:image\//.test(avatar)) avatar = await uploadPhoto(avatar, 'avatar');
     if (/^data:image\//.test(banner)) banner = await uploadPhoto(banner, 'banner');
-    // Keep the light URL locally instead of the heavy data: URL
-    if (avatar !== (user.avatar || '') || banner !== (user.bannerUrl || '')) {
-      Storage.updateUser(me, { avatar, bannerUrl: banner }, { silent: true });
+
+    // Upload any inline data:image/* photos inside the Vinyl Wall to the media bucket
+    // so profiles.extras stays well below the 60KB Postgres constraint.
+    let vinylWall = user.vinylWall;
+    let wallChanged = false;
+    if (Array.isArray(vinylWall)) {
+      const nextWall = [];
+      for (const block of vinylWall) {
+        if (!block || typeof block !== 'object') { nextWall.push(block); continue; }
+        let b = block;
+        if (/^data:image\//.test(b.imageUrl || '')) {
+          const url = await uploadPhoto(b.imageUrl, 'mural');
+          b = { ...b, imageUrl: url };
+          wallChanged = true;
+        }
+        if (/^data:image\//.test(b.gifUrl || '')) {
+          const url = await uploadPhoto(b.gifUrl, 'mural');
+          b = { ...b, gifUrl: url };
+          wallChanged = true;
+        }
+        nextWall.push(b);
+      }
+      if (wallChanged) vinylWall = nextWall;
+    }
+
+    // Keep the light URLs locally instead of heavy data: URLs
+    if (avatar !== (user.avatar || '') || banner !== (user.bannerUrl || '') || wallChanged) {
+      Storage.updateUser(me, { avatar, bannerUrl: banner, ...(wallChanged ? { vinylWall } : {}) }, { silent: true });
     }
 
     const extras = {};
-    Storage.PROFILE_EXTRA_KEYS.forEach(k => { if (user[k] !== undefined && user[k] !== null) extras[k] = user[k]; });
+    Storage.PROFILE_EXTRA_KEYS.forEach(k => {
+      const val = k === 'vinylWall' ? vinylWall : user[k];
+      if (val !== undefined && val !== null) extras[k] = val;
+    });
     const https = (u) => (/^https:\/\//.test(u) ? u.slice(0, 1000) : null);
     const row = {
       name: (user.name || '').trim().slice(0, 60) || 'Sem nome',
