@@ -1101,11 +1101,16 @@ export function getSpeedQuizOverview() {
       }
     });
 
-    // Recent individual attempts
+    // Only the most recent attempt per artist for this user (avoids clutter)
+    const latestByArtist = new Map();
     (st.history || []).forEach(h => {
       if (!(Number(h?.timeMs) > 0) || !h?.theme || h.theme === 'Hits Gerais') return;
-      recentAttempts.push({
-        id: h.id || `${u.id}_${h.playedAt || ''}_${h.timeMs}`,
+      const artistKey = normQuizArtist(h.theme);
+      if (!artistKey) return;
+      const prev = latestByArtist.get(artistKey);
+      if (prev && String(prev.playedAt || '') >= String(h.playedAt || '')) return;
+      latestByArtist.set(artistKey, {
+        id: h.id || `${u.id}_${artistKey}`,
         userId: u.id,
         name: u.name || 'Usuário',
         handle: u.handle || '',
@@ -1119,6 +1124,7 @@ export function getSpeedQuizOverview() {
         isMe: u.id === meId,
       });
     });
+    latestByArtist.forEach(item => recentAttempts.push(item));
   });
 
   recentAttempts.sort((a, b) => String(b.playedAt).localeCompare(String(a.playedAt)));
