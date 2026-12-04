@@ -39,6 +39,8 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - uses: gradle/actions/setup-gradle@v4
+
       # Usa o SDK da imagem; só baixa um (setup-android) se não houver nenhum
       - name: Android SDK da imagem
         id: sdk
