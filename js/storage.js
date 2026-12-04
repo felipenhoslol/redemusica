@@ -1254,6 +1254,7 @@ export function addCommentToPost(postId, commentData) {
   let song = null;
   let imageUrl = '';
   let gifUrl = '';
+  let video = null;
 
   if (typeof commentData === 'string') {
     text = commentData.trim();
@@ -1262,10 +1263,11 @@ export function addCommentToPost(postId, commentData) {
     song = commentData.song || null;
     imageUrl = commentData.imageUrl || '';
     gifUrl = commentData.gifUrl || '';
+    video = cleanVideo(commentData.video);
   }
   const parentId = (commentData && typeof commentData === 'object' && commentData.parentId) || null;
 
-  if (!text && !song && !imageUrl && !gifUrl) return null;
+  if (!text && !song && !imageUrl && !gifUrl && !video) return null;
 
   const posts = JSON.parse(lsGet(STORAGE_KEYS.POSTS)) || [];
   const activeUser = getActiveUser();
@@ -1281,6 +1283,7 @@ export function addCommentToPost(postId, commentData) {
       song: song,
       imageUrl: imageUrl,
       gifUrl: gifUrl,
+      video: video,
       ...(parentId && post.comments.some(c => c.id === parentId) ? { parentId } : {}),
       createdAt: 'agora'
     };

@@ -187,6 +187,11 @@ export function renderCommentRow(c, postId, isMaximized = false) {
       <img src="${safeUrl(c.gifUrl)}" alt="GIF enviado por ${esc(c.userName)}" style="width:100%;max-height:220px;object-fit:cover;display:block;" loading="lazy" decoding="async">
     </div>` : '';
 
+  const videoAttachmentHtml = c.video ? `
+    <div class="comment-attached-video" style="margin-top:6px;">
+      ${renderVideoPlayerHtml(c.video, { context: 'chat' })}
+    </div>` : '';
+
   const deleteBtnHtml = canDelete ? `
     <button class="comment-delete-btn" title="Excluir comentário" onclick="event.stopPropagation();window._deleteComment('${postId}', '${c.id}')">
       ${ICONS.trash || '✕'}
@@ -215,13 +220,14 @@ export function renderCommentRow(c, postId, isMaximized = false) {
         ${songAttachmentHtml}
         ${imageAttachmentHtml}
         ${gifAttachmentHtml}
+        ${videoAttachmentHtml}
         ${(() => {
       const detectedCommentUrl = extractFirstUrl(c.text);
       return c.link ? renderRichLinkCard(c.link) : (detectedCommentUrl ? renderRichLinkCard(detectedCommentUrl) : '');
     })()}
         <div class="comment-actions">
           ${likeBtnHtml}
-          ${c.id && postId ? `<button type="button" class="comment-reply-btn" onclick="event.stopPropagation();window._replyToComment('${postId}', '${c.id}', this)">Responder</button>` : ''}
+          ${c.id && postId ? `<button type="button" class="comment-reply-btn" title="Responder" aria-label="Responder" onclick="event.stopPropagation();window._replyToComment('${postId}', '${c.id}', this)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg></button>` : ''}
         </div>
       </div>
     </div>`;
@@ -273,18 +279,16 @@ export function renderCommentsSectionHtml(post) {
             <button class="doodle-btn doodle-btn-primary doodle-btn-sm" style="padding:6px 16px;" onclick="window._submitRichComment('${post.id}', this)">Enviar</button>
           </div>
           
-          <!-- Attachment Toolbar -->
-          <div class="comment-attach-bar" style="display:flex;align-items:center;gap:6px;border-top:1px solid var(--tint-1);padding-top:6px;">
-            <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="font-size:var(--fs-detail);padding:3px 8px;gap:4px;color:var(--purple-light);" onclick="window._openCommentMusicSearch('${post.id}')" title="Anexar música">
-              ${ICONS.music} <span>Música</span>
+          <!-- Attachment Toolbar (icon-only) -->
+          <div class="comment-attach-bar" style="display:flex;align-items:center;gap:4px;border-top:1px solid var(--tint-1);padding-top:6px;">
+            <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="width:32px;height:32px;padding:0;border-radius:50%;color:var(--purple-light);" onclick="window._openCommentMusicSearch('${post.id}')" title="Música" aria-label="Anexar música">
+              ${ICONS.music}
             </button>
-            <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="font-size:var(--fs-detail);padding:3px 8px;gap:4px;color:var(--purple-light);" onclick="window._openCommentImagePicker('${post.id}')" title="Anexar imagem">
-              ${ICONS.image || '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>'}
-              <span>Imagem</span>
+            <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="width:32px;height:32px;padding:0;border-radius:50%;color:var(--purple-light);" onclick="window._openCommentImagePicker('${post.id}')" title="Mídia (foto ou vídeo)" aria-label="Anexar mídia">
+              ${ICONS.image}
             </button>
-            <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="font-size:var(--fs-detail);padding:3px 8px;gap:4px;color:var(--purple-light);" onclick="window._openCommentGifPicker('${post.id}')" title="Anexar GIF">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M7 15V9h2.5v2H8.5"></path><path d="M12 9v6"></path><path d="M15 9h3M15 12h2M15 9v6"></path></svg>
-              <span>GIF</span>
+            <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="width:32px;height:32px;padding:0;border-radius:50%;color:var(--purple-light);" onclick="window._openCommentGifPicker('${post.id}')" title="GIF" aria-label="Anexar GIF">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M7 15V9h2.5v2H8.5"></path><path d="M12 9v6"></path><path d="M15 9h3M15 12h2M15 9v6"></path></svg>
             </button>
           </div>
         </div>
@@ -937,7 +941,7 @@ window._pendingCommentAttachments = window._pendingCommentAttachments || {};
 function updateCommentPendingBox(postId) {
   const data = (window._pendingCommentAttachments && window._pendingCommentAttachments[postId]) || {};
   const cards = document.querySelectorAll(`.post-card[data-post-id="${postId}"]`);
-  const hasAttach = Boolean(data.song || data.imageUrl || data.gifUrl);
+  const hasAttach = Boolean(data.song || data.imageUrl || data.gifUrl || data.video);
 
   cards.forEach(card => {
     const box = card.querySelector('.comment-pending-attach-box');
@@ -989,6 +993,19 @@ function updateCommentPendingBox(postId) {
           GIF anexado
         </div>
         <button type="button" onclick="window._removeCommentAttachment('${postId}', 'gifUrl')" style="position:absolute;top:8px;right:8px;background:rgba(0,0,0,0.75);border:1px solid var(--tint-3);color:#fff;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:var(--fs-detail);font-weight:900;" title="Remover GIF" aria-label="Remover GIF"><span class="ui-icon" aria-hidden="true">${ICONS.close}</span></button>
+      </div>` : ''}
+
+    ${data.video ? `
+      <div class="creator-video-card" style="margin-top:0;">
+        <div class="creator-video-thumb">
+          ${data.video.poster ? `<img src="${safeUrl(data.video.poster)}" alt="">` : `<video src="${safeUrl(data.video.url)}" muted playsinline preload="metadata"></video>`}
+          ${data.video.duration > 0 ? `<span class="creator-video-dur">${esc(formatVideoTime(data.video.duration))}</span>` : ''}
+        </div>
+        <div class="creator-video-meta">
+          <div class="creator-video-name">Vídeo</div>
+          <div class="creator-video-status ${data.videoUploading ? 'is-uploading' : 'is-ready'}">${data.videoUploading ? 'Enviando vídeo…' : 'Pronto ✓'}</div>
+        </div>
+        <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" onclick="window._removeCommentAttachment('${postId}', 'video')" aria-label="Remover vídeo">${ICONS.close}</button>
       </div>` : ''}
     `;
   });
@@ -1159,37 +1176,18 @@ window._openCommentGifPicker = (postId) => {
 };
 
 window._openCommentImagePicker = (postId) => {
-  const modal = document.getElementById('comment-image-modal');
-  const body = document.getElementById('comment-image-modal-body');
-  if (!modal || !body) return;
-
-  body.innerHTML = `
-    <div style="display:flex;flex-direction:column;gap:14px;">
-      <div>
-        <label class="form-label" style="font-weight:800;color:var(--white);margin-bottom:6px;display:block;">URL da Imagem:</label>
-        <div style="display:flex;gap:6px;">
-          <input class="doodle-input" id="comment-img-url-input" placeholder="https://exemplo.com/foto.jpg" style="flex:1;font-size:var(--fs-detail);">
-          <button class="doodle-btn doodle-btn-primary doodle-btn-sm" onclick="const u=document.getElementById('comment-img-url-input').value.trim();if(u)window._setCommentImage('${postId}', u)">Anexar</button>
-        </div>
-      </div>
-
-      <div style="display:flex;align-items:center;gap:10px;">
-        <div style="flex:1;height:1px;background:var(--tint-2);"></div>
-        <span style="font-size:var(--fs-detail);color:var(--muted);">OU CARREGAR ARQUIVO</span>
-        <div style="flex:1;height:1px;background:var(--tint-2);"></div>
-      </div>
-
-      <div>
-        <label class="doodle-btn doodle-btn-secondary" style="width:100%;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;">
-          ${ICONS.image || ''}
-          <span>Escolher imagem do dispositivo</span>
-          <input type="file" id="comment-img-file-input" accept="image/*" style="display:none;" onchange="window._handleCommentImageUpload(event, '${postId}')">
-        </label>
-      </div>
-    </div>
-  `;
-
-  if (window.openDoodleModal) window.openDoodleModal('comment-image-modal');
+  let inp = document.getElementById('comment-img-file-input');
+  if (!inp) {
+    inp = document.createElement('input');
+    inp.type = 'file';
+    inp.id = 'comment-img-file-input';
+    inp.accept = 'image/*,video/mp4,video/webm,video/quicktime,video/*';
+    inp.style.display = 'none';
+    document.body.appendChild(inp);
+  }
+  inp.onchange = (ev) => window._handleCommentImageUpload(ev, postId);
+  inp.value = '';
+  inp.click();
 };
 
 window._setCommentSong = (postId, track) => {
@@ -1234,9 +1232,41 @@ window._removeCommentAttachment = (postId, type) => {
   updateCommentPendingBox(postId);
 };
 
-window._handleCommentImageUpload = (event, postId) => {
+window._handleCommentImageUpload = async (event, postId) => {
   const file = event.target.files?.[0];
   if (!file) return;
+
+  const isVideo = (file.type || '').toLowerCase().startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv|ogg)$/i.test(file.name || '');
+  if (isVideo) {
+    window._pendingCommentAttachments[postId] = window._pendingCommentAttachments[postId] || {};
+    let meta;
+    try {
+      meta = await prepareVideoFile(file);
+    } catch (err) {
+      window.showDoodleToast?.(err?.message || 'Não foi possível ler o vídeo.');
+      return;
+    }
+    window._pendingCommentAttachments[postId].videoUploading = true;
+    window._pendingCommentAttachments[postId].video = { url: meta.previewUrl, poster: meta.posterDataUrl || '', width: meta.width, height: meta.height, duration: meta.duration };
+    const el = document.getElementById(`comments-${postId}`);
+    showCommentsSection(el);
+    updateCommentPendingBox(postId);
+    try {
+      const { url, poster } = await uploadVideoFile(file, 'comment', meta.posterDataUrl);
+      try { URL.revokeObjectURL(meta.previewUrl); } catch { /* ignore */ }
+      if (!window._pendingCommentAttachments[postId]?.video) return;
+      window._pendingCommentAttachments[postId].video = { url, poster: poster || '', width: meta.width || 0, height: meta.height || 0, duration: meta.duration || 0 };
+      window._pendingCommentAttachments[postId].videoUploading = false;
+      updateCommentPendingBox(postId);
+    } catch (err) {
+      try { URL.revokeObjectURL(meta.previewUrl); } catch { /* ignore */ }
+      delete window._pendingCommentAttachments[postId]?.video;
+      delete window._pendingCommentAttachments[postId]?.videoUploading;
+      updateCommentPendingBox(postId);
+      window.showDoodleToast?.(err?.message || 'Erro ao enviar vídeo.');
+    }
+    return;
+  }
 
   compressImage(file, 960)
     .then(url => window._setCommentImage(postId, url))
@@ -1394,13 +1424,18 @@ window._submitRichComment = (postId, btn) => {
   window._pendingCommentAttachments = window._pendingCommentAttachments || {};
   const attach = window._pendingCommentAttachments[postId] || {};
 
-  if (!text && !attach.song && !attach.imageUrl && !attach.gifUrl) return;
+  if (attach.videoUploading) {
+    import('./ui.js').then(u => u.showToast('Aguarde o vídeo terminar de enviar…'));
+    return;
+  }
+  if (!text && !attach.song && !attach.imageUrl && !attach.gifUrl && !attach.video) return;
 
   const newComment = Storage.addCommentToPost(postId, {
     text,
     song: attach.song || null,
     imageUrl: attach.imageUrl || '',
     gifUrl: attach.gifUrl || '',
+    video: attach.video || null,
     parentId: commentReplyTarget[postId]?.parentId || null
   });
 

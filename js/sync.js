@@ -170,7 +170,7 @@ export function fromRow(row) {
     .map(c => ({
       id: c.id, userId: c.user_id,
       userName: c.author?.name || 'Alguém', userAvatar: c.author?.avatar_url || initialOf(c.author?.name),
-      text: str(c.body?.text), song: obj(c.body?.song), imageUrl: str(c.body?.imageUrl), gifUrl: str(c.body?.gifUrl),
+      text: str(c.body?.text), song: obj(c.body?.song), imageUrl: str(c.body?.imageUrl), gifUrl: str(c.body?.gifUrl), video: Storage.cleanVideo(c.body?.video),
       parentId: safeId(c.body?.parentId),
       likes: (c.comment_likes || []).map(l => l.user_id),
       ...(c.body?.imageInline ? { imageLazy: true } : {}),
@@ -433,7 +433,7 @@ function isMissingTable(err) {
 
 /** What a comment saves in post_comments.body (parentId: the comment it answers, if any). */
 function commentBody(c, imageUrl) {
-  return { text: c.text || '', song: c.song || null, imageUrl, gifUrl: c.gifUrl || '', ...(c.parentId ? { parentId: c.parentId } : {}) };
+  return { text: c.text || '', song: c.song || null, imageUrl, gifUrl: c.gifUrl || '', ...(c.video ? { video: Storage.cleanVideo(c.video) } : {}), ...(c.parentId ? { parentId: c.parentId } : {}) };
 }
 
 // Posts written in this browser before the shared feed existed go up once
@@ -705,7 +705,7 @@ const POST_FIELDS = `id, author_id, edited, created_at,
   images:body->images, mentions:body->mentions, ranking:body->ranking, speedQuiz:body->speedQuiz, video:body->video, width:body->width, height:body->height,
   plId:body->playlist->>id, plTitle:body->playlist->>title, plDescription:body->playlist->>description,
   plAuthorId:body->playlist->>authorId, plSongs:body->playlist->songs`;
-const COMMENT_FIELDS = `id, user_id, created_at, text:body->>text, song:body->song, gifUrl:body->>gifUrl, parentId:body->>parentId`;
+const COMMENT_FIELDS = `id, user_id, created_at, text:body->>text, song:body->song, gifUrl:body->>gifUrl, video:body->video, parentId:body->>parentId`;
 const LIGHT_KEYS = ['text', 'lyrics', 'lyricsSong', 'lyricsArt', 'tag', 'rating', 'song', 'playlistId', 'poll', 'images', 'mentions', 'ranking', 'speedQuiz', 'video', 'width', 'height'];
 
 async function fetchPostRows(db, refine) {
@@ -796,7 +796,7 @@ async function fetchPosts(db, refine) {
     }
     const comments = (r.post_comments || []).map(c => ({
       ...c,
-      body: { text: c.text || '', song: c.song || null, gifUrl: c.gifUrl || '', parentId: c.parentId || null, imageUrl: commentPics.urls.get(c.id) || '', ...(commentPics.inline.has(c.id) ? { imageInline: true } : {}) }
+      body: { text: c.text || '', song: c.song || null, gifUrl: c.gifUrl || '', video: c.video || null, parentId: c.parentId || null, imageUrl: commentPics.urls.get(c.id) || '', ...(commentPics.inline.has(c.id) ? { imageInline: true } : {}) }
     }));
     return { id: r.id, author_id: r.author_id, edited: r.edited, created_at: r.created_at, body,
       post_likes: r.post_likes, post_reposts: r.post_reposts, post_comments: comments, post_votes: r.post_votes };
