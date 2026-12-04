@@ -1104,37 +1104,18 @@ window._handleChatVideoUpload = async (event) => {
 };
 
 window._openChatImagePicker = () => {
-  const modal = document.getElementById('chat-image-modal');
-  const body = document.getElementById('chat-image-modal-body');
-  if (!modal || !body) return;
-
-  body.innerHTML = `
-    <div style="display:flex;flex-direction:column;gap:14px;">
-      <div>
-        <label class="form-label" style="font-weight:800;color:var(--white);margin-bottom:6px;display:block;">URL da Imagem:</label>
-        <div style="display:flex;gap:6px;">
-          <input class="doodle-input" id="chat-img-url-input" placeholder="https://exemplo.com/foto.jpg" style="flex:1;font-size:var(--fs-detail);">
-          <button class="doodle-btn doodle-btn-primary doodle-btn-sm" onclick="const u=document.getElementById('chat-img-url-input').value.trim();if(u){window._setChatImage(u);}">Anexar</button>
-        </div>
-      </div>
-
-      <div style="display:flex;align-items:center;gap:10px;">
-        <div style="flex:1;height:1px;background:var(--tint-2);"></div>
-        <span style="font-size:var(--fs-detail);color:var(--muted);">OU CARREGAR ARQUIVO</span>
-        <div style="flex:1;height:1px;background:var(--tint-2);"></div>
-      </div>
-
-      <div>
-        <label class="doodle-btn doodle-btn-secondary" style="width:100%;text-align:center;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;">
-          ${ICONS.image || ''}
-          <span>Escolher foto ou vídeo do dispositivo</span>
-          <input type="file" id="chat-img-file-input" accept="image/*,video/mp4,video/webm,video/quicktime,video/*" style="display:none;" onchange="window._handleChatImageUpload(event)">
-        </label>
-      </div>
-    </div>
-  `;
-
-  if (window.openDoodleModal) window.openDoodleModal('chat-image-modal');
+  let inp = document.getElementById('chat-img-file-input');
+  if (!inp) {
+    inp = document.createElement('input');
+    inp.type = 'file';
+    inp.id = 'chat-img-file-input';
+    inp.accept = 'image/*,video/mp4,video/webm,video/quicktime,video/*';
+    inp.style.display = 'none';
+    inp.onchange = (ev) => window._handleChatImageUpload(ev);
+    document.body.appendChild(inp);
+  }
+  inp.value = '';
+  inp.click();
 };
 
 window._setChatImage = (url) => {

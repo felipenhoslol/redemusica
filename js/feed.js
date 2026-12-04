@@ -739,36 +739,19 @@ export function renderPostCreator(containerEl) {
 
 
   window._creatorOpenImagePicker = () => {
-    const modal = document.getElementById('post-image-modal');
-    const body = document.getElementById('post-image-modal-body');
-    if (!modal || !body) return;
-
-    body.innerHTML = `
-      <div style="display:flex;flex-direction:column;gap:14px;">
-        <div>
-          <label class="form-label" style="font-weight:800;color:var(--white);margin-bottom:6px;display:block;">URL da Imagem da Web:</label>
-          <div style="display:flex;gap:6px;">
-            <input class="doodle-input" id="post-img-url-input" placeholder="https://exemplo.com/foto.jpg" style="flex:1;font-size:var(--fs-detail);">
-            <button class="doodle-btn doodle-btn-primary doodle-btn-sm" onclick="const u=document.getElementById('post-img-url-input').value.trim();if(u){window._setPostCreatorImage(u);}">Anexar</button>
-          </div>
-        </div>
-
-        <div style="display:flex;align-items:center;gap:10px;">
-          <div style="flex:1;height:1px;background:var(--tint-2);"></div>
-          <span style="font-size:var(--fs-detail);color:var(--muted);font-weight:800;">OU CARREGAR DO DISPOSITIVO</span>
-          <div style="flex:1;height:1px;background:var(--tint-2);"></div>
-        </div>
-
-        <div>
-          <label class="doodle-btn doodle-btn-secondary" style="width:100%;text-align:center;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:12px;font-weight:800;">
-            ${ICONS.image || ''}
-            <span>Escolher foto ou vídeo do dispositivo</span>
-            <input type="file" id="post-img-file-input" accept="image/*,video/mp4,video/webm,video/quicktime,video/*" multiple style="display:none;" onchange="window._handlePostImageUpload(event)">
-          </label>
-        </div>
-      </div>`;
-
-    if (window.openDoodleModal) window.openDoodleModal('post-image-modal');
+    let inp = document.getElementById('post-img-file-input');
+    if (!inp) {
+      inp = document.createElement('input');
+      inp.type = 'file';
+      inp.id = 'post-img-file-input';
+      inp.accept = 'image/*,video/mp4,video/webm,video/quicktime,video/*';
+      inp.multiple = true;
+      inp.style.display = 'none';
+      inp.onchange = (ev) => window._handlePostImageUpload(ev);
+      document.body.appendChild(inp);
+    }
+    inp.value = '';
+    inp.click();
   };
 
   window._handlePostImageUpload = (event) => {
