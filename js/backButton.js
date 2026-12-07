@@ -4,7 +4,7 @@
 import { setPopover } from './motion.js';
 
 // Overlays without their own history step, topmost = last in the DOM (openModal and dialogs append to body)
-const OVERLAYS = '.modal-overlay.active, .app-dialog.open, #photo-editor.open, #photo-viewer, .app-promo, #me-sheet.open';
+const OVERLAYS = '.modal-overlay.active, .app-dialog.open, #photo-editor.open, #photo-viewer, .rm-video-lightbox.open, .app-promo, #me-sheet.open';
 
 /** Dropdowns the back button closes; one already closing (`data-open="false"`) counts as closed, so the next back navigates. */
 export const openDropdowns = (root = document) =>

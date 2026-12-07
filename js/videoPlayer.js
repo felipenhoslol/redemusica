@@ -1,7 +1,7 @@
-// Fluid X-style custom video player + client-side video metadata/poster extraction
+// Fluid X / Threads-style custom video player + fullscreen lightbox viewer
 import { esc, safeUrl } from './dom.js';
 import { globalAudio } from './audio.js';
-import { reducedMotion } from './motion.js';
+import { animateSpring, reducedMotion } from './motion.js';
 
 export const MAX_VIDEO_BYTES = 30 * 1024 * 1024; // 30 MB
 const ALLOWED_VIDEO_TYPES = new Set([
@@ -12,11 +12,12 @@ const ALLOWED_VIDEO_TYPES = new Set([
   'video/x-m4v',
 ]);
 
-const SVG_PLAY = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
-const SVG_PAUSE = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>`;
-const SVG_VOL_ON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>`;
-const SVG_VOL_OFF = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>`;
-const SVG_FULLSCREEN = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>`;
+const SVG_PLAY = `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
+const SVG_PAUSE = `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>`;
+const SVG_VOL_ON = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>`;
+const SVG_VOL_OFF = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>`;
+const SVG_EXPAND = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>`;
+const SVG_CLOSE = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
 
 export function formatVideoTime(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -27,8 +28,6 @@ export function formatVideoTime(sec) {
 
 /**
  * Validate a picked video file and extract width, height, duration and first-frame JPEG poster.
- * @param {File} file
- * @returns {Promise<{ file: File, previewUrl: string, posterDataUrl: string, width: number, height: number, duration: number }>}
  */
 export function prepareVideoFile(file) {
   return new Promise((resolve, reject) => {
@@ -82,7 +81,7 @@ export function prepareVideoFile(file) {
           const ctx = canvas.getContext('2d');
           ctx.drawImage(v, 0, 0, cw, ch);
           posterDataUrl = canvas.toDataURL('image/jpeg', 0.78);
-        } catch { /* tainted or unsupported codec */ }
+        } catch { /* ignore */ }
       }
       finish({ posterDataUrl, width: w, height: h, duration: dur });
     };
@@ -117,9 +116,7 @@ export function prepareVideoFile(file) {
 }
 
 /**
- * Render the custom X-style video player HTML for a post or chat message.
- * @param {{ url: string, poster?: string, width?: number, height?: number, duration?: number }} video
- * @param {{ context?: 'feed'|'chat' }} opts
+ * Render the custom X/Threads-style inline video player HTML for a post or chat message.
  */
 export function renderVideoPlayerHtml(video, { context = 'feed' } = {}) {
   const src = safeUrl(video?.url || '');
@@ -127,7 +124,6 @@ export function renderVideoPlayerHtml(video, { context = 'feed' } = {}) {
   const poster = safeUrl(video?.poster || '');
   const w = Number(video?.width) || 0;
   const h = Number(video?.height) || 0;
-  // Clamp aspect ratio so ultra-tall videos don't take over the entire viewport
   let ratioStyle = '';
   if (w > 0 && h > 0) {
     const clamped = Math.max(0.62, Math.min(2.1, w / h));
@@ -137,7 +133,7 @@ export function renderVideoPlayerHtml(video, { context = 'feed' } = {}) {
   const isFeed = context === 'feed';
 
   return `
-    <div class="rm-video-player is-${context} is-paused is-muted" data-rm-video="1" data-autoplay="${isFeed ? '1' : '0'}" style="${ratioStyle}" onclick="event.stopPropagation()">
+    <div class="rm-video-player is-${context} is-paused is-muted" data-rm-video="1" data-autoplay="${isFeed ? '1' : '0'}" style="${ratioStyle}">
       <video
         class="rm-video-el"
         src="${src}"
@@ -145,10 +141,11 @@ export function renderVideoPlayerHtml(video, { context = 'feed' } = {}) {
         playsinline
         webkit-playsinline
         preload="metadata"
-        ${isFeed ? 'muted loop' : 'muted'}
+        muted
+        loop
       ></video>
 
-      <button type="button" class="rm-video-center-play" data-rm-action="toggle" aria-label="Reproduzir vídeo">
+      <button type="button" class="rm-video-center-play" data-rm-action="expand" aria-label="Ampliar e reproduzir vídeo">
         <span class="rm-video-center-icon">${SVG_PLAY}</span>
       </button>
 
@@ -175,12 +172,152 @@ export function renderVideoPlayerHtml(video, { context = 'feed' } = {}) {
           <button type="button" class="rm-video-btn" data-rm-action="mute" aria-label="Som">
             ${SVG_VOL_OFF}
           </button>
-          <button type="button" class="rm-video-btn" data-rm-action="fullscreen" aria-label="Tela cheia" title="Tela cheia">
-            ${SVG_FULLSCREEN}
+          <button type="button" class="rm-video-btn" data-rm-action="expand" aria-label="Ampliar vídeo" title="Ampliar">
+            ${SVG_EXPAND}
           </button>
         </div>
       </div>
     </div>`;
+}
+
+// ──────────────────────────────────────────
+// EXPANDED LIGHTBOX PLAYER (X / THREADS STYLE)
+// ──────────────────────────────────────────
+
+let activeLightbox = null;
+
+function closeVideoLightbox() {
+  if (!activeLightbox) return;
+  const { root, sourceWrap, lbVideo, onKey } = activeLightbox;
+  activeLightbox = null;
+
+  document.removeEventListener('keydown', onKey);
+  const resumeTime = lbVideo?.currentTime || 0;
+  try { lbVideo?.pause(); } catch { /* ignore */ }
+
+  // Sync timestamp back to inline video
+  const inlineV = sourceWrap?.querySelector('.rm-video-el');
+  if (inlineV && inlineV.isConnected) {
+    try {
+      if (Number.isFinite(resumeTime) && resumeTime > 0) inlineV.currentTime = resumeTime;
+      if (sourceWrap.dataset.autoplay === '1' && sourceWrap.dataset.userPaused !== '1') {
+        inlineV.muted = true;
+        inlineV.play().catch(() => {});
+      }
+    } catch { /* ignore */ }
+  }
+
+  root.classList.remove('open');
+  setTimeout(() => root.remove(), reducedMotion() ? 0 : 180);
+}
+
+function openVideoLightbox(sourceWrap) {
+  const inlineV = sourceWrap?.querySelector('.rm-video-el');
+  if (!inlineV) return;
+  const src = inlineV.currentSrc || inlineV.getAttribute('src') || '';
+  if (!src) return;
+  const poster = inlineV.getAttribute('poster') || '';
+  const startTime = inlineV.currentTime || 0;
+
+  if (activeLightbox) closeVideoLightbox();
+
+  // Pause inline video and global music player so sound is crisp and exclusive
+  pauseOtherVideos(null, false);
+  try { globalAudio.pause(); } catch { /* ignore */ }
+
+  const root = document.createElement('div');
+  root.className = 'rm-video-lightbox';
+  root.id = 'rm-video-lightbox';
+  root.innerHTML = `
+    <div class="rm-vlb-scrim" data-close></div>
+    <div class="rm-vlb-stage">
+      <button type="button" class="rm-vlb-close" data-close aria-label="Fechar vídeo">${SVG_CLOSE}</button>
+      <div class="rm-video-player is-lightbox is-paused show-controls" data-rm-video="1" data-autoplay="0">
+        <video
+          class="rm-video-el"
+          src="${safeUrl(src)}"
+          ${poster ? `poster="${safeUrl(poster)}"` : ''}
+          playsinline
+          webkit-playsinline
+          preload="auto"
+          loop
+        ></video>
+
+        <button type="button" class="rm-video-center-play" data-rm-action="toggle" aria-label="Reproduzir ou pausar">
+          <span class="rm-video-center-icon">${SVG_PLAY}</span>
+        </button>
+
+        <div class="rm-video-controls" data-rm-controls>
+          <div class="rm-video-progress-wrap" data-rm-action="seek-wrap">
+            <div class="rm-video-progress-bg">
+              <div class="rm-video-progress-buf" data-rm-buf></div>
+              <div class="rm-video-progress-fill" data-rm-fill></div>
+            </div>
+            <input type="range" class="rm-video-scrub" data-rm-scrub min="0" max="1000" value="0" step="1" aria-label="Progresso do vídeo">
+          </div>
+          <div class="rm-video-bar">
+            <button type="button" class="rm-video-btn" data-rm-action="toggle" aria-label="Play/Pause">
+              ${SVG_PLAY}
+            </button>
+            <span class="rm-video-time" data-rm-time>0:00 / 0:00</span>
+            <span class="rm-video-spacer"></span>
+            <button type="button" class="rm-video-btn" data-rm-action="mute" aria-label="Som">
+              ${SVG_VOL_ON}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  document.body.appendChild(root);
+  const lbWrap = root.querySelector('.rm-video-player');
+  const lbVideo = root.querySelector('.rm-video-el');
+  bindVideoElement(lbWrap);
+
+  const onKey = (e) => {
+    if (e.key === 'Escape') closeVideoLightbox();
+    else if (e.key === ' ' && activeLightbox) {
+      e.preventDefault();
+      if (lbVideo.paused) lbVideo.play().catch(() => {});
+      else lbVideo.pause();
+    }
+  };
+  document.addEventListener('keydown', onKey);
+
+  root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-close]')) {
+      e.stopPropagation();
+      closeVideoLightbox();
+    }
+  });
+
+  activeLightbox = { root, sourceWrap, lbVideo, onKey };
+
+  // Start playing WITH SOUND immediately inside the user click gesture!
+  lbVideo.muted = false;
+  lbVideo.volume = 1;
+  const applyStart = () => {
+    if (startTime > 0 && Number.isFinite(lbVideo.duration) && startTime < lbVideo.duration) {
+      try { lbVideo.currentTime = startTime; } catch { /* ignore */ }
+    }
+  };
+  if (lbVideo.readyState >= 1) applyStart();
+  else lbVideo.addEventListener('loadedmetadata', applyStart, { once: true });
+
+  lbVideo.play().catch(() => {
+    lbVideo.muted = true;
+    lbVideo.play().catch(() => {});
+  });
+
+  requestAnimationFrame(() => {
+    root.classList.add('open');
+    if (!reducedMotion()) {
+      animateSpring(lbWrap, [
+        { opacity: 0.4, transform: 'scale(0.94)' },
+        { opacity: 1, transform: 'scale(1)' },
+      ], 'smooth');
+    }
+  });
 }
 
 // ──────────────────────────────────────────
@@ -251,7 +388,7 @@ function revealControls(wrap, autoHide = true) {
     if (v && !v.paused) {
       hideTimers.set(wrap, setTimeout(() => {
         wrap.classList.remove('show-controls');
-      }, 2200));
+      }, 2400));
     }
   }
 }
@@ -300,7 +437,9 @@ function bindVideoElement(wrap) {
   v.addEventListener('loadedmetadata', () => updateProgressUI(wrap));
   v.addEventListener('progress', () => updateProgressUI(wrap));
 
-  viewportObserver?.observe(wrap);
+  if (!wrap.classList.contains('is-lightbox')) {
+    viewportObserver?.observe(wrap);
+  }
   syncPlayerUI(wrap);
 }
 
@@ -312,7 +451,6 @@ export function initVideoPlayers() {
   if (initialized) return;
   initialized = true;
 
-  // Pause audible videos when global music player starts
   try {
     globalAudio.on?.('play', () => {
       document.querySelectorAll('.rm-video-el').forEach(v => {
@@ -326,10 +464,9 @@ export function initVideoPlayers() {
       entries.forEach(entry => {
         const wrap = entry.target;
         const v = wrap.querySelector('.rm-video-el');
-        if (!v) return;
+        if (!v || activeLightbox) return;
         if (entry.isIntersecting && entry.intersectionRatio >= 0.62) {
           if (wrap.dataset.autoplay === '1' && wrap.dataset.userPaused !== '1' && !reducedMotion()) {
-            // Autoplay muted in feed like X
             if (v.paused) {
               v.muted = true;
               v.play().catch(() => {});
@@ -342,7 +479,7 @@ export function initVideoPlayers() {
     }, { threshold: [0, 0.25, 0.62] });
   }
 
-  // Click delegation for play/pause, mute, fullscreen
+  // Click delegation for inline & lightbox players
   document.addEventListener('click', (e) => {
     const wrap = e.target.closest?.('[data-rm-video="1"]');
     if (!wrap) return;
@@ -350,12 +487,19 @@ export function initVideoPlayers() {
     const v = wrap.querySelector('.rm-video-el');
     if (!v) return;
 
+    const isLightbox = wrap.classList.contains('is-lightbox');
     const actionEl = e.target.closest('[data-rm-action]');
     const action = actionEl?.dataset.rmAction;
+
+    if (action === 'seek-wrap' || e.target.closest('[data-rm-scrub]')) {
+      e.stopPropagation();
+      return;
+    }
 
     if (action === 'mute') {
       e.stopPropagation();
       v.muted = !v.muted;
+      if (!v.muted) v.volume = 1;
       if (!v.muted && v.paused) {
         wrap.dataset.userPaused = '0';
         v.play().catch(() => {});
@@ -364,41 +508,46 @@ export function initVideoPlayers() {
       return;
     }
 
-    if (action === 'fullscreen') {
+    if (action === 'expand' && !isLightbox) {
       e.stopPropagation();
-      try {
-        if (document.fullscreenElement === wrap) {
-          document.exitFullscreen?.();
-        } else if (wrap.requestFullscreen) {
-          wrap.requestFullscreen();
-        } else if (v.webkitEnterFullscreen) {
-          v.webkitEnterFullscreen();
-        }
-      } catch { /* ignore */ }
+      openVideoLightbox(wrap);
       return;
     }
 
-    if (action === 'seek-wrap' || e.target.closest('[data-rm-scrub]')) {
+    if (action === 'toggle') {
       e.stopPropagation();
+      if (v.paused || v.ended) {
+        wrap.dataset.userPaused = '0';
+        v.muted = false;
+        v.volume = 1;
+        pauseOtherVideos(v, false);
+        v.play().catch(() => {
+          v.muted = true;
+          v.play().catch(() => {});
+        });
+      } else {
+        wrap.dataset.userPaused = '1';
+        v.pause();
+      }
+      revealControls(wrap, true);
       return;
     }
 
-    // Tapping the video or play/pause button toggles playback
+    // Clicking the video surface itself:
+    // - Inline (Feed / Chat): opens the expanded X/Threads lightbox WITH SOUND!
+    // - Inside Lightbox: toggles controls visibility (or plays if paused)
     e.stopPropagation();
-    if (v.paused || v.ended) {
-      wrap.dataset.userPaused = '0';
-      // In chat, tapping play unmutes right away so the user hears the clip immediately
-      if (wrap.classList.contains('is-chat') && v.muted) v.muted = false;
-      pauseOtherVideos(v, false);
-      v.play().catch(() => {
-        v.muted = true;
-        v.play().catch(() => {});
-      });
+    if (!isLightbox) {
+      openVideoLightbox(wrap);
+    } else if (v.paused || v.ended) {
+      v.play().catch(() => {});
+      revealControls(wrap, true);
+    } else if (wrap.classList.contains('show-controls')) {
+      clearTimeout(hideTimers.get(wrap));
+      wrap.classList.remove('show-controls');
     } else {
-      wrap.dataset.userPaused = '1';
-      v.pause();
+      revealControls(wrap, true);
     }
-    revealControls(wrap, true);
   });
 
   // Scrubber input delegation
@@ -420,7 +569,6 @@ export function initVideoPlayers() {
     if (wrap) revealControls(wrap, true);
   }, { passive: true });
 
-  // Auto-bind any newly rendered video players in feed or chat
   const mo = new MutationObserver((mutations) => {
     for (const m of mutations) {
       for (const node of m.addedNodes) {
