@@ -10,19 +10,22 @@ const { parseRelease, freshCache, fetchLatest, shouldApplyOta } = await import('
 
 const rel = (body, assets = [{ name: 'rede-de-musica.apk', size: 7 * 1048576 + 400000 }]) => ({ body, assets });
 const BODY = 'App.\n\n<!-- app-version {"version":"1.0.42","versionCode":42,"minVersionCode":30} -->\n';
+const SHA256 = 'a'.repeat(64);
+const BODY_WITH_SUM = `App.\n\n<!-- app-version {"version":"1.0.42","versionCode":42,"minVersionCode":30,"bundleChecksum":"${SHA256}"} -->\n`;
 
-test('reads version, codes and size from the release written by android.yml', () => {
+test('reads version, codes, checksum and size from the release written by android.yml', () => {
   assert.deepEqual(parseRelease(rel(BODY)), {
     version: '1.0.42', versionCode: 42, minVersionCode: 30, sizeMB: '7,4',
     url: 'https://github.com/felipenhoslol/redemusica/releases/latest/download/rede-de-musica.apk'
   });
-  assert.deepEqual(parseRelease(rel(BODY, [
+  assert.deepEqual(parseRelease(rel(BODY_WITH_SUM, [
     { name: 'rede-de-musica.apk', size: 7 * 1048576 + 400000 },
     { name: 'web-bundle.zip', size: 420000 }
   ])), {
     version: '1.0.42', versionCode: 42, minVersionCode: 30, sizeMB: '7,4',
     url: 'https://github.com/felipenhoslol/redemusica/releases/latest/download/rede-de-musica.apk',
-    bundleUrl: 'https://github.com/felipenhoslol/redemusica/releases/latest/download/web-bundle.zip'
+    bundleUrl: 'https://github.com/felipenhoslol/redemusica/releases/latest/download/web-bundle.zip',
+    checksum: SHA256
   });
 });
 
@@ -60,11 +63,12 @@ test('fetchLatest refetches past a stale "null" and caches the result with a tim
   assert.equal(typeof c.at, 'number');
 });
 
-test('shouldApplyOta compares commit and builtAt without re-downloading the same commit', () => {
-  const remote = { version: '1.0.0-abc1234', commit: 'abc1234', builtAt: 2000, bundleUrl: 'https://example.com/web-bundle.zip' };
+test('shouldApplyOta compares commit, builtAt and requires checksum', () => {
+  const remote = { version: '1.0.0-abc1234', commit: 'abc1234', builtAt: 2000, checksum: SHA256, bundleUrl: 'https://example.com/web-bundle.zip' };
   assert.equal(shouldApplyOta({ versionCode: 32 }, remote), true);
   assert.equal(shouldApplyOta({ commit: 'old9999', builtAt: 1000 }, remote), true);
   assert.equal(shouldApplyOta({ commit: 'abc1234', builtAt: 1000 }, remote), false);
   assert.equal(shouldApplyOta({ commit: 'newer11', builtAt: 3000 }, remote), false);
+  assert.equal(shouldApplyOta({ commit: 'old9999' }, { ...remote, checksum: '' }), false);
   assert.equal(shouldApplyOta({ commit: 'old9999' }, { version: '1.0.0' }), false);
 });

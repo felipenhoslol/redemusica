@@ -145,6 +145,7 @@ jobs:
           NAME: ${{ steps.ver.outputs.name }}
           MIN: ${{ steps.ver.outputs.min }}
         run: |
-          printf 'App Android da rede de música sem nome.\n\n<!-- app-version {"version":"%s","versionCode":%s,"minVersionCode":%s} -->\n' \
-            "$NAME" "$VERSION_CODE" "$MIN" > notes.md
+          BUNDLE_CHECKSUM="$(sha256sum web-bundle.zip | awk '{print $1}')"
+          printf 'App Android da rede de música sem nome.\n\n<!-- app-version {"version":"%s","versionCode":%s,"minVersionCode":%s,"bundleChecksum":"%s"} -->\n' \
+            "$NAME" "$VERSION_CODE" "$MIN" "$BUNDLE_CHECKSUM" > notes.md
           gh release create "v$NAME" rede-de-musica.apk web-bundle.zip --target "$GITHUB_SHA" --title "App $NAME" --notes-file notes.md --latest

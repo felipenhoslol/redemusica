@@ -40,13 +40,16 @@ export function parseRelease(rel) {
   try { meta = JSON.parse(m[1]); } catch { return null; }
   const versionCode = Number(meta.versionCode);
   if (!Number.isInteger(versionCode) || versionCode < 1) return null;
+  const checksum = typeof meta.bundleChecksum === 'string' && /^[0-9a-f]{64}$/i.test(meta.bundleChecksum.trim())
+    ? meta.bundleChecksum.trim().toLowerCase()
+    : '';
   return {
     version: String(meta.version || versionCode),
     versionCode,
     minVersionCode: Number.isInteger(meta.minVersionCode) ? meta.minVersionCode : 1,
     sizeMB: (apk.size / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 }),
     url: APK_URL,
-    ...(bundle ? { bundleUrl: BUNDLE_URL } : {})
+    ...(bundle ? { bundleUrl: BUNDLE_URL, ...(checksum ? { checksum } : {}) } : {})
   };
 }
 
@@ -138,7 +141,7 @@ function openSheet({ title, text, button, href, onAction, blocking = false, onDo
 
 /** Whether a remote OTA manifest is newer than the currently running web bundle. */
 export function shouldApplyOta(current, remote) {
-  if (!remote?.bundleUrl || !remote?.version) return false;
+  if (!remote?.bundleUrl || !remote?.version || !remote?.checksum) return false;
   if (remote.commit) {
     if (current?.commit && remote.commit === current.commit) return false;
     if (current?.builtAt && remote.builtAt && remote.builtAt < current.builtAt) return false;
@@ -152,21 +155,28 @@ async function fetchOtaManifest() {
     const res = await fetch(`${OTA_MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) return null;
     const data = await res.json();
-    return data?.bundleUrl && data?.version ? data : null;
+    return data?.bundleUrl && data?.version && data?.checksum ? data : null;
   } catch {
     return null;
   }
 }
 
+let otaNotifiedReady = false;
 let otaResumeBound = false;
 let lastOtaCheckAt = 0;
 let otaCheckInFlight = false;
 
+/** Confirma ao CapacitorUpdater que o bundle abriu sem travar (deve rodar logo no boot para evitar rollback). */
+export function notifyOtaReady() {
+  if (otaNotifiedReady || !isNativeApp()) return;
+  otaNotifiedReady = true;
+  try { otaPlugin()?.notifyAppReady?.()?.catch?.(() => {}); } catch { /* ok */ }
+}
+
 /** Call once the app has started. */
 export async function initAppPromo() {
   if (isNativeApp()) {
-    // Confirma ao CapacitorUpdater que o bundle atual abriu sem travar (evita rollback automático)
-    try { await otaPlugin()?.notifyAppReady?.(); } catch { /* ok */ }
+    notifyOtaReady();
     if (!otaResumeBound) {
       otaResumeBound = true;
       window.Capacitor?.Plugins?.App?.addListener?.('appStateChange', ({ isActive }) => {
@@ -190,14 +200,16 @@ export async function initAppPromo() {
 }
 
 async function downloadAndQueueOta(ota, remote) {
+  const checksum = String(remote.checksum || '').trim().toLowerCase();
+  if (!checksum) return;
   const versionKey = String(remote.commit || remote.versionCode || remote.version);
   let bundle = null;
   const listed = await ota.list?.().catch(() => null);
-  const existing = listed?.bundles?.find(b => b.version === remote.version);
+  const existing = listed?.bundles?.find(b => b.version === remote.version && (b.status === 'pending' || b.status === 'success'));
   if (existing) {
     bundle = existing;
   } else {
-    bundle = await ota.download({ url: remote.bundleUrl, version: remote.version });
+    bundle = await ota.download({ url: remote.bundleUrl, version: remote.version, checksum });
   }
   if (!bundle?.id) return;
   await ota.next({ id: bundle.id });
@@ -209,7 +221,7 @@ async function downloadAndQueueOta(ota, remote) {
     button: 'Aplicar agora',
     onAction: async (close) => {
       store.set(KEY_OTA_DONE, versionKey);
-      try { await ota.set({ id: bundle.id }); } catch { close(); }
+      try { await ota.set({ id: bundle.id }); } catch (err) { console.warn('[OTA] falha ao aplicar:', err); close(); }
     },
     onDone: () => store.set(KEY_OTA_DONE, versionKey)
   });
@@ -249,7 +261,7 @@ async function checkForUpdate() {
         return;
       }
       if (ota && shouldApplyOta(current, manifest)) {
-        try { await downloadAndQueueOta(ota, manifest); } catch { /* tenta novamente na próxima abertura */ }
+        try { await downloadAndQueueOta(ota, manifest); } catch (err) { console.warn('[OTA] falha no manifesto:', err); }
         return;
       }
       if (ota) return; // já está na versão mais recente via OTA
@@ -272,8 +284,8 @@ async function checkForUpdate() {
 
     if (!(info.versionCode > (Number(current.versionCode) || 0))) return;
 
-    if (ota && info.bundleUrl) {
-      try { await downloadAndQueueOta(ota, info); } catch { /* tenta novamente na próxima abertura */ }
+    if (ota && info.bundleUrl && info.checksum) {
+      try { await downloadAndQueueOta(ota, info); } catch (err) { console.warn('[OTA] falha no release:', err); }
       return;
     }
 

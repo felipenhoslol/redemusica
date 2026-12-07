@@ -32,7 +32,7 @@ jobs:
           node-version: 22
 
       - name: Testar filtros contra XSS e o toque (se falhar, não publica)
-        run: node --test tools/security.test.mjs tools/search.test.mjs tools/touch.test.mjs tools/swipeTabs.test.mjs tools/appPromo.test.mjs
+        run: node --test tools/security.test.mjs tools/search.test.mjs tools/touch.test.mjs tools/swipeTabs.test.mjs tools/appPromo.test.mjs tools/songless.test.mjs
 
       - name: Montar _site otimizado (CSS/JS empacotados) com versão carimbada e bundle OTA
         run: |
@@ -42,15 +42,17 @@ jobs:
           cp js/pwa.js _site/js/  # o optimize-build troca a pasta js/ pelo pacote do app.js; o pwa.js é um script à parte
           SHA="$(git rev-parse --short HEAD)"
           node tools/stamp-version.mjs _site "$SHA"
-          BUILT_AT="$(node -p "Date.now()")"
+          COMMIT_TS="$(git log -1 --format=%ct)"
+          BUILT_AT="$((COMMIT_TS * 1000))"
           PKG_VER="$(node -p "require('./package.json').version")"
           MIN_CODE="$(node -p "require('./package.json').minVersionCode || 1")"
           OTA_VER="${PKG_VER}-${SHA}"
           printf '{"version":"%s","commit":"%s","builtAt":%s,"push":true}\n' "$OTA_VER" "$SHA" "$BUILT_AT" > _site/app-version.json
           (cd _site && zip -qr "$GITHUB_WORKSPACE/web-bundle.zip" index.html 404.html assets css js manifest.webmanifest sw.js app-version.json)
           mv "$GITHUB_WORKSPACE/web-bundle.zip" _site/web-bundle.zip
-          printf '{"version":"%s","commit":"%s","builtAt":%s,"minVersionCode":%s,"bundleUrl":"https://felipenhoslol.github.io/redemusica/web-bundle.zip?v=%s"}\n' \
-            "$OTA_VER" "$SHA" "$BUILT_AT" "$MIN_CODE" "$SHA" > _site/app-ota.json
+          CHECKSUM="$(sha256sum _site/web-bundle.zip | awk '{print $1}')"
+          printf '{"version":"%s","commit":"%s","builtAt":%s,"minVersionCode":%s,"checksum":"%s","bundleUrl":"https://felipenhoslol.github.io/redemusica/web-bundle.zip?v=%s"}\n' \
+            "$OTA_VER" "$SHA" "$BUILT_AT" "$MIN_CODE" "$CHECKSUM" "$SHA" > _site/app-ota.json
 
       - uses: actions/upload-pages-artifact@v3
         with:

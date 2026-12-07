@@ -35,7 +35,7 @@ import { withTransition, withReturn, transitioning, afterPending } from './viewT
 import { openAccountSettings } from './account.js';
 import { openPollBuilder } from './poll.js';
 import { creditHtml } from './credit.js';
-import { initAppPromo, appMenuItemHtml, openDownloadPage, isNativeApp, publicOrigin } from './appPromo.js';
+import { initAppPromo, notifyOtaReady, appMenuItemHtml, openDownloadPage, isNativeApp, publicOrigin } from './appPromo.js';
 import { adminBadge } from './badges.js';
 import { renderAdminTab } from './admin.js';
 import { renderDailyLyric, renderMobileDailyLyric } from './dailyLyric.js';
@@ -73,6 +73,7 @@ let restoringHistory = false; // true while the back button is rebuilding a scre
 let feedFilterMode = 'all';
 
 document.addEventListener('DOMContentLoaded', async () => {
+  notifyOtaReady(); // antes do initAuth: evita rollback de 10s se a rede demorar
   initStorage();
   initDisplay();
   initCatLogo();
