@@ -1,12 +1,12 @@
-// Pure Songless game rules: 5-song run, 0.1s → 1s → 2s → 4s → 8s → 15s progression,
+// Pure Songless game rules: 5-song run, 0.5s → 1s → 2s → 4s → 8s → 15s progression,
 // community-adaptive fair scoring, guess matching, and clean emoji-free share summaries.
 // No DOM/app imports — directly testable in Node.
 
-export const SONGLESS_STEPS = [0.1, 1, 2, 4, 8, 15];
+export const SONGLESS_STEPS = [0.5, 1, 2, 4, 8, 15];
 export const SONGLESS_MAX_TRIES = SONGLESS_STEPS.length; // 6
 export const SONGLESS_RUN_LENGTH = 5; // 5 songs per run
 export const SONGLESS_MAX_POINTS = 1000;
-export const DEFAULT_GRACE_STEP = 1; // up to 1.0s = full points (0.1s and 1s); above 1s loses points
+export const DEFAULT_GRACE_STEP = 1; // up to 1.0s = full points (0.5s and 1s); above 1s loses points
 export const MIN_PLAYS_FOR_ADAPT = 3;
 
 export function formatStepSec(sec) {

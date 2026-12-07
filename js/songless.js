@@ -564,7 +564,7 @@ export function renderSonglessChallenge(container = document.getElementById('que
         <div class="sl-topbar">
           <div class="sl-title-group">
             <span class="sl-kicker">${HEADPHONES_ICON}<span>Songless</span></span>
-            <span class="sl-sub-chip">${SONGLESS_RUN_LENGTH} músicas · 0,1s</span>
+            <span class="sl-sub-chip">${SONGLESS_RUN_LENGTH} músicas · 0,5s</span>
           </div>
           <div class="sl-stats-mini">
             ${stats.bestPoints > 0 ? `<span class="sl-pts-chip">Recorde ${stats.bestPoints} pts</span>` : ''}
@@ -588,7 +588,7 @@ function renderFreeLobby(host) {
   host.innerHTML = `
     <div class="sl-free-lobby">
       <p class="sl-free-desc">
-        Partida de <strong>${SONGLESS_RUN_LENGTH} músicas</strong> começando em <strong>0,1s</strong>. Até <strong>1s</strong> vale <strong>1000 pts</strong>; acima de 1s perde pontos — e intros difíceis adaptam automaticamente para ficar justo.
+        Partida de <strong>${SONGLESS_RUN_LENGTH} músicas</strong> começando em <strong>0,5s</strong>. Até <strong>1s</strong> vale <strong>1000 pts</strong>; acima de 1s perde pontos — e intros difíceis adaptam automaticamente para ficar justo.
       </p>
 
       <button type="button" class="sq-start-btn" onclick="window._startSonglessFree('random')">
@@ -1045,7 +1045,7 @@ function renderBetweenRoundCard(host, roundResult) {
     previewUrl: roundResult.previewUrl,
   };
   const headline = roundResult.solved
-    ? (roundResult.stepIndex === 0 ? 'Acertou em 0,1s!' : `Acertou em ${formatStepSec(roundResult.seconds)}!`)
+    ? (roundResult.stepIndex === 0 ? 'Acertou em 0,5s!' : `Acertou em ${formatStepSec(roundResult.seconds)}!`)
     : 'Não acertou esta música';
 
   host.innerHTML = `

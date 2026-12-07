@@ -614,7 +614,7 @@ function renderChallengeInviteCard(invite, msgId, isSent, peerId, activeUserId) 
   const isSpeedQuiz = invite.kind === 'speed_quiz';
   const isSongless = invite.kind === 'songless';
   const isRanking = invite.kind === 'ranking';
-  const badge = isSpeedQuiz ? 'Quiz Relâmpago' : isSongless ? 'Songless (0,1s)' : isRanking ? 'Ranking por Estrelas' : 'Desafio de 30 Dias';
+  const badge = isSpeedQuiz ? 'Quiz Relâmpago' : isSongless ? 'Songless (0,5s)' : isRanking ? 'Ranking por Estrelas' : 'Desafio de 30 Dias';
   const icon = isSpeedQuiz ? QUIZ_BOLT_SVG : isSongless ? ICONS.headphones : isRanking ? ICONS.star : ICONS.trophy;
 
   let statusText = '';

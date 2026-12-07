@@ -4123,7 +4123,7 @@ a.top-artists-service-badge:hover {
 
 .photo-viewer-top {
   position: absolute;
-  top: 16px;
+  top: calc(16px + var(--sat, 0px));
   right: 16px;
   z-index: 3;
   display: flex;
@@ -4208,7 +4208,7 @@ a.top-artists-service-badge:hover {
 
 .photo-viewer-count {
   position: absolute;
-  top: 24px;
+  top: calc(24px + var(--sat, 0px));
   left: 20px;
   z-index: 3;
   color: #fff;
@@ -4216,6 +4216,17 @@ a.top-artists-service-badge:hover {
   background: rgba(0, 0, 0, .5);
   padding: 4px 10px;
   border-radius: 999px;
+}
+
+@media (max-width: 768px) {
+  .photo-viewer-top {
+    top: max(48px, calc(var(--sat, 0px) + 22px));
+    right: 16px;
+  }
+
+  .photo-viewer-count {
+    top: max(56px, calc(var(--sat, 0px) + 30px));
+  }
 }
 
 /* ─── Feed mais aproveitado: composer em menos linhas, coluna central um pouco mais larga ─── */

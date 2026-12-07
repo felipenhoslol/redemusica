@@ -12,8 +12,8 @@ import {
   formatStepSec,
 } from '../js/songlessCore.js';
 
-test('default scoring gives 1000 pts up to 1s (0.1s and 1s) and drops after 1s', () => {
-  assert.deepEqual(SONGLESS_STEPS, [0.1, 1, 2, 4, 8, 15]);
+test('default scoring gives 1000 pts up to 1s (0.5s and 1s) and drops after 1s', () => {
+  assert.deepEqual(SONGLESS_STEPS, [0.5, 1, 2, 4, 8, 15]);
   assert.equal(SONGLESS_RUN_LENGTH, 5);
   assert.equal(calculateSonglessPoints({ solved: true, stepIndex: 0, graceStep: 1 }), 1000);
   assert.equal(calculateSonglessPoints({ solved: true, stepIndex: 1, graceStep: 1 }), 1000);
@@ -74,5 +74,5 @@ test('summarizeSonglessRun and share text track 5-song runs cleanly with zero em
   assert.ok(txt.includes('Songless · The Strokes'));
   assert.ok(txt.includes('4/5 acertos · 3400/5000 pts'));
   assert.ok(!/[🟩🟨🟥⬜⬛🔊🔇🎧⚖️]/u.test(txt));
-  assert.equal(formatStepSec(0.1), '0,1s');
+  assert.equal(formatStepSec(0.5), '0,5s');
 });

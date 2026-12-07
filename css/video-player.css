@@ -265,6 +265,27 @@
   flex: 1;
 }
 
+.rm-video-vol-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rm-video-vol {
+  display: none;
+  width: 68px;
+  height: 4px;
+  margin: 0;
+  accent-color: #a855f7;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rm-video-vol {
+    display: block;
+  }
+}
+
 /* ─── Prévia do vídeo anexado no Criador de Post ─── */
 .creator-video-card {
   display: flex;
@@ -494,6 +515,11 @@
 @media (max-width: 600px) {
   .rm-vlb-stage {
     padding: 0;
+  }
+
+  .rm-vlb-close {
+    top: max(48px, calc(var(--sat, 0px) + 22px));
+    right: 16px;
   }
 
   .rm-video-player.is-lightbox {

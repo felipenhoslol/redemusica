@@ -4,6 +4,7 @@ import { globalAudio } from './audio.js';
 import { animateSpring, reducedMotion } from './motion.js';
 
 export const MAX_VIDEO_BYTES = 30 * 1024 * 1024; // 30 MB
+const VIDEO_VOL_KEY = 'rmsn_video_vol_v1';
 const ALLOWED_VIDEO_TYPES = new Set([
   'video/mp4',
   'video/webm',
@@ -11,6 +12,24 @@ const ALLOWED_VIDEO_TYPES = new Set([
   'video/ogg',
   'video/x-m4v',
 ]);
+
+function getSavedVideoVolume() {
+  try {
+    const v = Number(localStorage.getItem(VIDEO_VOL_KEY));
+    if (Number.isFinite(v) && v >= 0 && v <= 1) return v;
+  } catch { /* ignore */ }
+  return 0.85;
+}
+
+let savedVideoVolume = getSavedVideoVolume();
+let prevNonZeroVolume = savedVideoVolume > 0.05 ? savedVideoVolume : 0.85;
+
+function setSavedVideoVolume(vol) {
+  const clamped = Math.max(0, Math.min(1, Number(vol) || 0));
+  savedVideoVolume = clamped;
+  if (clamped > 0.05) prevNonZeroVolume = clamped;
+  try { localStorage.setItem(VIDEO_VOL_KEY, String(clamped)); } catch { /* ignore */ }
+}
 
 const SVG_PLAY = `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
 const SVG_PAUSE = `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>`;
@@ -169,9 +188,12 @@ export function renderVideoPlayerHtml(video, { context = 'feed' } = {}) {
           </button>
           <span class="rm-video-time" data-rm-time>0:00 / ${esc(dur)}</span>
           <span class="rm-video-spacer"></span>
-          <button type="button" class="rm-video-btn" data-rm-action="mute" aria-label="Som">
-            ${SVG_VOL_OFF}
-          </button>
+          <div class="rm-video-vol-wrap">
+            <button type="button" class="rm-video-btn" data-rm-action="mute" aria-label="Som">
+              ${SVG_VOL_OFF}
+            </button>
+            <input type="range" class="rm-video-vol" data-rm-vol min="0" max="100" value="0" aria-label="Volume do vídeo">
+          </div>
           <button type="button" class="rm-video-btn" data-rm-action="expand" aria-label="Ampliar vídeo" title="Ampliar">
             ${SVG_EXPAND}
           </button>
@@ -200,7 +222,7 @@ function closeVideoLightbox() {
     syncPlayerUI(sourceWrap);
     updateProgressUI(sourceWrap);
     if (sourceWrap.dataset.autoplay === '1' && sourceWrap.dataset.userPaused !== '1' && !reducedMotion()) {
-      lbVideo.play().catch(() => {});
+      lbVideo.play().catch(() => { });
     } else {
       try { lbVideo.pause(); } catch { /* ignore */ }
     }
@@ -248,15 +270,19 @@ function openVideoLightbox(sourceWrap) {
             </button>
             <span class="rm-video-time" data-rm-time>0:00 / 0:00</span>
             <span class="rm-video-spacer"></span>
-            <button type="button" class="rm-video-btn" data-rm-action="mute" aria-label="Som">
-              ${SVG_VOL_ON}
-            </button>
+            <div class="rm-video-vol-wrap">
+              <button type="button" class="rm-video-btn" data-rm-action="mute" aria-label="Som">
+                ${SVG_VOL_ON}
+              </button>
+              <input type="range" class="rm-video-vol" data-rm-vol min="0" max="100" value="${Math.round(savedVideoVolume * 100)}" aria-label="Volume do vídeo">
+            </div>
           </div>
         </div>
       </div>
     </div>`;
 
   document.body.appendChild(root);
+  const stageEl = root.querySelector('.rm-vlb-stage');
   const lbWrap = root.querySelector('.rm-video-player');
   // Move the live <video> element into the lightbox (no second decoder, no re-download!)
   lbWrap.insertBefore(inlineV, lbWrap.firstChild);
@@ -265,14 +291,14 @@ function openVideoLightbox(sourceWrap) {
     if (e.key === 'Escape') closeVideoLightbox();
     else if (e.key === ' ' && activeLightbox) {
       e.preventDefault();
-      if (inlineV.paused) inlineV.play().catch(() => {});
+      if (inlineV.paused) inlineV.play().catch(() => { });
       else inlineV.pause();
     }
   };
   document.addEventListener('keydown', onKey);
 
   root.addEventListener('click', (e) => {
-    if (e.target.closest('[data-close]')) {
+    if (e.target.closest('[data-close]') || e.target === stageEl) {
       e.stopPropagation();
       closeVideoLightbox();
     }
@@ -283,11 +309,11 @@ function openVideoLightbox(sourceWrap) {
   // Clear any stale error state and play WITH SOUND inside the user click gesture
   lbWrap.classList.remove('has-error');
   lbWrap.querySelector('.rm-video-error')?.remove();
-  inlineV.muted = false;
-  inlineV.volume = 1;
+  inlineV.muted = savedVideoVolume === 0;
+  inlineV.volume = savedVideoVolume > 0 ? savedVideoVolume : prevNonZeroVolume;
   inlineV.play().catch(() => {
     inlineV.muted = true;
-    inlineV.play().catch(() => {});
+    inlineV.play().catch(() => { });
   });
   syncPlayerUI(lbWrap);
   updateProgressUI(lbWrap);
@@ -325,6 +351,11 @@ function syncPlayerUI(wrap) {
 
   const muteIcon = (v.muted || v.volume === 0) ? SVG_VOL_OFF : SVG_VOL_ON;
   wrap.querySelectorAll('[data-rm-action="mute"]').forEach(b => { b.innerHTML = muteIcon; });
+
+  const volSlider = wrap.querySelector('[data-rm-vol]');
+  if (volSlider && document.activeElement !== volSlider) {
+    volSlider.value = String((v.muted || v.volume === 0) ? 0 : Math.round((v.volume ?? savedVideoVolume) * 100));
+  }
 }
 
 function updateProgressUI(wrap) {
@@ -482,7 +513,7 @@ export function initVideoPlayers() {
           if (wrap.dataset.autoplay === '1' && wrap.dataset.userPaused !== '1' && !reducedMotion()) {
             if (v.paused) {
               v.muted = true;
-              v.play().catch(() => {});
+              v.play().catch(() => { });
             }
           }
         } else if (!v.paused) {
@@ -509,23 +540,30 @@ export function initVideoPlayers() {
       wrap.classList.remove('has-error');
       wrap.querySelector('.rm-video-error')?.remove();
       try { v.load(); } catch { /* ignore */ }
-      v.play().catch(() => {});
+      v.play().catch(() => { });
       return;
     }
 
-    if (action === 'seek-wrap' || e.target.closest('[data-rm-scrub]')) {
+    if (action === 'seek-wrap' || e.target.closest('[data-rm-scrub]') || e.target.closest('[data-rm-vol]')) {
       e.stopPropagation();
       return;
     }
 
     if (action === 'mute') {
       e.stopPropagation();
-      v.muted = !v.muted;
-      if (!v.muted) v.volume = 1;
+      if (v.muted || v.volume === 0) {
+        const vol = savedVideoVolume > 0.05 ? savedVideoVolume : prevNonZeroVolume;
+        v.muted = false;
+        v.volume = vol;
+        setSavedVideoVolume(vol);
+      } else {
+        v.muted = true;
+      }
       if (!v.muted && v.paused) {
         wrap.dataset.userPaused = '0';
-        v.play().catch(() => {});
+        v.play().catch(() => { });
       }
+      syncPlayerUI(wrap);
       revealControls(wrap, true);
       return;
     }
@@ -545,7 +583,7 @@ export function initVideoPlayers() {
         pauseOtherVideos(v, false);
         v.play().catch(() => {
           v.muted = true;
-          v.play().catch(() => {});
+          v.play().catch(() => { });
         });
       } else {
         wrap.dataset.userPaused = '1';
@@ -562,7 +600,7 @@ export function initVideoPlayers() {
     if (!isLightbox) {
       openVideoLightbox(wrap);
     } else if (v.paused || v.ended) {
-      v.play().catch(() => {});
+      v.play().catch(() => { });
       revealControls(wrap, true);
     } else if (wrap.classList.contains('show-controls')) {
       clearTimeout(hideTimers.get(wrap));
@@ -572,8 +610,25 @@ export function initVideoPlayers() {
     }
   });
 
-  // Scrubber input delegation
+  // Scrubber & volume slider input delegation
   document.addEventListener('input', (e) => {
+    const volSlider = e.target.closest?.('[data-rm-vol]');
+    if (volSlider) {
+      const wrap = volSlider.closest('[data-rm-video="1"]');
+      const v = wrap?.querySelector('.rm-video-el');
+      if (!v) return;
+      const vol = Math.max(0, Math.min(1, (Number(volSlider.value) || 0) / 100));
+      v.volume = vol;
+      v.muted = vol === 0;
+      setSavedVideoVolume(vol);
+      if (!v.muted && v.paused) {
+        wrap.dataset.userPaused = '0';
+        v.play().catch(() => { });
+      }
+      syncPlayerUI(wrap);
+      revealControls(wrap, true);
+      return;
+    }
     const scrub = e.target.closest?.('[data-rm-scrub]');
     if (!scrub) return;
     const wrap = scrub.closest('[data-rm-video="1"]');
