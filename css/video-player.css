@@ -451,6 +451,46 @@
   padding: 28px 16px 14px;
 }
 
+.rm-video-player.has-error .rm-video-center-play,
+.rm-video-player.has-error .rm-video-controls,
+.rm-video-player.has-error .rm-video-mute-pill,
+.rm-video-player.has-error .rm-video-badge-dur {
+  display: none;
+}
+
+.rm-video-error {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: rgba(10, 10, 16, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px;
+  text-align: center;
+  color: var(--text, #f1ecf8);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.rm-video-error-link {
+  padding: 7px 14px;
+  border-radius: 10px;
+  background: #7c3aed;
+  color: #ffffff !important;
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.rm-video-error-link:hover {
+  background: #6d28d9;
+}
+
 @media (max-width: 600px) {
   .rm-vlb-stage {
     padding: 0;

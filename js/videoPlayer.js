@@ -436,6 +436,17 @@ function bindVideoElement(wrap) {
   v.addEventListener('timeupdate', () => updateProgressUI(wrap));
   v.addEventListener('loadedmetadata', () => updateProgressUI(wrap));
   v.addEventListener('progress', () => updateProgressUI(wrap));
+  v.addEventListener('error', () => {
+    if (wrap.querySelector('.rm-video-error')) return;
+    wrap.classList.add('has-error');
+    const src = safeUrl(v.currentSrc || v.getAttribute('src') || '');
+    const errEl = document.createElement('div');
+    errEl.className = 'rm-video-error';
+    errEl.innerHTML = `
+      <span>Formato de vídeo não suportado neste navegador (ex.: HEVC/H.265 no Firefox).</span>
+      ${src ? `<a class="rm-video-error-link" href="${src}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Abrir vídeo</a>` : ''}`;
+    wrap.appendChild(errEl);
+  });
 
   if (!wrap.classList.contains('is-lightbox')) {
     viewportObserver?.observe(wrap);
