@@ -14,20 +14,47 @@ export const SPEED_QUIZ_CHALLENGE_ID = Storage.SPEED_QUIZ_CHALLENGE_ID;
 
 const TOTAL_ROUNDS = 10;
 const OPTIONS_PER_ROUND = 3;
+const ROUND_LIMIT_MS = 8000;
+const ARTIST_RECORDS_PREVIEW = 5;
 
 const BOLT_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>`;
+const ARROW_LEFT_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>`;
+const SWAP_ICON = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>`;
 const VOLUME_ON_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>`;
 const VOLUME_OFF_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>`;
 const LINK_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>`;
 
 let selectedArtist = null; // { id, name, genre, photo }
 let pickingArtist = false;
+let showAllArtistRecords = false;
 let artistSearchTimer = null;
 let artistSearchToken = 0;
 let artistResultsCache = [];
 let pendingBanner = null; // { score, total, timeMs, theme, artistId, by }
 let activeSession = null;
 let lastResultSnapshot = null;
+let beepCtx = null;
+
+function playCountdownBeep(freq = 560, durationSec = 0.08, gainPeak = 0.06) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!beepCtx) beepCtx = new AudioCtx();
+    if (beepCtx.state === 'suspended') beepCtx.resume().catch(() => { });
+    const now = beepCtx.currentTime;
+    const osc = beepCtx.createOscillator();
+    const gain = beepCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+    osc.connect(gain);
+    gain.connect(beepCtx.destination);
+    osc.start(now);
+    osc.stop(now + durationSec + 0.02);
+  } catch { /* ignore */ }
+}
 
 export function formatQuizTime(timeMs) {
   const ms = Math.max(0, Number(timeMs) || 0);
@@ -242,6 +269,7 @@ function seekPastIntro(audioEl) {
 export function cleanupSpeedQuiz() {
   if (activeSession) {
     if (activeSession.rafId) cancelAnimationFrame(activeSession.rafId);
+    (activeSession.timers || []).forEach(id => clearTimeout(id));
     [activeSession.audioA, activeSession.audioB, ...(activeSession.warmers || [])].forEach(a => {
       if (!a) return;
       try {
@@ -255,32 +283,62 @@ export function cleanupSpeedQuiz() {
   document.body.classList.remove('quiz-playing');
 }
 
-function renderOverviewHtml(overview) {
-  const { topRecord, recentAttempts, totalAttempts } = overview;
-  if (!topRecord && !recentAttempts.length) return '';
+function renderRecordRowHtml(rec, index, showOverallBadge) {
+  const artistPhotoUrl = safeUrl(rec.artistPhoto || '');
+  const isFirst = index === 0 && showOverallBadge;
+  return `
+    <div class="sq-attempt-row sq-record-row${isFirst ? ' is-overall-best' : ''}${rec.isMe ? ' is-me' : ''}">
+      <div class="sq-record-avatars">
+        <button type="button" class="sq-record-user-avatar" onclick="window._goToProfile(${jsArg(rec.userId)})" title="${esc(rec.name)}" aria-label="Perfil de ${esc(rec.name)}">
+          ${avatarInner(rec.avatar, rec.name)}
+        </button>
+        <button type="button" class="sq-record-artist-avatar" ${artistPhotoUrl ? '' : `data-sq-artist-photo="${esc(rec.artist)}"`} onclick="window._pickSpeedQuizArtistDirect(${jsArg(rec.artist)}, ${jsArg(rec.artistId)}, ${jsArg(artistPhotoUrl)})" title="Jogar ${esc(rec.artist)}" aria-label="Jogar ${esc(rec.artist)}">
+          ${artistPhotoUrl ? `<img src="${artistPhotoUrl}" alt="${esc(rec.artist)}">` : ICONS.music}
+        </button>
+      </div>
+      <div class="sq-record-meta">
+        <button type="button" class="sq-record-user-name" onclick="window._goToProfile(${jsArg(rec.userId)})">
+          <strong>${esc(rec.name)}</strong>
+          ${isFirst ? `<span class="sq-record-crown" title="Melhor tempo geral">Melhor</span>` : ''}
+        </button>
+        <button type="button" class="sq-attempt-artist-link sq-record-artist-btn" onclick="window._pickSpeedQuizArtistDirect(${jsArg(rec.artist)}, ${jsArg(rec.artistId)}, ${jsArg(artistPhotoUrl)})">
+          ${esc(rec.artist)}
+        </button>
+      </div>
+      <div class="sq-lb-score">
+        <strong>${rec.score}/${rec.total} acertos</strong>
+        <small>${esc(formatQuizTime(rec.timeMs))}</small>
+      </div>
+      <div class="sq-record-actions">
+        <button type="button" class="sq-row-play-btn" title="Jogar ${esc(rec.artist)}" aria-label="Jogar ${esc(rec.artist)}" onclick="window._pickSpeedQuizArtistDirect(${jsArg(rec.artist)}, ${jsArg(rec.artistId)}, ${jsArg(artistPhotoUrl)})">
+          ${BOLT_ICON}
+        </button>
+        ${rec.isMe ? `<button type="button" class="sq-row-share-btn" title="Compartilhar resultado" aria-label="Compartilhar resultado" onclick="window._shareSavedSpeedQuiz(${jsArg({ score: rec.score, total: rec.total, timeMs: rec.timeMs, theme: rec.artist, artistId: rec.artistId, artistPhoto: artistPhotoUrl })})">${ICONS.share}</button>` : ''}
+      </div>
+    </div>`;
+}
 
-  const recordHtml = topRecord ? `
+function renderOverviewHtml(overview) {
+  const { topRecord, artistRecords = [], recentAttempts, totalAttempts } = overview;
+  const records = artistRecords.length ? artistRecords : (topRecord ? [topRecord] : []);
+  if (!records.length && !recentAttempts.length) return '';
+
+  const visibleRecords = showAllArtistRecords ? records : records.slice(0, ARTIST_RECORDS_PREVIEW);
+  const hasMoreRecords = records.length > ARTIST_RECORDS_PREVIEW;
+
+  const recordHtml = records.length ? `
     <div class="sq-section sq-record-box">
       <div class="sq-section-head">
-        <h3>${ICONS.trophy} <span>Recorde</span></h3>
-        <button type="button" class="sq-inline-play-btn" onclick="window._pickSpeedQuizArtistDirect(${jsArg(topRecord.artist)}, ${jsArg(topRecord.artistId)})">
-          ${BOLT_ICON}<span>Jogar ${esc(topRecord.artist)}</span>
-        </button>
+        <h3>${ICONS.trophy} <span>${records.length === 1 ? 'Recorde' : 'Recordes por artista'}</span></h3>
+        <span class="sq-section-count">${records.length} ${records.length === 1 ? 'artista' : 'artistas'}</span>
       </div>
-      <div class="sq-attempt-row is-record${topRecord.isMe ? ' is-me' : ''}">
-        <button type="button" class="sq-attempt-user" onclick="window._goToProfile(${jsArg(topRecord.userId)})">
-          <span class="sq-lb-avatar">${avatarInner(topRecord.avatar, topRecord.name)}</span>
-          <span class="sq-lb-user">
-            <strong>${esc(topRecord.name)}</strong>
-            <span class="sq-attempt-artist">${esc(topRecord.artist)}</span>
-          </span>
-        </button>
-        <div class="sq-lb-score">
-          <strong>${topRecord.score}/${topRecord.total} acertos</strong>
-          <small>${esc(formatQuizTime(topRecord.timeMs))}</small>
-        </div>
-        ${topRecord.isMe ? `<button type="button" class="sq-row-share-btn" title="Compartilhar resultado" aria-label="Compartilhar resultado" onclick="window._shareSavedSpeedQuiz(${jsArg({ score: topRecord.score, total: topRecord.total, timeMs: topRecord.timeMs, theme: topRecord.artist, artistId: topRecord.artistId })})">${ICONS.share}</button>` : ''}
+      <div class="sq-leaderboard sq-records-list">
+        ${visibleRecords.map((rec, idx) => renderRecordRowHtml(rec, idx, records.length > 1)).join('')}
       </div>
+      ${hasMoreRecords ? `
+        <button type="button" class="sq-expand-records-btn" onclick="window._toggleAllSpeedQuizRecords()">
+          ${showAllArtistRecords ? 'Mostrar menos' : `Ver todos os ${records.length} artistas`}
+        </button>` : ''}
     </div>` : '';
 
   const attemptsHtml = recentAttempts.length ? `
@@ -296,14 +354,14 @@ function renderOverviewHtml(overview) {
               <span class="sq-lb-avatar">${avatarInner(item.avatar, item.name)}</span>
               <span class="sq-lb-user">
                 <strong>${esc(item.name)}</strong>
-                <span class="sq-attempt-artist-link" onclick="event.stopPropagation();window._pickSpeedQuizArtistDirect(${jsArg(item.artist)}, ${jsArg(item.artistId)})">${esc(item.artist)}</span>
+                <span class="sq-attempt-artist-link" onclick="event.stopPropagation();window._pickSpeedQuizArtistDirect(${jsArg(item.artist)}, ${jsArg(item.artistId)}, ${jsArg(item.artistPhoto || '')})">${esc(item.artist)}</span>
               </span>
             </button>
             <div class="sq-lb-score">
               <strong>${item.score}/${item.total} acertos</strong>
               <small>${esc(formatQuizTime(item.timeMs))}</small>
             </div>
-            ${item.isMe ? `<button type="button" class="sq-row-share-btn" title="Compartilhar resultado" aria-label="Compartilhar resultado" onclick="window._shareSavedSpeedQuiz(${jsArg({ score: item.score, total: item.total, timeMs: item.timeMs, theme: item.artist, artistId: item.artistId })})">${ICONS.share}</button>` : ''}
+            ${item.isMe ? `<button type="button" class="sq-row-share-btn" title="Compartilhar resultado" aria-label="Compartilhar resultado" onclick="window._shareSavedSpeedQuiz(${jsArg({ score: item.score, total: item.total, timeMs: item.timeMs, theme: item.artist, artistId: item.artistId, artistPhoto: item.artistPhoto || '' })})">${ICONS.share}</button>` : ''}
           </div>`).join('')}
       </div>
     </div>` : '';
@@ -350,8 +408,8 @@ function renderSuggestedGridHtml(suggestions) {
           </span>
           <span class="sq-quick-name">${esc(a.name)}</span>
           ${a.best?.bestTimeMs > 0
-            ? `<span class="sq-quick-time">${a.best.bestScore}/10 · ${esc(formatQuizTime(a.best.bestTimeMs))}</span>`
-            : ''}
+      ? `<span class="sq-quick-time">${a.best.bestScore}/10 · ${esc(formatQuizTime(a.best.bestTimeMs))}</span>`
+      : ''}
         </button>`).join('')}
     </div>`;
 }
@@ -386,7 +444,29 @@ export function renderSpeedQuizChallenge(container = document.getElementById('qu
     ? `<span class="sq-best-chip">${ICONS.trophy}<span>${artistRecord.bestScore}/10 · ${esc(formatQuizTime(artistRecord.bestTimeMs))}</span></span>`
     : (showPicker && overview?.myAttempts > 0)
       ? `<span class="sq-best-chip is-muted">${overview.myAttempts} ${overview.myAttempts === 1 ? 'tentativa' : 'tentativas'}</span>`
-      : `<span class="sq-best-chip is-muted">10 músicas</span>`;
+      : `<span class="sq-best-chip is-muted">10 músicas · 8s</span>`;
+
+  const lobbyBarLeftHtml = (!showPicker && selectedArtist)
+    ? `<div class="sq-lobby-nav-left">
+        <button type="button" class="sq-nav-back-btn" onclick="window._backToSpeedQuizHome()" aria-label="Voltar para o início do quiz" title="Voltar">
+          ${ARROW_LEFT_ICON}
+        </button>
+        <span class="sq-kicker">${BOLT_ICON}<span>Quiz Relâmpago</span></span>
+      </div>`
+    : (pickingArtist && selectedArtist)
+      ? `<div class="sq-lobby-nav-left">
+          <button type="button" class="sq-nav-back-btn" onclick="window._cancelSpeedQuizPicker()" aria-label="Voltar para ${esc(selectedArtist.name)}" title="Voltar">
+            ${ARROW_LEFT_ICON}
+          </button>
+          <span class="sq-kicker">${BOLT_ICON}<span>Trocar artista</span></span>
+        </div>`
+      : `<span class="sq-kicker">${BOLT_ICON}<span>Quiz Relâmpago</span></span>`;
+
+  const lobbyBarRightHtml = (!showPicker && selectedArtist)
+    ? `<button type="button" class="sq-topbar-swap-btn" onclick="window._openSpeedQuizPicker()" title="Trocar artista" aria-label="Trocar artista">
+        ${SWAP_ICON}<span>Trocar</span>
+      </button>`
+    : recordBadgeHtml;
 
   const pickerHtml = `
     <div class="sq-picker-wrap">
@@ -396,7 +476,7 @@ export function renderSpeedQuizChallenge(container = document.getElementById('qu
           id="sq-artist-search-input"
           type="search"
           autocomplete="off"
-          placeholder="Escolher artista..."
+          placeholder="Buscar artista para jogar..."
           oninput="window._searchSpeedQuizArtist(this.value)"
         >
         ${selectedArtist ? `<button type="button" class="sq-search-cancel" onclick="window._cancelSpeedQuizPicker()">Voltar</button>` : ''}
@@ -410,16 +490,23 @@ export function renderSpeedQuizChallenge(container = document.getElementById('qu
     <div class="sq-artist-hero">
       <div class="sq-artist-hero-photo" id="sq-hero-artist-photo">
         ${selectedArtist.photo
-          ? `<img src="${safeUrl(selectedArtist.photo)}" alt="${esc(selectedArtist.name)}">`
-          : ICONS.music}
+      ? `<img src="${safeUrl(selectedArtist.photo)}" alt="${esc(selectedArtist.name)}">`
+      : ICONS.music}
       </div>
       <div class="sq-artist-hero-name">${esc(selectedArtist.name)}</div>
+      <div class="sq-artist-hero-meta">
+        <span>10 músicas</span>
+        <span aria-hidden="true">·</span>
+        <span>8s por música</span>
+      </div>
       ${artistRecord?.bestTimeMs > 0
-        ? `<div class="sq-artist-hero-best">Recorde: <strong>${artistRecord.bestScore}/10</strong> · <strong>${esc(formatQuizTime(artistRecord.bestTimeMs))}</strong> · ${artistRecord.gamesPlayed} ${artistRecord.gamesPlayed === 1 ? 'tentativa' : 'tentativas'}</div>`
-        : ''}
-      <button type="button" class="sq-change-artist-btn" onclick="window._openSpeedQuizPicker()">
-        ${ICONS.search}<span>Trocar artista</span>
-      </button>
+      ? `<div class="sq-artist-hero-best">Seu recorde: <strong>${artistRecord.bestScore}/10</strong> · <strong>${esc(formatQuizTime(artistRecord.bestTimeMs))}</strong> · ${artistRecord.gamesPlayed} ${artistRecord.gamesPlayed === 1 ? 'tentativa' : 'tentativas'}</div>`
+      : ''}
+      <div class="sq-artist-hero-actions">
+        <button type="button" class="sq-change-artist-btn" onclick="window._openSpeedQuizPicker()">
+          ${SWAP_ICON}<span>Trocar artista</span>
+        </button>
+      </div>
     </div>
 
     <button type="button" class="sq-start-btn" id="sq-start-btn" onclick="window._startSpeedQuiz()">
@@ -454,8 +541,8 @@ export function renderSpeedQuizChallenge(container = document.getElementById('qu
       ${bannerHtml}
       <div class="sq-lobby-card">
         <div class="sq-lobby-bar">
-          <span class="sq-kicker">${BOLT_ICON}<span>Quiz Relâmpago</span></span>
-          ${recordBadgeHtml}
+          ${lobbyBarLeftHtml}
+          ${lobbyBarRightHtml}
         </div>
         ${showPicker ? pickerHtml : spotlightHtml}
       </div>
@@ -464,7 +551,7 @@ export function renderSpeedQuizChallenge(container = document.getElementById('qu
 
   window._sqSuggested = suggestions;
   if (showPicker) {
-    hydrateArtistListPhotos(container.querySelector('#sq-artist-results'));
+    hydrateArtistListPhotos(container);
     if (pickingArtist) {
       setTimeout(() => document.getElementById('sq-artist-search-input')?.focus(), 20);
     }
@@ -507,19 +594,19 @@ function onSearchArtistInput(rawQuery) {
     resultsEl.innerHTML = `
       <div class="sq-artist-list">
         ${list.map((a, idx) => {
-          const rec = Storage.getArtistSpeedQuizBest(a.name, a.id);
-          return `
+      const rec = Storage.getArtistSpeedQuizBest(a.name, a.id);
+      return `
           <button type="button" class="sq-artist-row" onclick="window._chooseSpeedQuizArtist(${idx})">
             <span class="sq-artist-row-photo" data-sq-artist-photo="${esc(a.name)}">${ICONS.music}</span>
             <span class="sq-artist-row-info">
               <strong>${esc(a.name)}</strong>
               ${rec?.bestTimeMs > 0
-                ? `<span class="sq-quick-time" style="margin-top:0;">Seu tempo: ${rec.bestScore}/10 · ${esc(formatQuizTime(rec.bestTimeMs))}</span>`
-                : (a.genre ? `<span>${esc(a.genre)}</span>` : '')}
+          ? `<span class="sq-quick-time" style="margin-top:0;">Seu tempo: ${rec.bestScore}/10 · ${esc(formatQuizTime(rec.bestTimeMs))}</span>`
+          : (a.genre ? `<span>${esc(a.genre)}</span>` : '')}
             </span>
             <span class="sq-artist-row-arrow" aria-hidden="true">${ICONS.chevronRight}</span>
           </button>`;
-        }).join('')}
+    }).join('')}
       </div>`;
     hydrateArtistListPhotos(resultsEl);
   }, 220);
@@ -613,24 +700,41 @@ async function startSpeedQuiz() {
     rounds,
     roundIndex: 0,
     score: 0,
+    streak: 0,
     answers: [],
     audioA,
     audioB,
     activeAudioKey: 'A',
     warmers,
     muted: false,
-    locked: false,
+    locked: true,
+    inCountdown: true,
+    timers: [],
     startPerfMs: 0,
     roundStartPerfMs: 0,
     lastCentis: -1,
+    lastRoundTenths: -1,
     rafId: 0,
     stageEl: null,
     timerTextNode: null,
+    roundBarWrap: null,
+    roundBarFill: null,
+    roundSecNode: null,
+    streakPillEl: null,
     banner: pendingBanner,
   };
   activeSession = session;
 
   mountGameplayStage(root, session);
+}
+
+function scheduleSessionTimer(session, fn, ms) {
+  const id = setTimeout(() => {
+    if (activeSession !== session) return;
+    fn();
+  }, ms);
+  session.timers.push(id);
+  return id;
 }
 
 function getActiveAudio(session) {
@@ -664,8 +768,8 @@ function renderRoundOptionsHtml(round) {
     return `
       <button type="button" class="sq-option-btn" data-opt-idx="${idx}" onclick="window._answerSpeedQuiz(${idx})">
         ${thumb
-          ? `<img class="sq-option-art" src="${thumb}" alt="" decoding="async">`
-          : `<span class="sq-option-art sq-option-art-fallback">${ICONS.music}</span>`}
+        ? `<img class="sq-option-art" src="${thumb}" alt="" decoding="async">`
+        : `<span class="sq-option-art sq-option-art-fallback">${ICONS.music}</span>`}
         <span class="sq-option-meta">
           <strong class="sq-option-title">${esc(opt.title)}</strong>
           ${opt.album ? `<span class="sq-option-artist">${esc(opt.album)}</span>` : ''}
@@ -673,6 +777,22 @@ function renderRoundOptionsHtml(round) {
         <span class="sq-option-state" aria-hidden="true"></span>
       </button>`;
   }).join('');
+}
+
+function resetRoundBarUi(session) {
+  session.lastRoundTenths = Math.round(ROUND_LIMIT_MS / 100);
+  if (session.roundBarFill) {
+    session.roundBarFill.style.transform = 'scaleX(1)';
+  }
+  if (session.roundSecNode) {
+    session.roundSecNode.nodeValue = `${(ROUND_LIMIT_MS / 1000).toFixed(1)}s`;
+  }
+  if (session.roundBarWrap) {
+    session.roundBarWrap.classList.remove('is-warn', 'is-danger', 'is-timeout');
+  }
+  if (session.stageEl) {
+    session.stageEl.classList.remove('is-urgent');
+  }
 }
 
 function mountGameplayStage(root, session) {
@@ -683,13 +803,14 @@ function mountGameplayStage(root, session) {
   const artistPhoto = safeUrl(session.artist.photo || '');
 
   root.innerHTML = `
-    <div class="sq-stage" id="sq-stage">
+    <div class="sq-stage is-counting-down" id="sq-stage">
       <div class="sq-stage-topbar">
         <button type="button" class="sq-icon-btn" onclick="window._quitSpeedQuiz()" aria-label="Sair" title="Sair">
           ${ICONS.close}
         </button>
         <div class="sq-round-pill">
           <strong id="sq-round-num">1/${TOTAL_ROUNDS}</strong>
+          <span class="sq-streak-pill" id="sq-streak-pill" hidden></span>
         </div>
         <div class="sq-timer-pill" aria-live="off">
           <span class="sq-timer-dot" aria-hidden="true"></span>
@@ -701,6 +822,13 @@ function mountGameplayStage(root, session) {
       </div>
 
       <div class="sq-dots" id="sq-dots" aria-hidden="true">${dotsHtml}</div>
+
+      <div class="sq-round-timer-wrap" id="sq-round-timer-wrap" aria-label="Tempo restante para responder">
+        <div class="sq-round-timer-track">
+          <div class="sq-round-timer-fill" id="sq-round-timer-fill"></div>
+        </div>
+        <span class="sq-round-timer-sec" id="sq-round-timer-sec">${(ROUND_LIMIT_MS / 1000).toFixed(1)}s</span>
+      </div>
 
       <div class="sq-visualizer-box">
         <button type="button" class="sq-disc-pulse" id="sq-replay-btn" onclick="window._replaySpeedQuizClip()" aria-label="Repetir trecho" title="Repetir trecho">
@@ -718,12 +846,30 @@ function mountGameplayStage(root, session) {
       <div class="sq-options-list" id="sq-options-list">
         ${renderRoundOptionsHtml(session.rounds[0])}
       </div>
+
+      <div class="sq-countdown-overlay" id="sq-countdown-overlay" aria-live="assertive">
+        <div class="sq-countdown-artist">
+          ${artistPhoto ? `<img src="${artistPhoto}" alt="">` : `<span class="sq-countdown-artist-fallback">${ICONS.music}</span>`}
+          <span>${esc(session.artist.name)}</span>
+        </div>
+        <div class="sq-countdown-kicker">Prepara!</div>
+        <div class="sq-countdown-num" id="sq-countdown-num">3</div>
+        <div class="sq-countdown-sub">8s por música · seja rápido!</div>
+      </div>
     </div>`;
 
   const stageEl = document.getElementById('sq-stage');
   const timerEl = document.getElementById('sq-timer-val');
+  const roundBarWrap = document.getElementById('sq-round-timer-wrap');
+  const roundBarFill = document.getElementById('sq-round-timer-fill');
+  const roundSecEl = document.getElementById('sq-round-timer-sec');
+  const streakPillEl = document.getElementById('sq-streak-pill');
   session.stageEl = stageEl;
   session.timerTextNode = timerEl?.firstChild || null;
+  session.roundBarWrap = roundBarWrap;
+  session.roundBarFill = roundBarFill;
+  session.roundSecNode = roundSecEl?.firstChild || null;
+  session.streakPillEl = streakPillEl;
 
   if (stageEl && !reducedMotion()) {
     animateSpring(stageEl, [
@@ -732,9 +878,47 @@ function mountGameplayStage(root, session) {
     ], 'smooth');
   }
 
+  const numEl = document.getElementById('sq-countdown-num');
+  const overlayEl = document.getElementById('sq-countdown-overlay');
+  const popCountdown = (label, freq, isGo = false) => {
+    if (!numEl || !numEl.isConnected) return;
+    numEl.textContent = label;
+    numEl.classList.toggle('is-go', isGo);
+    if (!session.muted) playCountdownBeep(freq, isGo ? 0.14 : 0.08, isGo ? 0.08 : 0.055);
+    if (!reducedMotion()) {
+      animateSpring(numEl, [
+        { opacity: 0.25, transform: 'scale(1.55)' },
+        { opacity: 1, transform: 'scale(1)' },
+      ], 'snappy');
+    }
+  };
+
+  popCountdown('3', 520, false);
+  scheduleSessionTimer(session, () => popCountdown('2', 580, false), 650);
+  scheduleSessionTimer(session, () => popCountdown('1', 660, false), 1300);
+  scheduleSessionTimer(session, () => popCountdown('VAI!', 880, true), 1950);
+  scheduleSessionTimer(session, () => {
+    if (activeSession !== session || !session.stageEl?.isConnected) return;
+    session.inCountdown = false;
+    session.locked = false;
+    session.stageEl.classList.remove('is-counting-down');
+    if (overlayEl) {
+      if (!reducedMotion()) {
+        overlayEl.classList.add('is-leaving');
+        scheduleSessionTimer(session, () => overlayEl.remove(), 180);
+      } else {
+        overlayEl.remove();
+      }
+    }
+    beginActiveGameplay(session);
+  }, 2250);
+}
+
+function beginActiveGameplay(session) {
   const now = performance.now();
   session.startPerfMs = now;
   session.roundStartPerfMs = now;
+  resetRoundBarUi(session);
   playRoundAudio(session, getActiveAudio(session), session.rounds[0].target);
 
   const tick = (ts) => {
@@ -748,16 +932,51 @@ function mountGameplayStage(root, session) {
       session.lastCentis = centis;
       session.timerTextNode.nodeValue = `${(centis / 100).toFixed(2)}s`;
     }
+
+    if (!session.locked) {
+      const roundElapsed = Math.max(0, ts - session.roundStartPerfMs);
+      const remainingMs = Math.max(0, ROUND_LIMIT_MS - roundElapsed);
+      const ratio = remainingMs / ROUND_LIMIT_MS;
+
+      if (session.roundBarFill) {
+        session.roundBarFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      }
+      const tenths = Math.ceil(remainingMs / 100);
+      if (tenths !== session.lastRoundTenths && session.roundSecNode) {
+        session.lastRoundTenths = tenths;
+        session.roundSecNode.nodeValue = `${(tenths / 10).toFixed(1)}s`;
+      }
+      if (session.roundBarWrap) {
+        const isWarn = remainingMs <= 3500 && remainingMs > 2000;
+        const isDanger = remainingMs <= 2000;
+        session.roundBarWrap.classList.toggle('is-warn', isWarn);
+        session.roundBarWrap.classList.toggle('is-danger', isDanger);
+        session.stageEl.classList.toggle('is-urgent', isDanger);
+      }
+      if (remainingMs <= 0) {
+        answerRound(-1, true);
+        if (activeSession !== session) return;
+      }
+    }
+
     session.rafId = requestAnimationFrame(tick);
   };
   session.rafId = requestAnimationFrame(tick);
 }
 
-function answerRound(optionIdx) {
+function flashStageFeedback(stageEl, isCorrect) {
+  if (!stageEl) return;
+  stageEl.classList.remove('is-flash-hit', 'is-flash-miss', 'is-urgent');
+  void stageEl.offsetWidth;
+  stageEl.classList.add(isCorrect ? 'is-flash-hit' : 'is-flash-miss');
+}
+
+function answerRound(optionIdx, timedOut = false) {
   const session = activeSession;
-  if (!session || session.locked) return;
+  if (!session || session.locked || session.inCountdown) return;
   const round = session.rounds[session.roundIndex];
-  if (!round || optionIdx < 0 || optionIdx >= round.options.length) return;
+  if (!round) return;
+  if (!timedOut && (optionIdx < 0 || optionIdx >= round.options.length)) return;
 
   session.locked = true;
   const tapPerf = performance.now();
@@ -775,14 +994,34 @@ function answerRound(optionIdx) {
     }
   }
 
-  const isCorrect = optionIdx === round.correctIndex;
-  if (isCorrect) session.score += 1;
+  const isCorrect = !timedOut && optionIdx === round.correctIndex;
+  if (isCorrect) {
+    session.score += 1;
+    session.streak += 1;
+  } else {
+    session.streak = 0;
+  }
+
+  if (session.streakPillEl) {
+    if (session.streak >= 2) {
+      session.streakPillEl.hidden = false;
+      session.streakPillEl.textContent = `${session.streak}x`;
+      if (!reducedMotion()) {
+        animateSpring(session.streakPillEl, [{ transform: 'scale(1.28)' }, { transform: 'scale(1)' }], 'snappy');
+      }
+    } else {
+      session.streakPillEl.hidden = true;
+    }
+  }
+
+  flashStageFeedback(session.stageEl, isCorrect);
 
   session.answers.push({
     target: round.target,
-    chosen: round.options[optionIdx],
+    chosen: timedOut ? null : round.options[optionIdx],
+    timedOut,
     correct: isCorrect,
-    roundMs: Math.max(50, Math.round(tapPerf - session.roundStartPerfMs)),
+    roundMs: timedOut ? ROUND_LIMIT_MS : Math.max(50, Math.round(tapPerf - session.roundStartPerfMs)),
   });
 
   const dot = document.querySelector(`#sq-dots [data-dot="${session.roundIndex}"]`);
@@ -793,27 +1032,39 @@ function answerRound(optionIdx) {
 
   const listEl = document.getElementById('sq-options-list');
   const buttons = listEl ? [...listEl.querySelectorAll('.sq-option-btn')] : [];
-  const chosenBtn = buttons[optionIdx];
-  if (chosenBtn) {
-    chosenBtn.classList.add(isCorrect ? 'is-correct' : 'is-wrong');
-    const stateSpan = chosenBtn.querySelector('.sq-option-state');
-    if (stateSpan) stateSpan.innerHTML = isCorrect ? ICONS.check : ICONS.close;
-    if (!reducedMotion()) {
-      animateSpring(chosenBtn, [{ transform: 'scale(0.97)' }, { transform: 'scale(1)' }], 'press');
+  if (timedOut) {
+    if (session.roundBarFill) session.roundBarFill.style.transform = 'scaleX(0)';
+    if (session.roundSecNode) session.roundSecNode.nodeValue = '0.0s';
+    if (session.roundBarWrap) {
+      session.roundBarWrap.classList.remove('is-warn');
+      session.roundBarWrap.classList.add('is-danger', 'is-timeout');
     }
-  }
-  if (!isCorrect && buttons[round.correctIndex]) {
-    buttons[round.correctIndex].classList.add('is-correct-hint');
+    if (buttons[round.correctIndex]) {
+      buttons[round.correctIndex].classList.add('is-correct-hint');
+    }
+  } else {
+    const chosenBtn = buttons[optionIdx];
+    if (chosenBtn) {
+      chosenBtn.classList.add(isCorrect ? 'is-correct' : 'is-wrong');
+      const stateSpan = chosenBtn.querySelector('.sq-option-state');
+      if (stateSpan) stateSpan.innerHTML = isCorrect ? ICONS.check : ICONS.close;
+      if (!reducedMotion()) {
+        animateSpring(chosenBtn, [{ transform: 'scale(0.97)' }, { transform: 'scale(1)' }], 'press');
+      }
+    }
+    if (!isCorrect && buttons[round.correctIndex]) {
+      buttons[round.correctIndex].classList.add('is-correct-hint');
+    }
   }
 
   const prevAudio = getActiveAudio(session);
   try { prevAudio.pause(); } catch { /* ignore */ }
 
   if (isLastRound) {
-    setTimeout(() => {
+    scheduleSessionTimer(session, () => {
       if (activeSession !== session) return;
       finishSpeedQuiz(session, finalTimeMs);
-    }, 170);
+    }, timedOut ? 260 : 170);
     return;
   }
 
@@ -836,10 +1087,12 @@ function answerRound(optionIdx) {
     session.warmers.push(w);
   }
 
-  setTimeout(() => {
+  scheduleSessionTimer(session, () => {
     if (activeSession !== session || !session.stageEl?.isConnected) return;
     session.roundIndex = nextIndex;
     session.roundStartPerfMs = performance.now();
+    resetRoundBarUi(session);
+    session.stageEl.classList.remove('is-flash-hit', 'is-flash-miss');
 
     const numEl = document.getElementById('sq-round-num');
     if (numEl) numEl.textContent = `${nextIndex + 1}/${TOTAL_ROUNDS}`;
@@ -858,7 +1111,7 @@ function answerRound(optionIdx) {
       }
     }
     session.locked = false;
-  }, 140);
+  }, timedOut ? 260 : 140);
 }
 
 // ──────────────────────────────────────────
@@ -914,10 +1167,10 @@ function renderChallengeOutcomeHtml(result) {
   return `
     <div class="sq-versus-banner ${won ? 'is-win' : 'is-try'}">
       ${won
-        ? `Você bateu <strong>${who}</strong> (${b.score}/${b.total} · ${esc(formatQuizTime(b.timeMs))})`
-        : tied
-          ? `Empate com <strong>${who}</strong>!`
-          : `Meta de <strong>${who}</strong>: ${b.score}/${b.total} · ${esc(formatQuizTime(b.timeMs))}`}
+      ? `Você bateu <strong>${who}</strong> (${b.score}/${b.total} · ${esc(formatQuizTime(b.timeMs))})`
+      : tied
+        ? `Empate com <strong>${who}</strong>!`
+        : `Meta de <strong>${who}</strong>: ${b.score}/${b.total} · ${esc(formatQuizTime(b.timeMs))}`}
     </div>`;
 }
 
@@ -932,11 +1185,20 @@ function renderResultsScreen(root, result) {
   root.innerHTML = `
     <div class="sq-results" id="sq-results">
       <div class="sq-results-card">
-        <div class="sq-results-head">
+        <div class="sq-results-topbar">
+          <button type="button" class="sq-nav-back-btn" onclick="window._backToSpeedQuizArtist()" aria-label="Voltar para ${esc(theme)}" title="Voltar">
+            ${ARROW_LEFT_ICON}
+          </button>
           <div class="sq-results-artist-chip">
             ${photoUrl ? `<img src="${photoUrl}" alt="">` : ''}
             <span>${esc(theme)}</span>
           </div>
+          <button type="button" class="sq-topbar-swap-btn" onclick="window._openSpeedQuizPicker()" title="Trocar artista" aria-label="Trocar artista">
+            ${SWAP_ICON}<span>Trocar</span>
+          </button>
+        </div>
+
+        <div class="sq-results-head">
           ${isNewBest ? `<span class="sq-record-pill">${ICONS.trophy}<span>Novo recorde em ${esc(theme)}!</span></span>` : ''}
           <div class="sq-results-hero">
             <div class="sq-hero-metric">
@@ -977,7 +1239,7 @@ function renderResultsScreen(root, result) {
             <span>Jogar de novo</span>
           </button>
           <button type="button" class="sq-change-artist-btn is-wide" onclick="window._openSpeedQuizPicker()">
-            ${ICONS.search}<span>Trocar artista</span>
+            ${SWAP_ICON}<span>Trocar artista</span>
           </button>
         </div>
       </div>
@@ -987,15 +1249,18 @@ function renderResultsScreen(root, result) {
       <div class="sq-section">
         <div class="sq-breakdown-list">
           ${answers.map((ans, idx) => {
-            const t = ans.target;
-            const art = safeUrl(t.artworkThumb || t.artwork || '');
-            return `
+    const t = ans.target;
+    const art = safeUrl(t.artworkThumb || t.artwork || '');
+    const missText = ans.timedOut || !ans.chosen
+      ? 'tempo esgotado'
+      : `marcou "${esc(ans.chosen.title)}"`;
+    return `
               <div class="sq-breakdown-row ${ans.correct ? 'is-hit' : 'is-miss'}">
                 <span class="sq-bd-num">${idx + 1}</span>
                 ${art ? `<img class="sq-bd-art" src="${art}" alt="" loading="lazy">` : `<span class="sq-bd-art sq-option-art-fallback">${ICONS.music}</span>`}
                 <div class="sq-bd-info">
                   <strong>${esc(t.title)}</strong>
-                  ${!ans.correct ? `<span>marcou "${esc(ans.chosen.title)}"</span>` : ''}
+                  ${!ans.correct ? `<span>${missText}</span>` : ''}
                 </div>
                 <span class="sq-bd-time">${(ans.roundMs / 1000).toFixed(1)}s</span>
                 <span class="sq-bd-status" aria-label="${ans.correct ? 'Acertou' : 'Errou'}">${ans.correct ? ICONS.check : ICONS.close}</span>
@@ -1003,7 +1268,7 @@ function renderResultsScreen(root, result) {
                   ${playIcon(t)}
                 </button>
               </div>`;
-          }).join('')}
+  }).join('')}
         </div>
       </div>
     </div>`;
@@ -1161,7 +1426,7 @@ function openQuizChatShareModal() {
       popIcon(btn);
     }
     const targetUser = Storage.getUserById(contactId);
-    import('./chat.js').then(c => c.refreshChatFromServer?.()).catch(() => {});
+    import('./chat.js').then(c => c.refreshChatFromServer?.()).catch(() => { });
     showToast(`Enviado para ${targetUser?.name || 'o chat'}!`);
   };
 
@@ -1289,9 +1554,25 @@ window._pickSuggestedSpeedArtist = (idx) => {
   });
 };
 
-window._pickSpeedQuizArtistDirect = (name, artistId = '') => {
+window._pickSpeedQuizArtistDirect = (name, artistId = '', photo = '') => {
   if (!name) return;
-  selectArtist({ id: artistId || '', name, photo: '' });
+  selectArtist({ id: artistId || '', name, photo: photo || '' });
+};
+
+window._backToSpeedQuizHome = () => {
+  selectedArtist = null;
+  pickingArtist = false;
+  renderSpeedQuizChallenge();
+};
+
+window._backToSpeedQuizArtist = () => {
+  pickingArtist = false;
+  renderSpeedQuizChallenge();
+};
+
+window._toggleAllSpeedQuizRecords = () => {
+  showAllArtistRecords = !showAllArtistRecords;
+  renderSpeedQuizChallenge();
 };
 
 window._openSpeedQuizPicker = () => {
@@ -1330,7 +1611,7 @@ window._toggleSpeedQuizMute = () => {
 };
 
 window._replaySpeedQuizClip = () => {
-  if (!activeSession) return;
+  if (!activeSession || activeSession.inCountdown) return;
   const round = activeSession.rounds[activeSession.roundIndex];
   const audioEl = getActiveAudio(activeSession);
   if (!audioEl || !round) return;
@@ -1339,7 +1620,7 @@ window._replaySpeedQuizClip = () => {
   try {
     audioEl.currentTime = Number.isFinite(audioEl.duration) && audioEl.duration > 8 ? 2.2 : 0;
     audioEl.muted = activeSession.muted;
-    audioEl.play().catch(() => {});
+    audioEl.play().catch(() => { });
   } catch { /* ignore */ }
 };
 
@@ -1375,7 +1656,7 @@ window._shareSavedSpeedQuiz = (item) => {
     timeMs: Number(item.timeMs),
     theme: item.theme || '',
     artistId: item.artistId || rec?.artistId || '',
-    artistPhoto: rec?.artistPhoto || '',
+    artistPhoto: item.artistPhoto || rec?.artistPhoto || '',
     postedToFeed: false,
   };
   const body = document.getElementById('speed-quiz-post-modal-body');

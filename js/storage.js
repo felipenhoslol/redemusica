@@ -1083,6 +1083,7 @@ export function getSpeedQuizOverview() {
   let myAttempts = 0;
   let totalAttempts = 0;
   let topRecord = null;
+  const bestByArtist = new Map();
   const recentAttempts = [];
 
   getAllUsers().forEach(u => {
@@ -1092,9 +1093,11 @@ export function getSpeedQuizOverview() {
     totalAttempts += played;
     if (u.id === meId) myAttempts = played;
 
-    // Best record across all artists for this user
+    // Best record per artist and overall across all users
     Object.values(st.byArtist || {}).forEach(rec => {
       if (!(rec.bestTimeMs > 0) || !rec.theme) return;
+      const artistKey = normQuizArtist(rec.theme);
+      if (!artistKey) return;
       const cand = {
         userId: u.id,
         name: u.name || 'Usuário',
@@ -1102,12 +1105,27 @@ export function getSpeedQuizOverview() {
         avatar: u.avatar || '',
         artist: rec.theme,
         artistId: rec.artistId || '',
+        artistPhoto: rec.artistPhoto || '',
         score: rec.bestScore,
         total: 10,
         timeMs: rec.bestTimeMs,
         attempts: rec.gamesPlayed || 1,
         isMe: u.id === meId,
       };
+      const prevArtistBest = bestByArtist.get(artistKey);
+      if (
+        !prevArtistBest
+        || cand.score > prevArtistBest.score
+        || (cand.score === prevArtistBest.score && cand.timeMs < prevArtistBest.timeMs)
+      ) {
+        bestByArtist.set(artistKey, {
+          ...cand,
+          artistPhoto: cand.artistPhoto || prevArtistBest?.artistPhoto || '',
+        });
+      } else if (!prevArtistBest.artistPhoto && cand.artistPhoto) {
+        prevArtistBest.artistPhoto = cand.artistPhoto;
+      }
+
       if (
         !topRecord
         || cand.score > topRecord.score
@@ -1125,6 +1143,7 @@ export function getSpeedQuizOverview() {
       if (!artistKey) return;
       const prev = latestByArtist.get(artistKey);
       if (prev && String(prev.playedAt || '') >= String(h.playedAt || '')) return;
+      const artistRec = st.byArtist?.[artistKey];
       latestByArtist.set(artistKey, {
         id: h.id || `${u.id}_${artistKey}`,
         userId: u.id,
@@ -1133,6 +1152,7 @@ export function getSpeedQuizOverview() {
         avatar: u.avatar || '',
         artist: h.theme,
         artistId: h.artistId || '',
+        artistPhoto: artistRec?.artistPhoto || '',
         score: Math.max(0, Math.min(10, Number(h.score) || 0)),
         total: Math.max(1, Number(h.total) || 10),
         timeMs: Number(h.timeMs),
@@ -1143,11 +1163,15 @@ export function getSpeedQuizOverview() {
     latestByArtist.forEach(item => recentAttempts.push(item));
   });
 
+  const artistRecords = Array.from(bestByArtist.values())
+    .sort((a, b) => (b.score - a.score) || (a.timeMs - b.timeMs) || a.artist.localeCompare(b.artist));
+
   recentAttempts.sort((a, b) => String(b.playedAt).localeCompare(String(a.playedAt)));
   return {
     myAttempts,
     totalAttempts,
-    topRecord,
+    topRecord: artistRecords[0] || topRecord,
+    artistRecords,
     recentAttempts: recentAttempts.slice(0, 12),
   };
 }
@@ -1985,7 +2009,7 @@ export function calculateMusicalAffinity(userId1, userId2) {
   if (!user1 || !user2) return { hasEnoughData: false, percentage: 0 };
 
   const allChallenges = getAllChallenges();
-  
+
   // 1. Gather all songs and artists for User 1
   const tracks1 = [];
   const artists1 = new Set();
@@ -2061,7 +2085,7 @@ export function calculateMusicalAffinity(userId1, userId2) {
   const allReviews = getAllReviews();
   let ratingSum = 0;
   let ratingCount = 0;
-  
+
   Object.values(allReviews).forEach(questionReviews => {
     if (questionReviews[userId1] && questionReviews[userId1].targetUserId === userId2) {
       ratingSum += questionReviews[userId1].rating;

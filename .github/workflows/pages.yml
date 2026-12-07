@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -36,7 +36,7 @@ jobs:
 
       - name: Montar _site otimizado (CSS/JS empacotados) com versão carimbada
         run: |
-          mkdir _site
+          mkdir -p _site
           cp -r index.html 404.html manifest.webmanifest sw.js privacidade.html termos.html faq.html robots.txt sitemap.xml assets css js _site/
           node tools/optimize-build.mjs _site
           cp js/pwa.js _site/js/  # o optimize-build troca a pasta js/ pelo pacote do app.js; o pwa.js é um script à parte
@@ -44,7 +44,10 @@ jobs:
 
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: _site
 
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
