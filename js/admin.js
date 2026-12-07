@@ -6,7 +6,7 @@ import { auth } from './auth.js';
 import * as Storage from './storage.js';
 import { pullNow, refreshProfiles } from './sync.js';
 import { showToast } from './profile.js';
-import { toISODate, validateExcerpt, clearLyricCache, MAX_EXCERPT_CHARS } from './dailyLyric.js';
+import { toISODate, validateExcerpt, clearLyricCache, refreshDailyLyricWidgets, MAX_EXCERPT_CHARS } from './dailyLyric.js';
 import { mountTabIndicator, tabDirection, animatePanel } from './tabs.js';
 
 const STATUS_LABEL = { novo: 'Novo', lido: 'Lido', resolvido: 'Resolvido' };
@@ -205,9 +205,16 @@ function renderLyrics() {
 
 function lyricRow(l) {
   const isToday = l.show_on === toISODate();
+  const isSuggestion = l.source === 'suggestion';
+  const authorLabel = l.author?.name
+    ? `${l.author.name}${l.author.handle ? ` (${l.author.handle})` : ''}`
+    : 'Usuário';
   return `
     <div class="admin-lyric ${isToday ? 'is-today' : ''}">
-      <div class="admin-lyric-date">${isToday ? 'Hoje' : esc(fmtDay(l.show_on))}</div>
+      <div class="admin-lyric-date">
+        <span>${isToday ? 'Hoje' : esc(fmtDay(l.show_on))}</span>
+        ${isSuggestion ? `<span class="admin-chip">Sugestão de ${esc(authorLabel)}</span>` : ''}
+      </div>
       <blockquote>${esc(l.excerpt)}</blockquote>
       <div class="admin-meta">${esc(l.song)} · ${esc(l.artist)}</div>
       <div class="admin-card-actions">
@@ -407,6 +414,7 @@ function bindEvents() {
           state.lyrics = state.lyrics.filter(l => l.id !== id);
           if (state.editingLyric?.id === id) state.editingLyric = null;
           clearLyricCache();
+          refreshDailyLyricWidgets();
           renderLyrics();
         } else if (kind === 'admin') {
           await sb.adminRemoveAdmin(id);
@@ -482,6 +490,7 @@ function bindEvents() {
         await sb.adminSaveLyric({ id: data.id || null, show_on: data.show_on, excerpt, song: data.song.trim(), artist: data.artist.trim(), note: data.note?.trim() });
         state.editingLyric = null;
         clearLyricCache();
+        refreshDailyLyricWidgets();
         state.lyrics = await sb.adminListLyrics();
         renderLyrics();
         showToast('Letra salva.');

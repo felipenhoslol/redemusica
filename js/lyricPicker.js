@@ -42,9 +42,16 @@ export async function fetchLyrics(track) {
 }
 
 /**
- * @param {{ track?: object, onPick: (pick: { lyrics: string, track: object }) => void, onManual: (track: object|null) => void }} opts
+ * @param {{ track?: object, title?: string, actionLabel?: string, hint?: string, onPick: (pick: { lyrics: string, track: object }) => void, onManual: (track: object|null) => void }} opts
  */
-export function openLyricPicker({ track = null, onPick, onManual }) {
+export function openLyricPicker({
+  track = null,
+  title = 'Trecho da letra',
+  actionLabel = 'Usar trecho',
+  hint = 'Busque a música e toque nas linhas que quer postar.',
+  onPick,
+  onManual
+}) {
   document.getElementById('lyric-dialog')?.remove();
   let song = track;
   let lines = [];        // lyric lines; '' marks a stanza break
@@ -60,8 +67,8 @@ export function openLyricPicker({ track = null, onPick, onManual }) {
     <div class="app-dialog-panel lyric-picker" role="dialog" aria-modal="true" aria-labelledby="lyric-title">
       <div class="app-dialog-head">
         <button type="button" class="photo-editor-icon" data-close aria-label="Fechar">${ICONS.close}</button>
-        <h2 id="lyric-title">Trecho da letra</h2>
-        <button type="button" class="photo-editor-save" data-use disabled>Usar trecho</button>
+        <h2 id="lyric-title">${esc(title)}</h2>
+        <button type="button" class="photo-editor-save" data-use disabled>${esc(actionLabel)}</button>
       </div>
       <div class="app-dialog-body lyric-body"></div>
     </div>`;
@@ -77,7 +84,7 @@ export function openLyricPicker({ track = null, onPick, onManual }) {
     song = null; lines = []; sel = null;
     useBtn.disabled = true;
     body.innerHTML = `
-      <p class="account-hint">Busque a música e toque nas linhas que quer postar.</p>
+      <p class="account-hint">${esc(hint)}</p>
       <label class="search-bar">
         ${ICONS.search}
         <input type="search" placeholder="Nome da música ou artista" aria-label="Buscar música" autocomplete="off" value="${esc(q)}">

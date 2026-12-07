@@ -1,14 +1,16 @@
 import { esc, safeUrl, jsArg, avatarInner, isImageAvatar } from './dom.js';
-import { initStorage, getActiveUser, getAllUsers, getUserById,
-         toggleFollow, isFollowing, toggleLikePost, toggleRepostPost,
-         toggleBookmark, addCommentToPost, pinPost, deletePost,
-         updatePost, getPostById, withoutRemote,
-         createPost, setFeaturedSong, addToShowcase, removeFromShowcase,
-         getUnreadNotificationCount, getUnreadMessageCount, getFeedPosts, getChallengeAnswers,
-         getActiveChallengeId, getChallengeAnswers as getAnswers,
-         updateUserMusicStats, updateUser, addAdminId, getAllPlaylists, getPlaylistById, publishChallengeAnswers,
-         getFollowers, getFollowing, getUserRankings, getLocalReviewsBy,
-         SPEED_QUIZ_CHALLENGE_ID, getSpeedQuizStats } from './storage.js';
+import {
+  initStorage, getActiveUser, getAllUsers, getUserById,
+  toggleFollow, isFollowing, toggleLikePost, toggleRepostPost,
+  toggleBookmark, addCommentToPost, pinPost, deletePost,
+  updatePost, getPostById, withoutRemote,
+  createPost, setFeaturedSong, addToShowcase, removeFromShowcase,
+  getUnreadNotificationCount, getUnreadMessageCount, getFeedPosts, getChallengeAnswers,
+  getActiveChallengeId, getChallengeAnswers as getAnswers,
+  updateUserMusicStats, updateUser, addAdminId, getAllPlaylists, getPlaylistById, publishChallengeAnswers,
+  getFollowers, getFollowing, getUserRankings, getLocalReviewsBy,
+  SPEED_QUIZ_CHALLENGE_ID, getSpeedQuizStats
+} from './storage.js';
 
 import { globalAudio } from './audio.js';
 import { ICONS } from './icons.js';
@@ -36,7 +38,7 @@ import { creditHtml } from './credit.js';
 import { initAppPromo, appMenuItemHtml, openDownloadPage, isNativeApp, publicOrigin } from './appPromo.js';
 import { adminBadge } from './badges.js';
 import { renderAdminTab } from './admin.js';
-import { renderDailyLyric } from './dailyLyric.js';
+import { renderDailyLyric, renderMobileDailyLyric } from './dailyLyric.js';
 import { searchTracks } from './api.js';
 import { fetchLastFmUserTop, getArtistImage } from './lastfm.js';
 import {
@@ -77,7 +79,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Sign-in gate: the app boots only for a signed-in account (or local demo mode)
   const state = await initAuth((s, event) => {
-    if (event === 'PASSWORD_RECOVERY') showAuthScreen('recovery', () => {});
+    if (event === 'PASSWORD_RECOVERY') showAuthScreen('recovery', () => { });
     if (event === 'SIGNED_OUT') window.location.reload();
   });
   if (!identityId()) applyLook(DEFAULT_LOOK); // login screen (also an expired token) is always the default look
@@ -370,9 +372,9 @@ const TAB_SIGNATURES = {
   profile: () => {
     const uid = currentProfileUserId;
     return JSON.stringify([profileUserSignature(getUserById(uid)), getFollowers(uid).length, getFollowing(uid).length,
-      postsSignature(getFeedPosts('all').filter(p => p.authorId === uid)),
-      getUserRankings(uid).map(r => [r.key, r.updatedAt, r.items?.length || 0]),
-      getLocalReviewsBy(uid).map(r => [r.challengeId, r.targetUserId, r.questionId, r.rating, r.updatedAt])]);
+    postsSignature(getFeedPosts('all').filter(p => p.authorId === uid)),
+    getUserRankings(uid).map(r => [r.key, r.updatedAt, r.items?.length || 0]),
+    getLocalReviewsBy(uid).map(r => [r.challengeId, r.targetUserId, r.questionId, r.rating, r.updatedAt])]);
   }
 };
 
@@ -872,14 +874,14 @@ const LIST_ITEMS = { feed: '.post-card', search: '.search-row', playlists: '.pla
 /** Draw a tab from scratch. firstDraw: its first visit (or another profile), not a redraw with new data. */
 function buildTab(tabName, uid, firstDraw) { // firstDraw is also the signal for Task 10's list entrances
   switch (tabName) {
-    case 'feed':        renderFeedTab();      break;
-    case 'search':      renderSearchTab();    break;
-    case 'playlists':   renderPlaylistsTab(document.getElementById('tab-playlists'), firstDraw); break;
-    case 'chat':        renderChatTab(firstDraw); break;
-    case 'desafios':    renderDesafiosTab(firstDraw); break;
-    case 'comparar':    renderCompararTab();  break;
-    case 'profile':     renderProfileTab(uid); break;
-    case 'admin':       renderAdminTab(document.getElementById('tab-admin')); break;
+    case 'feed': renderFeedTab(); break;
+    case 'search': renderSearchTab(); break;
+    case 'playlists': renderPlaylistsTab(document.getElementById('tab-playlists'), firstDraw); break;
+    case 'chat': renderChatTab(firstDraw); break;
+    case 'desafios': renderDesafiosTab(firstDraw); break;
+    case 'comparar': renderCompararTab(); break;
+    case 'profile': renderProfileTab(uid); break;
+    case 'admin': renderAdminTab(document.getElementById('tab-admin')); break;
   }
 }
 
@@ -917,6 +919,9 @@ function renderRightSidebar() {
     <section class="sidebar-widget" aria-labelledby="w-lyric">
       <div class="widget-header">
         <h3 id="w-lyric">Letra do dia</h3>
+        <button type="button" class="daily-lyric-suggest-head" onclick="window._openDailyLyricSuggest()" title="Sugerir uma letra para a fila">
+          ${ICONS.plus}<span>Sugerir</span>
+        </button>
       </div>
       <div id="lyric-widget-content"></div>
     </section>
@@ -939,10 +944,13 @@ function renderFeedTab() {
       <div class="timeline-header">
       <h1 class="timeline-title">Página inicial</h1>
       <div class="feed-filter-bar" role="tablist" aria-label="Filtrar feed">
-        <button class="feed-filter-btn${feedFilterMode==='all'?' active':''}" data-filter="all" role="tab" onclick="setFeedFilter('all')">Para você</button>
-        <button class="feed-filter-btn${feedFilterMode==='following'?' active':''}" data-filter="following" role="tab" onclick="setFeedFilter('following')">Seguindo</button>
+        <button class="feed-filter-btn${feedFilterMode === 'all' ? ' active' : ''}" data-filter="all" role="tab" onclick="setFeedFilter('all')">Para você</button>
+        <button class="feed-filter-btn${feedFilterMode === 'following' ? ' active' : ''}" data-filter="following" role="tab" onclick="setFeedFilter('following')">Seguindo</button>
       </div>
       </div>
+
+      <!-- Letra do dia compacta no mobile/tablet (onde a sidebar direita fica oculta) -->
+      <div class="feed-daily-lyric-mobile" id="feed-daily-lyric-mobile"></div>
 
       <!-- Post Creator -->
       <div id="creator-wrap"></div>
@@ -952,6 +960,7 @@ function renderFeedTab() {
     </div>`;
 
   mountTabIndicator(tab.querySelector('.feed-filter-bar'), { key: 'feed' });
+  renderMobileDailyLyric(document.getElementById('feed-daily-lyric-mobile'));
 
   // Render creator
   const creatorWrap = document.getElementById('creator-wrap');
@@ -1208,7 +1217,7 @@ function bindGlobalHandlers() {
   };
   window._logout = async () => {
     stopSync();
-    if (isNativeApp()) await import('./push.js').then(p => p.forgetDevice()).catch(() => {}); // this phone stops getting the account's notices
+    if (isNativeApp()) await import('./push.js').then(p => p.forgetDevice()).catch(() => { }); // this phone stops getting the account's notices
     logout();
   };
 
@@ -1504,7 +1513,7 @@ function bindGlobalHandlers() {
       (track.id && cur.id && String(track.id) === String(cur.id)) ||
       (track.previewUrl && cur.previewUrl && track.previewUrl === cur.previewUrl) ||
       (track.title && cur.title && track.title.trim().toLowerCase() === cur.title.trim().toLowerCase() &&
-       track.artist && cur.artist && track.artist.trim().toLowerCase() === cur.artist.trim().toLowerCase())
+        track.artist && cur.artist && track.artist.trim().toLowerCase() === cur.artist.trim().toLowerCase())
     );
 
     if (isSameTrack) {
@@ -1706,7 +1715,7 @@ function bindGlobalHandlers() {
     const body = modal.querySelector('.modal-body');
     const user = getActiveUser();
     const all = getAllPlaylists();
-    
+
     // Put user playlists first
     const myPlaylists = all.filter(p => p.authorId === user.id);
     const otherPlaylists = all.filter(p => p.authorId !== user.id);
@@ -1728,10 +1737,10 @@ function bindGlobalHandlers() {
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;max-height:340px;overflow-y:auto;padding-right:4px;">
           ${sorted.map(pl => {
-            const isMine = pl.authorId === user.id;
-            const songs = pl.songs || [];
-            const coverArt = pl.coverUrl || (songs.find(s => !!s.artwork)?.artwork || '');
-            return `
+        const isMine = pl.authorId === user.id;
+        const songs = pl.songs || [];
+        const coverArt = pl.coverUrl || (songs.find(s => !!s.artwork)?.artwork || '');
+        return `
               <div class="playlist-picker-item" onclick="window._setCreatorPlaylist('${pl.id}')">
                 <div style="width:46px;height:46px;border-radius:6px;overflow:hidden;background:#000;flex-shrink:0;display:flex;align-items:center;justify-content:center;">
                   ${coverArt ? `<img alt="" src="${safeUrl(coverArt)}" style="width:100%;height:100%;object-fit:cover;">` : `<span style="color:var(--purple-light);">${ICONS.playlist}</span>`}
@@ -1744,7 +1753,7 @@ function bindGlobalHandlers() {
                   Selecionar
                 </button>
               </div>`;
-          }).join('')}
+      }).join('')}
         </div>`;
     }
 
@@ -2046,7 +2055,7 @@ function bindGlobalHandlers() {
 
       closeModal('spotify-modal');
       showToast(`Last.fm de ${result.username} sincronizado!`);
-      
+
       if (activeTab !== 'profile') {
         switchTab('profile');
       } else {

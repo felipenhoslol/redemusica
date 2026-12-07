@@ -220,11 +220,44 @@ export async function adminDeleteFeedback(id) {
 // ──────────────────────────────────────────
 
 export async function fetchDailyLyric(isoDate) {
-  return run(getSupabase().from('daily_lyrics').select('id, show_on, excerpt, song, artist, note').eq('show_on', isoDate).maybeSingle());
+  try {
+    return await run(
+      getSupabase()
+        .from('daily_lyrics')
+        .select('id, show_on, excerpt, song, artist, note, source, created_by, author:profiles(id, name, handle, avatar_url)')
+        .eq('show_on', isoDate)
+        .maybeSingle()
+    );
+  } catch (err) {
+    if (err.code === 'network' || err.code === 'config') throw err;
+    return run(getSupabase().from('daily_lyrics').select('id, show_on, excerpt, song, artist, note').eq('show_on', isoDate).maybeSingle());
+  }
+}
+
+export async function suggestDailyLyric({ excerpt, song, artist, note = '', today = '' }) {
+  const data = await run(getSupabase().rpc('suggest_daily_lyric', {
+    p_excerpt: excerpt,
+    p_song: song,
+    p_artist: artist,
+    p_note: note || null,
+    p_today: today || null,
+  }));
+  return Array.isArray(data) ? data[0] : data;
 }
 
 export async function adminListLyrics() {
-  return run(getSupabase().from('daily_lyrics').select('id, show_on, excerpt, song, artist, note').order('show_on', { ascending: false }).limit(366));
+  try {
+    return await run(
+      getSupabase()
+        .from('daily_lyrics')
+        .select('id, show_on, excerpt, song, artist, note, source, created_by, author:profiles(id, name, handle)')
+        .order('show_on', { ascending: false })
+        .limit(366)
+    );
+  } catch (err) {
+    if (err.code === 'network' || err.code === 'config') throw err;
+    return run(getSupabase().from('daily_lyrics').select('id, show_on, excerpt, song, artist, note').order('show_on', { ascending: false }).limit(366));
+  }
 }
 
 export async function adminSaveLyric(lyric) {

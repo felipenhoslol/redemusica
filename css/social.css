@@ -1560,6 +1560,339 @@ a {
   color: var(--text-2);
 }
 
+.daily-lyric-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.daily-lyric-foot:empty {
+  display: none;
+}
+
+.daily-lyric-suggester {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--tint-1, transparent);
+  color: var(--text-2);
+  font: 500 var(--fs-detail)/1.25 var(--f-ui);
+  cursor: pointer;
+  max-width: 100%;
+  transition: background-color .15s, border-color .15s, color .15s;
+}
+
+.daily-lyric-suggester:hover {
+  background: var(--tint-2);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.daily-lyric-suggester b {
+  color: var(--text);
+  font-weight: 800;
+}
+
+.daily-lyric-suggester-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 800;
+  flex: none;
+}
+
+.daily-lyric-suggester-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.daily-lyric-suggest-head,
+.daily-lyric-suggest-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent);
+  font: 800 12px/1 var(--f-ui);
+  cursor: pointer;
+  flex: none;
+  touch-action: manipulation;
+  transition: background-color .15s, border-color .15s, transform var(--spring-press-dur, .14s) var(--spring-press, ease);
+}
+
+.daily-lyric-suggest-head svg,
+.daily-lyric-suggest-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.daily-lyric-suggest-head:hover,
+.daily-lyric-suggest-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.daily-lyric-suggest-head:active,
+.daily-lyric-suggest-btn:active {
+  transform: scale(.95);
+}
+
+.daily-lyric-suggest-btn {
+  margin-left: auto;
+}
+
+/* ─── Letra do dia compacta no mobile/tablet (no topo do feed) ─── */
+.feed-daily-lyric-mobile {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .feed-daily-lyric-mobile {
+    display: block;
+  }
+}
+
+.m-daily-lyric {
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.m-daily-lyric-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s;
+}
+
+.m-daily-lyric-bar:hover {
+  background: var(--hover);
+}
+
+.m-daily-lyric-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.m-daily-lyric-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.m-daily-lyric-summary {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.m-daily-lyric-kicker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  color: var(--accent);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.m-daily-lyric-by {
+  color: var(--text-2);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.m-daily-lyric-by b {
+  color: var(--text);
+  font-weight: 800;
+}
+
+.m-daily-lyric-preview {
+  font-size: var(--fs-detail);
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.m-daily-lyric-preview span {
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.m-daily-lyric-play {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color .15s, transform var(--spring-press-dur, .14s) var(--spring-press, ease);
+}
+
+.m-daily-lyric-play:hover {
+  background: var(--accent-hover);
+}
+
+.m-daily-lyric-play:active {
+  transform: scale(.92);
+}
+
+.m-daily-lyric-play svg {
+  width: 14px;
+  height: 14px;
+}
+
+.m-daily-lyric-chevron {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--text-2);
+  transition: transform .2s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.m-daily-lyric.is-open .m-daily-lyric-chevron {
+  transform: rotate(180deg);
+}
+
+.m-daily-lyric-body {
+  padding: 2px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+/* ─── Modal de confirmação da sugestão de letra do dia ─── */
+.daily-suggest-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.daily-suggest-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.daily-suggest-field label {
+  font-size: var(--fs-detail);
+  font-weight: 800;
+  color: var(--text);
+}
+
+.daily-suggest-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.daily-suggest-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 520px) {
+  .daily-suggest-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.daily-suggest-counter {
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-suggest-counter.over {
+  color: var(--danger);
+  font-weight: 800;
+}
+
+.daily-suggest-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 12px 4px 6px;
+}
+
+.daily-suggest-done-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+}
+
+.daily-suggest-done h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 900;
+  color: var(--text);
+}
+
+.daily-suggest-done-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+  width: 100%;
+}
+
+.daily-suggest-done-actions .doodle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
 /* ─── Botões, campos, modais ─── */
 .doodle-btn {
   border-radius: var(--pill);
