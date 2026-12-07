@@ -901,7 +901,17 @@ export function cleanSpeedQuizPost(raw) {
   if (!timeMs) return null;
   const theme = typeof raw.theme === 'string' ? raw.theme.trim().slice(0, 60) : '';
   const artistId = typeof raw.artistId === 'string' ? raw.artistId.trim().slice(0, 32) : '';
-  return { score, total, timeMs, theme, ...(artistId ? { artistId } : {}) };
+  const artistPhoto = typeof raw.artistPhoto === 'string' && /^https:\/\//i.test(raw.artistPhoto.trim())
+    ? raw.artistPhoto.trim().slice(0, 1000)
+    : '';
+  return {
+    score,
+    total,
+    timeMs,
+    theme,
+    ...(artistId ? { artistId } : {}),
+    ...(artistPhoto ? { artistPhoto } : {}),
+  };
 }
 
 function normQuizArtist(name) {
@@ -927,6 +937,7 @@ export function getSpeedQuizStats(userId = getActiveUserId()) {
       byArtist[k] = {
         theme: String(v.theme || k).slice(0, 60),
         artistId: String(v.artistId || '').slice(0, 32),
+        ...(typeof v.artistPhoto === 'string' && /^https:\/\//i.test(v.artistPhoto) ? { artistPhoto: v.artistPhoto.slice(0, 1000) } : {}),
         bestScore: Math.max(0, Math.min(10, Number(v.bestScore) || 0)),
         bestTimeMs: Math.max(100, Number(v.bestTimeMs) || 0),
         gamesPlayed: Math.max(1, Number(v.gamesPlayed) || 1),
@@ -977,7 +988,7 @@ export function getArtistSpeedQuizBest(artistName, artistId = '', userId = getAc
   return null;
 }
 
-export function recordSpeedQuizResult({ score, total = 10, timeMs, theme = '', artistId = '' }) {
+export function recordSpeedQuizResult({ score, total = 10, timeMs, theme = '', artistId = '', artistPhoto = '' }) {
   const user = getActiveUser();
   if (!user) return { stats: getSpeedQuizStats(), artistBest: null, isNewBest: false };
   const prev = getSpeedQuizStats(user.id);
@@ -985,6 +996,9 @@ export function recordSpeedQuizResult({ score, total = 10, timeMs, theme = '', a
   const cleanTime = Math.max(100, Math.round(Number(timeMs) || 0));
   const cleanTheme = String(theme || '').trim().slice(0, 60);
   const cleanArtistId = String(artistId || '').trim().slice(0, 32);
+  const cleanPhoto = typeof artistPhoto === 'string' && /^https:\/\//i.test(artistPhoto.trim())
+    ? artistPhoto.trim().slice(0, 1000)
+    : '';
 
   const prevArtist = getArtistSpeedQuizBest(cleanTheme, cleanArtistId, user.id);
   const isNewArtistBest = !prevArtist
@@ -1011,9 +1025,11 @@ export function recordSpeedQuizResult({ score, total = 10, timeMs, theme = '', a
   const artistKey = normQuizArtist(cleanTheme);
   let artistBest = null;
   if (artistKey) {
+    const keptPhoto = cleanPhoto || prevArtist?.artistPhoto || '';
     artistBest = {
       theme: cleanTheme,
       artistId: cleanArtistId || prevArtist?.artistId || '',
+      ...(keptPhoto ? { artistPhoto: keptPhoto } : {}),
       bestScore: isNewArtistBest ? cleanScore : prevArtist.bestScore,
       bestTimeMs: isNewArtistBest ? cleanTime : prevArtist.bestTimeMs,
       gamesPlayed: (prevArtist?.gamesPlayed || 0) + 1,

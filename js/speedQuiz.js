@@ -279,6 +279,7 @@ function renderOverviewHtml(overview) {
           <strong>${topRecord.score}/${topRecord.total} acertos</strong>
           <small>${esc(formatQuizTime(topRecord.timeMs))}</small>
         </div>
+        ${topRecord.isMe ? `<button type="button" class="sq-row-share-btn" title="Compartilhar resultado" aria-label="Compartilhar resultado" onclick="window._shareSavedSpeedQuiz(${jsArg({ score: topRecord.score, total: topRecord.total, timeMs: topRecord.timeMs, theme: topRecord.artist, artistId: topRecord.artistId })})">${ICONS.share}</button>` : ''}
       </div>
     </div>` : '';
 
@@ -302,6 +303,7 @@ function renderOverviewHtml(overview) {
               <strong>${item.score}/${item.total} acertos</strong>
               <small>${esc(formatQuizTime(item.timeMs))}</small>
             </div>
+            ${item.isMe ? `<button type="button" class="sq-row-share-btn" title="Compartilhar resultado" aria-label="Compartilhar resultado" onclick="window._shareSavedSpeedQuiz(${jsArg({ score: item.score, total: item.total, timeMs: item.timeMs, theme: item.artist, artistId: item.artistId })})">${ICONS.share}</button>` : ''}
           </div>`).join('')}
       </div>
     </div>` : '';
@@ -426,7 +428,22 @@ export function renderSpeedQuizChallenge(container = document.getElementById('qu
     </button>
     <div class="sq-preload-bar" id="sq-preload-bar" hidden>
       <div class="sq-preload-fill" id="sq-preload-fill"></div>
-    </div>` : '';
+    </div>
+    ${artistRecord?.bestTimeMs > 0 ? `
+      <div class="sq-share-row sq-lobby-share-row">
+        <button type="button" class="sq-share-btn" onclick="window._shareCurrentArtistRecord('link', this)">
+          ${LINK_ICON}
+          <span>Link</span>
+        </button>
+        <button type="button" class="sq-share-btn" onclick="window._shareCurrentArtistRecord('chat', this)">
+          ${ICONS.chat}
+          <span>Chat</span>
+        </button>
+        <button type="button" class="sq-share-btn is-accent" id="sq-share-post-btn" onclick="window._shareCurrentArtistRecord('post', this)">
+          ${ICONS.send}
+          <span>Postar</span>
+        </button>
+      </div>` : ''}` : '';
 
   const leaderboardHtml = (!showPicker && selectedArtist)
     ? renderArtistLeaderboardHtml(selectedArtist.name, selectedArtist.id)
@@ -869,6 +886,7 @@ function finishSpeedQuiz(session, finalTimeMs) {
     timeMs: summary.timeMs,
     theme: summary.theme,
     artistId: summary.artistId,
+    artistPhoto: summary.artistPhoto,
   });
 
   lastResultSnapshot = { ...summary, stats, artistBest, isNewBest, postedToFeed: false };
@@ -1151,13 +1169,19 @@ function openQuizChatShareModal() {
   openModal('speed-quiz-share-modal');
 }
 
-function openQuizPostModal() {
+async function openQuizPostModal() {
   if (!lastResultSnapshot || lastResultSnapshot.postedToFeed) return;
   const body = document.getElementById('speed-quiz-post-modal-body');
   if (!body) return;
 
-  const { score, total, timeMs, theme } = lastResultSnapshot;
+  if (!lastResultSnapshot.artistPhoto && lastResultSnapshot.theme) {
+    const img = await getArtistImage(lastResultSnapshot.theme).catch(() => '');
+    if (img) lastResultSnapshot.artistPhoto = img;
+  }
+
+  const { score, total, timeMs, theme, artistPhoto } = lastResultSnapshot;
   const formatted = formatQuizTime(timeMs);
+  const photo = safeUrl(artistPhoto || '');
 
   body.innerHTML = `
     <div class="sq-post-modal-wrap">
@@ -1171,23 +1195,17 @@ function openQuizPostModal() {
       ></textarea>
 
       <div class="post-speed-quiz sq-post-preview">
-        <div class="post-sq-top">
-          <span class="post-sq-badge">
-            ${BOLT_ICON}
-            <span>Quiz Relâmpago${theme ? ` · ${esc(theme)}` : ''}</span>
-          </span>
+        <div class="post-sq-art">
+          ${photo ? `<img src="${photo}" alt="${esc(theme)}">` : `<span class="post-sq-art-fallback">${ICONS.music}</span>`}
+          <span class="post-sq-art-bolt" aria-hidden="true">${BOLT_ICON}</span>
         </div>
-        <div class="post-sq-body">
-          <div class="post-sq-stats">
-            <div class="post-sq-stat">
-              <span class="post-sq-label">Acertos</span>
-              <strong class="post-sq-val">${score}<span>/${total}</span></strong>
-            </div>
-            <div class="post-sq-sep" aria-hidden="true"></div>
-            <div class="post-sq-stat">
-              <span class="post-sq-label">Tempo</span>
-              <strong class="post-sq-val is-time">${esc(formatted)}</strong>
-            </div>
+        <div class="post-sq-info">
+          <div class="post-sq-kicker">Quiz Relâmpago</div>
+          <div class="post-sq-artist">${esc(theme || 'Artista')}</div>
+          <div class="post-sq-metrics">
+            <strong>${score}<span>/${total}</span></strong>
+            <span class="post-sq-dot" aria-hidden="true">·</span>
+            <strong class="is-time">${esc(formatted)}</strong>
           </div>
         </div>
       </div>
@@ -1211,7 +1229,7 @@ function openQuizPostModal() {
 
 function confirmQuizPost() {
   if (!lastResultSnapshot || lastResultSnapshot.postedToFeed) return;
-  const { score, total, timeMs, theme, artistId } = lastResultSnapshot;
+  const { score, total, timeMs, theme, artistId, artistPhoto } = lastResultSnapshot;
   const text = (document.getElementById('sq-post-text-input')?.value || '').trim();
 
   Storage.createPost({
@@ -1223,6 +1241,7 @@ function confirmQuizPost() {
       timeMs,
       theme,
       ...(artistId ? { artistId } : {}),
+      ...(artistPhoto ? { artistPhoto } : {}),
     },
   });
 
@@ -1328,3 +1347,56 @@ window._shareSpeedQuizLink = (btn) => copyQuizLink(btn);
 window._openSpeedQuizChatShare = () => openQuizChatShareModal();
 window._shareSpeedQuizPost = () => openQuizPostModal();
 window._confirmSpeedQuizPost = () => confirmQuizPost();
+
+window._shareCurrentArtistRecord = (channel, btn) => {
+  if (!selectedArtist) return;
+  const rec = Storage.getArtistSpeedQuizBest(selectedArtist.name, selectedArtist.id);
+  if (!rec || !(rec.bestTimeMs > 0)) return;
+  lastResultSnapshot = {
+    score: rec.bestScore,
+    total: TOTAL_ROUNDS,
+    timeMs: rec.bestTimeMs,
+    theme: selectedArtist.name,
+    artistId: selectedArtist.id || rec.artistId || '',
+    artistPhoto: selectedArtist.photo || rec.artistPhoto || '',
+    postedToFeed: false,
+  };
+  if (channel === 'link') copyQuizLink(btn);
+  else if (channel === 'chat') openQuizChatShareModal();
+  else if (channel === 'post') openQuizPostModal();
+};
+
+window._shareSavedSpeedQuiz = (item) => {
+  if (!item || !(Number(item.timeMs) > 0)) return;
+  const rec = Storage.getArtistSpeedQuizBest(item.theme, item.artistId);
+  lastResultSnapshot = {
+    score: Number(item.score) || 0,
+    total: Number(item.total) || TOTAL_ROUNDS,
+    timeMs: Number(item.timeMs),
+    theme: item.theme || '',
+    artistId: item.artistId || rec?.artistId || '',
+    artistPhoto: rec?.artistPhoto || '',
+    postedToFeed: false,
+  };
+  const body = document.getElementById('speed-quiz-post-modal-body');
+  if (!body) { openQuizPostModal(); return; }
+  body.innerHTML = `
+    <div class="sq-post-modal-wrap">
+      <div class="sq-share-preview-chip">
+        ${BOLT_ICON}
+        <span><strong>${esc(lastResultSnapshot.theme)}</strong> · <strong>${lastResultSnapshot.score}/${lastResultSnapshot.total}</strong> em <strong>${esc(formatQuizTime(lastResultSnapshot.timeMs))}</strong></span>
+      </div>
+      <div class="sq-share-row">
+        <button type="button" class="sq-share-btn" onclick="window._shareSpeedQuizLink(this)">
+          ${LINK_ICON}<span>Link</span>
+        </button>
+        <button type="button" class="sq-share-btn" onclick="closeDoodleModal('speed-quiz-post-modal');window._openSpeedQuizChatShare()">
+          ${ICONS.chat}<span>Chat</span>
+        </button>
+        <button type="button" class="sq-share-btn is-accent" onclick="window._shareSpeedQuizPost()">
+          ${ICONS.send}<span>Postar</span>
+        </button>
+      </div>
+    </div>`;
+  openModal('speed-quiz-post-modal');
+};

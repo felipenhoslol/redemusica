@@ -6,7 +6,7 @@ import { withTransition, withReturn } from './viewTransition.js';
 import { globalAudio, playAttr, playIcon, vinylStage } from './audio.js';
 import { ICONS, getStarSVG, renderRatingStars } from './icons.js';
 import { searchTracks, renderRichLinkCard, extractFirstUrl } from './api.js';
-import { fetchLastFmTrendingTracks, lastFmUserOf } from './lastfm.js';
+import { fetchLastFmTrendingTracks, lastFmUserOf, getArtistImage } from './lastfm.js';
 import { compressImage, presenceOf, loadInlinePicture, fetchPostById, uploadVideoFile } from './sync.js';
 import { readMediaSize } from './chat.js';
 import { pollHtml } from './poll.js';
@@ -309,31 +309,51 @@ function speedQuizPostHtml(post) {
     artistId: sq.artistId || '',
     by,
   };
+  const photo = safeUrl(sq.artistPhoto || '');
   return `
     <div class="post-speed-quiz" onclick="event.stopPropagation()">
-      <div class="post-sq-top">
-        <span class="post-sq-badge">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-          <span>Quiz Relâmpago${payload.theme ? ` · ${esc(payload.theme)}` : ''}</span>
+      <div class="post-sq-art" ${!photo && payload.theme ? `data-sq-post-photo="${esc(payload.theme)}"` : ''}>
+        ${photo
+          ? `<img src="${photo}" alt="${esc(payload.theme)}" loading="lazy" decoding="async">`
+          : `<span class="post-sq-art-fallback">${ICONS.music}</span>`}
+        <span class="post-sq-art-bolt" aria-hidden="true">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
         </span>
       </div>
-      <div class="post-sq-body">
-        <div class="post-sq-stats">
-          <div class="post-sq-stat">
-            <span class="post-sq-label">Acertos</span>
-            <strong class="post-sq-val">${payload.score}<span>/${payload.total}</span></strong>
-          </div>
-          <div class="post-sq-sep" aria-hidden="true"></div>
-          <div class="post-sq-stat">
-            <span class="post-sq-label">Tempo</span>
-            <strong class="post-sq-val is-time">${esc(formatQuizTime(payload.timeMs))}</strong>
-          </div>
+      <div class="post-sq-info">
+        <div class="post-sq-kicker">Quiz Relâmpago</div>
+        <div class="post-sq-artist">${esc(payload.theme || 'Artista')}</div>
+        <div class="post-sq-metrics">
+          <strong>${payload.score}<span>/${payload.total}</span></strong>
+          <span class="post-sq-dot" aria-hidden="true">·</span>
+          <strong class="is-time">${esc(formatQuizTime(payload.timeMs))}</strong>
         </div>
-        <button type="button" class="doodle-btn doodle-btn-primary doodle-btn-sm post-sq-cta" onclick="window._openSpeedQuiz(${jsArg(payload)})">
-          Bater tempo
-        </button>
       </div>
+      <button type="button" class="post-sq-cta-btn" onclick="window._openSpeedQuiz(${jsArg(payload)})">
+        Jogar
+      </button>
     </div>`;
+}
+
+// Hydrate artist photos on older Speed Quiz posts that didn't store artistPhoto yet
+const sqPhotoObserver = new MutationObserver(() => {
+  document.querySelectorAll('[data-sq-post-photo]:not([data-sq-loading])').forEach(async (el) => {
+    const name = el.dataset.sqPostPhoto;
+    if (!name) return;
+    el.dataset.sqLoading = '1';
+    const url = safeUrl(await getArtistImage(name).catch(() => ''));
+    if (!url || !el.isConnected) return;
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = name;
+    img.decoding = 'async';
+    el.querySelector('.post-sq-art-fallback')?.replaceWith(img);
+  });
+});
+if (typeof document !== 'undefined' && document.body) {
+  sqPhotoObserver.observe(document.body, { childList: true, subtree: true });
+} else if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', () => sqPhotoObserver.observe(document.body, { childList: true, subtree: true }));
 }
 
 export function renderPostCard(post, options = {}) {
