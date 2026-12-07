@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 globalThis.window = { matchMedia: () => ({ matches: false }) };
 globalThis.CSS = { supports: () => true };
 globalThis.document = { createElement: () => ({}), head: { appendChild() {} } };
-const { parseRelease, freshCache, fetchLatest } = await import('../js/appPromo.js');
+const { parseRelease, freshCache, fetchLatest, shouldApplyOta } = await import('../js/appPromo.js');
 
 const rel = (body, assets = [{ name: 'rede-de-musica.apk', size: 7 * 1048576 + 400000 }]) => ({ body, assets });
 const BODY = 'App.\n\n<!-- app-version {"version":"1.0.42","versionCode":42,"minVersionCode":30} -->\n';
@@ -58,4 +58,13 @@ test('fetchLatest refetches past a stale "null" and caches the result with a tim
   const c = JSON.parse(saved.rmsn_app_latest);
   assert.equal(c.info.versionCode, 42);
   assert.equal(typeof c.at, 'number');
+});
+
+test('shouldApplyOta compares commit and builtAt without re-downloading the same commit', () => {
+  const remote = { version: '1.0.0-abc1234', commit: 'abc1234', builtAt: 2000, bundleUrl: 'https://example.com/web-bundle.zip' };
+  assert.equal(shouldApplyOta({ versionCode: 32 }, remote), true);
+  assert.equal(shouldApplyOta({ commit: 'old9999', builtAt: 1000 }, remote), true);
+  assert.equal(shouldApplyOta({ commit: 'abc1234', builtAt: 1000 }, remote), false);
+  assert.equal(shouldApplyOta({ commit: 'newer11', builtAt: 3000 }, remote), false);
+  assert.equal(shouldApplyOta({ commit: 'old9999' }, { version: '1.0.0' }), false);
 });

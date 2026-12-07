@@ -27,5 +27,7 @@ if (process.platform !== 'win32') run('tools/optimize-build.mjs');
 run('tools/stamp-version.mjs', `app${versionCode}`);
 // push: js/push.js só liga os avisos se o build tem Firebase; sem ele, register() derrubaria o app
 const push = existsSync('android/app/google-services.json');
-writeFileSync(`${OUT}/app-version.json`, JSON.stringify({ version: versionName, versionCode, push }) + '\n');
-console.log(`www/ pronta: v${versionName} (versionCode ${versionCode})${push ? '' : ', sem avisos (falta android/app/google-services.json)'}`);
+let commit = '';
+try { commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* ok */ }
+writeFileSync(`${OUT}/app-version.json`, JSON.stringify({ version: versionName, versionCode, commit, builtAt: Date.now(), push }) + '\n');
+console.log(`www/ pronta: v${versionName} (versionCode ${versionCode}, ${commit || 'sem-sha'})${push ? '' : ', sem avisos (falta android/app/google-services.json)'}`);

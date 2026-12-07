@@ -11,8 +11,10 @@ const APK_NAME = 'rede-de-musica.apk';
 const BUNDLE_NAME = 'web-bundle.zip';
 export const APK_URL = `https://github.com/${REPO}/releases/latest/download/${APK_NAME}`;
 export const BUNDLE_URL = `https://github.com/${REPO}/releases/latest/download/${BUNDLE_NAME}`;
+export const OTA_MANIFEST_URL = 'https://felipenhoslol.github.io/redemusica/app-ota.json';
 export const DOWNLOAD_PAGE = 'https://redemusicasemnome.vercel.app/baixar.html';
 const NEW_DAYS = 14;
+const OTA_CHECK_COOLDOWN = 60e3;
 const KEY_SEEN = 'rmsn_app_promo_seen';   // a janela já foi fechada ou usada
 const KEY_FIRST = 'rmsn_app_item_first';  // quando o item "Baixar app" apareceu pela primeira vez (para a etiqueta NOVO)
 const KEY_OTA_DONE = 'rmsn_app_ota_ready'; // versão OTA já baixada e pronta para aplicar
@@ -134,11 +136,45 @@ function openSheet({ title, text, button, href, onAction, blocking = false, onDo
   root.querySelector('.app-promo-btn').focus({ preventScroll: true });
 }
 
+/** Whether a remote OTA manifest is newer than the currently running web bundle. */
+export function shouldApplyOta(current, remote) {
+  if (!remote?.bundleUrl || !remote?.version) return false;
+  if (remote.commit) {
+    if (current?.commit && remote.commit === current.commit) return false;
+    if (current?.builtAt && remote.builtAt && remote.builtAt < current.builtAt) return false;
+    return true;
+  }
+  return Number(remote.versionCode) > Number(current?.versionCode || 0);
+}
+
+async function fetchOtaManifest() {
+  try {
+    const res = await fetch(`${OTA_MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.bundleUrl && data?.version ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+let otaResumeBound = false;
+let lastOtaCheckAt = 0;
+let otaCheckInFlight = false;
+
 /** Call once the app has started. */
 export async function initAppPromo() {
   if (isNativeApp()) {
     // Confirma ao CapacitorUpdater que o bundle atual abriu sem travar (evita rollback automático)
     try { await otaPlugin()?.notifyAppReady?.(); } catch { /* ok */ }
+    if (!otaResumeBound) {
+      otaResumeBound = true;
+      window.Capacitor?.Plugins?.App?.addListener?.('appStateChange', ({ isActive }) => {
+        if (isActive && Date.now() - lastOtaCheckAt >= OTA_CHECK_COOLDOWN) {
+          checkForUpdate();
+        }
+      });
+    }
     return checkForUpdate();
   }
   if (!isAndroidWeb()) return;
@@ -153,72 +189,105 @@ export async function initAppPromo() {
   });
 }
 
+async function downloadAndQueueOta(ota, remote) {
+  const versionKey = String(remote.commit || remote.versionCode || remote.version);
+  let bundle = null;
+  const listed = await ota.list?.().catch(() => null);
+  const existing = listed?.bundles?.find(b => b.version === remote.version);
+  if (existing) {
+    bundle = existing;
+  } else {
+    bundle = await ota.download({ url: remote.bundleUrl, version: remote.version });
+  }
+  if (!bundle?.id) return;
+  await ota.next({ id: bundle.id });
+  if (store.get(KEY_OTA_DONE) === versionKey) return;
+  if (document.querySelector('.app-promo')) return;
+  openSheet({
+    title: 'Atualização pronta',
+    text: `A versão ${remote.version} já foi baixada. Aplique agora ou ela será ativada na próxima vez que abrir o app.`,
+    button: 'Aplicar agora',
+    onAction: async (close) => {
+      store.set(KEY_OTA_DONE, versionKey);
+      try { await ota.set({ id: bundle.id }); } catch { close(); }
+    },
+    onDone: () => store.set(KEY_OTA_DONE, versionKey)
+  });
+}
+
 // Inside the app: the bundled www/app-version.json says which web version this is (tools/build-app.mjs)
 async function checkForUpdate() {
-  let current;
-  try { current = await (await fetch('app-version.json', { cache: 'no-store' })).json(); } catch { return; }
-  const info = await fetchLatest();
-  if (!info) return;
-
-  // Versão nativa do APK (build.gradle versionCode) vs versão web (app-version.json)
-  let nativeCode = current.versionCode;
+  if (otaCheckInFlight) return;
+  otaCheckInFlight = true;
+  lastOtaCheckAt = Date.now();
   try {
-    const appInfo = await window.Capacitor?.Plugins?.App?.getInfo?.();
-    const parsed = Number(appInfo?.build);
-    if (Number.isInteger(parsed) && parsed > 0) nativeCode = parsed;
-  } catch { /* fallback para app-version.json */ }
+    let current;
+    try { current = await (await fetch('app-version.json', { cache: 'no-store' })).json(); } catch { return; }
 
-  // 1. Atualização nativa obrigatória (mudança de plugin/Android): precisa de novo APK
-  if (nativeCode < info.minVersionCode) {
+    // Versão nativa do APK (build.gradle versionCode) vs versão web (app-version.json)
+    let nativeCode = Number(current.versionCode) || 1;
+    try {
+      const appInfo = await window.Capacitor?.Plugins?.App?.getInfo?.();
+      const parsed = Number(appInfo?.build);
+      if (Number.isInteger(parsed) && parsed > 0) nativeCode = parsed;
+    } catch { /* fallback para app-version.json */ }
+
+    const ota = otaPlugin();
+
+    // 1. Tenta o manifesto OTA no GitHub Pages (CDN sem rate limit, sai em ~25s após push)
+    const manifest = await fetchOtaManifest();
+    if (manifest) {
+      const minCode = Number(manifest.minVersionCode) || 1;
+      if (nativeCode < minCode) {
+        openSheet({
+          title: 'Atualize o app para continuar',
+          text: `Esta versão não funciona mais com a rede. Baixe o novo APK para continuar.`,
+          button: 'Atualizar',
+          href: DOWNLOAD_PAGE,
+          blocking: true
+        });
+        return;
+      }
+      if (ota && shouldApplyOta(current, manifest)) {
+        try { await downloadAndQueueOta(ota, manifest); } catch { /* tenta novamente na próxima abertura */ }
+        return;
+      }
+      if (ota) return; // já está na versão mais recente via OTA
+    }
+
+    // 2. Fallback: GitHub Releases API (para APKs antigos sem OTA ou se o manifesto falhar)
+    const info = await fetchLatest();
+    if (!info) return;
+
+    if (nativeCode < info.minVersionCode) {
+      openSheet({
+        title: 'Atualize o app para continuar',
+        text: `Esta versão não funciona mais com a rede. Baixe a ${info.version} (${info.sizeMB} MB).`,
+        button: 'Atualizar',
+        href: DOWNLOAD_PAGE,
+        blocking: true
+      });
+      return;
+    }
+
+    if (!(info.versionCode > (Number(current.versionCode) || 0))) return;
+
+    if (ota && info.bundleUrl) {
+      try { await downloadAndQueueOta(ota, info); } catch { /* tenta novamente na próxima abertura */ }
+      return;
+    }
+
+    // 3. APK antigo (antes do CapacitorUpdater): oferece o novo APK uma única vez
+    if (store.get('rmsn_app_update_seen') === String(info.versionCode)) return;
     openSheet({
-      title: 'Atualize o app para continuar',
-      text: `Esta versão não funciona mais com a rede. Baixe a ${info.version} (${info.sizeMB} MB).`,
+      title: 'Versão nova do app',
+      text: `A versão ${info.version} já saiu (${info.sizeMB} MB) — agora com auto-atualização sem precisar baixar APK de novo.`,
       button: 'Atualizar',
       href: DOWNLOAD_PAGE,
-      blocking: true
+      blocking: false,
+      onDone: () => store.set('rmsn_app_update_seen', String(info.versionCode))
     });
-    return;
+  } finally {
+    otaCheckInFlight = false;
   }
-
-  if (!(info.versionCode > current.versionCode)) return;
-
-  // 2. Auto-atualização OTA silenciosa em segundo plano (sem baixar APK)
-  const ota = otaPlugin();
-  if (ota && info.bundleUrl) {
-    try {
-      let bundle = null;
-      const listed = await ota.list?.().catch(() => null);
-      const existing = listed?.bundles?.find(b => b.version === info.version);
-      if (existing) {
-        bundle = existing;
-      } else {
-        bundle = await ota.download({ url: info.bundleUrl, version: info.version });
-      }
-      if (!bundle?.id) return;
-      await ota.next({ id: bundle.id });
-      if (store.get(KEY_OTA_DONE) === String(info.versionCode)) return;
-      openSheet({
-        title: 'Atualização pronta',
-        text: `A versão ${info.version} já foi baixada. Aplique agora ou ela será ativada na próxima vez que abrir o app.`,
-        button: 'Aplicar agora',
-        onAction: async (close) => {
-          store.set(KEY_OTA_DONE, String(info.versionCode));
-          try { await ota.set({ id: bundle.id }); } catch { close(); }
-        },
-        onDone: () => store.set(KEY_OTA_DONE, String(info.versionCode))
-      });
-    } catch { /* erro de rede no download do bundle: tenta de novo na próxima abertura */ }
-    return;
-  }
-
-  // 3. Fallback para APKs antigos (antes do CapacitorUpdater): oferece o novo APK uma única vez
-  if (store.get('rmsn_app_update_seen') === String(info.versionCode)) return;
-  openSheet({
-    title: 'Versão nova do app',
-    text: `A versão ${info.version} já saiu (${info.sizeMB} MB) — agora com auto-atualização sem precisar baixar APK de novo.`,
-    button: 'Atualizar',
-    href: DOWNLOAD_PAGE,
-    blocking: false,
-    onDone: () => store.set('rmsn_app_update_seen', String(info.versionCode))
-  });
 }
