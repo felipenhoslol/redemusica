@@ -13,6 +13,7 @@ import { pollHtml } from './poll.js';
 import { sortNewest, applyCut, getCut, remember } from './feedBuffer.js';
 import { rankingPostHtml, openRankingView } from './rankingCard.js';
 import { formatQuizTime } from './speedQuiz.js';
+import { formatStepSec } from './songlessCore.js';
 import { renderVideoPlayerHtml, prepareVideoFile, formatVideoTime } from './videoPlayer.js';
 import { auth } from './auth.js';
 import { adminBadge } from './badges.js';
@@ -296,6 +297,72 @@ export function renderCommentsSectionHtml(post) {
     </div>`;
 }
 
+function songlessPostHtml(post) {
+  const sl = post.songless;
+  if (!sl || typeof sl !== 'object') return '';
+  const totalRounds = Number(sl.totalRounds) || 5;
+  const solvedCount = Number(sl.solvedCount) || 0;
+  const totalPoints = Number(sl.totalPoints ?? sl.points) || 0;
+  const author = Storage.getUserById(post.authorId);
+  const by = author?.handle || author?.name || '';
+  const label = sl.artist ? sl.artist : 'Aleatório';
+  const artistPhoto = safeUrl(sl.artistPhoto || '');
+  const tracks = Array.isArray(sl.tracks) ? sl.tracks : [];
+  const statuses = Array.isArray(sl.statuses) ? sl.statuses : [];
+  const payload = {
+    artist: sl.artist || '',
+    artistId: sl.artistId || '',
+    solvedCount,
+    totalRounds,
+    totalPoints,
+    by,
+  };
+  const tracksStripHtml = tracks.length ? `
+    <div class="post-sl-tracks">
+      ${tracks.slice(0, 5).map(t => {
+        const art = safeUrl(t.artwork || '');
+        const cls = t.solved ? 'is-hit' : 'is-miss';
+        return `
+          <div class="post-sl-track ${cls}" title="${esc(t.title)}${t.artist ? ` — ${esc(t.artist)}` : ''} (${t.solved ? 'Acertou' : 'Errou'})">
+            <div class="post-sl-track-art">
+              ${art ? `<img src="${art}" alt="${esc(t.title)}" loading="lazy" decoding="async">` : `<span class="post-sl-track-fb">${ICONS.music}</span>`}
+              <span class="post-sl-track-mark" aria-label="${t.solved ? 'Acertou' : 'Errou'}">${t.solved ? ICONS.check : ICONS.close}</span>
+            </div>
+            <span class="post-sl-track-name">${esc(t.title)}</span>
+          </div>`;
+      }).join('')}
+    </div>` : (statuses.length ? `
+      <div class="post-sl-bars" aria-hidden="true">
+        ${statuses.map(st => `<span class="post-sl-bar is-${st === 'hit' ? 'hit' : 'miss'}"></span>`).join('')}
+      </div>` : '');
+
+  return `
+    <div class="post-songless" onclick="event.stopPropagation()">
+      <div class="post-sl-top">
+        ${artistPhoto ? `
+          <div class="post-sl-artist-photo">
+            <img src="${artistPhoto}" alt="${esc(label)}" loading="lazy" decoding="async">
+          </div>` : (sl.artist ? `
+          <div class="post-sl-artist-photo" data-sq-post-photo="${esc(sl.artist)}">
+            <span class="post-sl-icon" aria-hidden="true">${ICONS.headphones}</span>
+          </div>` : `
+          <div class="post-sl-icon" aria-hidden="true">${ICONS.headphones}</div>`)}
+        <div class="post-sl-info">
+          <div class="post-sq-kicker">Songless · ${esc(label)}</div>
+          <div class="post-sq-metrics">
+            <strong>${solvedCount}<span>/${totalRounds} acertos</span></strong>
+            <span class="post-sq-dot" aria-hidden="true">·</span>
+            <strong class="is-time">${totalPoints} pts</strong>
+          </div>
+        </div>
+        <button type="button" class="post-sq-cta-btn" onclick="window._openSongless(${jsArg(payload)})">
+          Jogar
+        </button>
+      </div>
+      ${tracksStripHtml}
+    </div>`;
+}
+
 function speedQuizPostHtml(post) {
   const sq = post.speedQuiz;
   if (!sq || typeof sq !== 'object' || !sq.timeMs) return '';
@@ -314,8 +381,8 @@ function speedQuizPostHtml(post) {
     <div class="post-speed-quiz" onclick="event.stopPropagation()">
       <div class="post-sq-art" ${!photo && payload.theme ? `data-sq-post-photo="${esc(payload.theme)}"` : ''}>
         ${photo
-          ? `<img src="${photo}" alt="${esc(payload.theme)}" loading="lazy" decoding="async">`
-          : `<span class="post-sq-art-fallback">${ICONS.music}</span>`}
+      ? `<img src="${photo}" alt="${esc(payload.theme)}" loading="lazy" decoding="async">`
+      : `<span class="post-sq-art-fallback">${ICONS.music}</span>`}
         <span class="post-sq-art-bolt" aria-hidden="true">
           <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
         </span>
@@ -459,6 +526,7 @@ export function renderPostCard(post, options = {}) {
       ${pollHtml(post)}
       ${rankingPostHtml(post)}
       ${speedQuizPostHtml(post)}
+      ${songlessPostHtml(post)}
       ${playlistHtml}
       ${linkHtml}
 
@@ -604,8 +672,8 @@ export function renderPostCreator(containerEl) {
         <div class="creator-video-card">
           <div class="creator-video-thumb">
             ${meta.posterDataUrl
-              ? `<img src="${safeUrl(meta.posterDataUrl)}" alt="">`
-              : `<video src="${safeUrl(meta.previewUrl)}" muted playsinline preload="metadata"></video>`}
+          ? `<img src="${safeUrl(meta.posterDataUrl)}" alt="">`
+          : `<video src="${safeUrl(meta.previewUrl)}" muted playsinline preload="metadata"></video>`}
             ${durLabel ? `<span class="creator-video-dur">${esc(durLabel)}</span>` : ''}
           </div>
           <div class="creator-video-meta">
@@ -1520,11 +1588,11 @@ function drawTrendingHtml(container, tracks) {
   container.innerHTML = `
     <div style="display:flex;flex-direction:column;gap:1px;">
       ${tracks.map((s, i) => {
-        const art = safeUrl(s.artwork);
-        const coverHtml = art
-          ? `<img class="trending-cover" src="${art}" alt="" loading="lazy" decoding="async" onerror="window._trendingCoverFailed(this)">`
-          : `<span class="trending-cover trending-cover-empty" aria-hidden="true">${ICONS.disc}</span>`;
-        return `
+    const art = safeUrl(s.artwork);
+    const coverHtml = art
+      ? `<img class="trending-cover" src="${art}" alt="" loading="lazy" decoding="async" onerror="window._trendingCoverFailed(this)">`
+      : `<span class="trending-cover trending-cover-empty" aria-hidden="true">${ICONS.disc}</span>`;
+    return `
         <div class="trending-item" style="cursor:pointer;" onclick="window._playTrack(${jsArg(s)})" title="Ouvir prévia de ${esc(s.title)}">
           <span class="trending-rank">#${i + 1}</span>
           ${coverHtml}
@@ -1536,7 +1604,7 @@ function drawTrendingHtml(container, tracks) {
             ${ICONS.play}
           </button>
         </div>`;
-      }).join('')}
+  }).join('')}
     </div>`;
 }
 

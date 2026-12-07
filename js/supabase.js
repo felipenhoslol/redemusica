@@ -271,6 +271,43 @@ export async function adminDeleteLyric(id) {
 }
 
 // ──────────────────────────────────────────
+// SONGLESS TRACK STATS (ADAPTIVE DIFFICULTY)
+// ──────────────────────────────────────────
+
+export async function fetchSonglessTrackStats(trackKey) {
+  if (!isSupabaseConfigured() || !trackKey) return null;
+  try {
+    return await run(
+      getSupabase()
+        .from('songless_track_stats')
+        .select('track_key, plays, solves, fails, step_0, step_1, step_2, step_3, step_4, step_5')
+        .eq('track_key', trackKey)
+        .maybeSingle()
+    );
+  } catch {
+    return null;
+  }
+}
+
+export async function recordSonglessTrackAttempt({ trackKey, song, artist, solved, stepIndex = -1 }) {
+  if (!isSupabaseConfigured() || !trackKey) return null;
+  try {
+    const data = await run(
+      getSupabase().rpc('record_songless_attempt', {
+        p_track_key: trackKey,
+        p_song: song,
+        p_artist: artist,
+        p_solved: Boolean(solved),
+        p_step_index: solved ? Number(stepIndex) : -1,
+      })
+    );
+    return Array.isArray(data) ? data[0] : data;
+  } catch {
+    return null;
+  }
+}
+
+// ──────────────────────────────────────────
 // USERS & ADMINS (admin)
 // ──────────────────────────────────────────
 

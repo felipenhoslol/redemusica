@@ -266,7 +266,7 @@ export function upsertPostsCache(posts) {
 /** Add or refresh other people's public profiles in the local user list. */
 // Profile data kept in profiles.extras on the server (everything that isn't its own column)
 export const PROFILE_EXTRA_KEYS = [
-  'instagram', 'twitter', 'lastfm', 'socials', 'featuredSong', 'songShowcase', 'vinylWall', 'speedQuizStats', 'pinnedPostId', 'bioFont',
+  'instagram', 'twitter', 'lastfm', 'socials', 'featuredSong', 'songShowcase', 'vinylWall', 'speedQuizStats', 'songlessStats', 'pinnedPostId', 'bioFont',
   'topArtist', 'topArtistsMonth', 'topTracksMonth', 'musicService', 'spotifyUsername', 'spotifyConnected',
   'musicPeriod', 'musicPeriodLabel', 'musicProfileUrl', 'musicSyncedAt', 'challengeAnswers', 'easterEgg2016',
   'notifReadAt', 'notifReadIds'
@@ -280,7 +280,7 @@ export const PROFILE_EXTRA_KEYS = [
 // Extras are written by each person's own browser, so anyone can put anything there:
 // keep only the shapes the app expects (a wrong type would break the profile page for everyone)
 const EXTRA_ARRAY_KEYS = new Set(['songShowcase', 'vinylWall', 'topArtistsMonth', 'topTracksMonth']);
-const EXTRA_OBJECT_KEYS = new Set(['socials', 'featuredSong', 'challengeAnswers', 'speedQuizStats']);
+const EXTRA_OBJECT_KEYS = new Set(['socials', 'featuredSong', 'challengeAnswers', 'speedQuizStats', 'songlessStats']);
 const isoMs = (v) => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? Date.parse(v) : 0);
 function cleanExtra(key, value) {
   if (value === null || value === undefined) return null;
@@ -892,6 +892,266 @@ export function getPostById(postId) {
 }
 
 export const SPEED_QUIZ_CHALLENGE_ID = 'speed_quiz_10';
+export const SONGLESS_CHALLENGE_ID = 'songless_daily';
+
+export function cleanSonglessPost(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const totalRounds = Math.max(1, Math.min(20, Math.round(Number(raw.totalRounds) || 5)));
+  const solvedCount = Math.max(0, Math.min(totalRounds, Math.round(Number(raw.solvedCount ?? (raw.solved ? 1 : 0)) || 0)));
+  const totalPoints = Math.max(0, Math.min(20000, Math.round(Number(raw.totalPoints ?? raw.points) || 0)));
+  const maxPoints = Math.max(1000, Math.min(20000, Math.round(Number(raw.maxPoints) || (totalRounds * 1000))));
+  const adaptedCount = Math.max(0, Math.min(totalRounds, Math.round(Number(raw.adaptedCount ?? (raw.adapted ? 1 : 0)) || 0)));
+  const statuses = Array.isArray(raw.statuses)
+    ? raw.statuses.slice(0, totalRounds).map(s => (s === 'hit' ? 'hit' : 'miss'))
+    : [];
+  const artist = typeof raw.artist === 'string' ? raw.artist.trim().slice(0, 80) : '';
+  const artistId = typeof raw.artistId === 'string' ? raw.artistId.trim().slice(0, 32) : '';
+  const artistPhoto = typeof raw.artistPhoto === 'string' && /^https:\/\//i.test(raw.artistPhoto.trim())
+    ? raw.artistPhoto.trim().slice(0, 1000)
+    : '';
+  const tracks = Array.isArray(raw.tracks)
+    ? raw.tracks
+      .filter(t => t && typeof t === 'object' && typeof t.title === 'string' && t.title.trim())
+      .slice(0, totalRounds)
+      .map(t => ({
+        title: t.title.trim().slice(0, 100),
+        artist: typeof t.artist === 'string' ? t.artist.trim().slice(0, 80) : '',
+        artwork: typeof t.artwork === 'string' && /^https:\/\//i.test(t.artwork.trim()) ? t.artwork.trim().slice(0, 1000) : '',
+        solved: Boolean(t.solved),
+      }))
+    : [];
+  return {
+    mode: 'free',
+    solvedCount,
+    totalRounds,
+    totalPoints,
+    maxPoints,
+    adaptedCount,
+    statuses,
+    ...(artist ? { artist } : {}),
+    ...(artistId ? { artistId } : {}),
+    ...(artistPhoto ? { artistPhoto } : {}),
+    ...(tracks.length ? { tracks } : {}),
+  };
+}
+
+export function getSonglessStats(userId = getActiveUserId()) {
+  const user = getUserById(userId);
+  const raw = user?.songlessStats;
+  if (!raw || typeof raw !== 'object') {
+    return { gamesPlayed: 0, solvedCount: 0, totalPoints: 0, bestPoints: 0, byArtist: {}, history: [] };
+  }
+  const history = Array.isArray(raw.history) ? raw.history.slice(0, 20) : [];
+  const byArtist = {};
+  if (raw.byArtist && typeof raw.byArtist === 'object' && !Array.isArray(raw.byArtist)) {
+    for (const [k, v] of Object.entries(raw.byArtist)) {
+      if (!v || typeof v !== 'object') continue;
+      byArtist[k] = {
+        theme: String(v.theme || k).slice(0, 80),
+        artistId: String(v.artistId || '').slice(0, 32),
+        ...(typeof v.artistPhoto === 'string' && /^https:\/\//i.test(v.artistPhoto) ? { artistPhoto: v.artistPhoto.slice(0, 1000) } : {}),
+        bestPoints: Math.max(0, Number(v.bestPoints) || 0),
+        bestSolved: Math.max(0, Number(v.bestSolved) || 0),
+        totalRounds: Math.max(1, Number(v.totalRounds) || 5),
+        gamesPlayed: Math.max(1, Number(v.gamesPlayed) || 1),
+        updatedAt: v.updatedAt || '',
+      };
+    }
+  }
+  // Backfill byArtist from history if needed
+  for (const h of history) {
+    const label = h?.artist || 'Aleatório';
+    const key = normQuizArtist(label) || 'aleatorio';
+    const cur = byArtist[key];
+    const pts = Math.max(0, Number(h?.totalPoints ?? h?.points) || 0);
+    const solved = Math.max(0, Number(h?.solvedCount) || 0);
+    const total = Math.max(1, Number(h?.totalRounds) || 5);
+    if (!cur || pts > cur.bestPoints || (pts === cur.bestPoints && solved > cur.bestSolved)) {
+      byArtist[key] = {
+        theme: label.slice(0, 80),
+        artistId: String(h?.artistId || cur?.artistId || '').slice(0, 32),
+        ...(h?.artistPhoto && /^https:\/\//i.test(h.artistPhoto) ? { artistPhoto: h.artistPhoto.slice(0, 1000) } : (cur?.artistPhoto ? { artistPhoto: cur.artistPhoto } : {})),
+        bestPoints: pts,
+        bestSolved: solved,
+        totalRounds: total,
+        gamesPlayed: cur ? cur.gamesPlayed : 1,
+        updatedAt: h?.playedAt || cur?.updatedAt || '',
+      };
+    }
+  }
+  return {
+    gamesPlayed: Math.max(0, Number(raw.gamesPlayed) || 0),
+    solvedCount: Math.max(0, Number(raw.solvedCount) || 0),
+    totalPoints: Math.max(0, Number(raw.totalPoints) || 0),
+    bestPoints: Math.max(0, Number(raw.bestPoints) || 0),
+    byArtist,
+    history,
+  };
+}
+
+export function recordSonglessResult({
+  solvedCount = 0,
+  totalRounds = 5,
+  totalPoints = 0,
+  maxPoints = 5000,
+  adaptedCount = 0,
+  statuses = [],
+  artist = '',
+  artistId = '',
+  artistPhoto = '',
+  tracks = [],
+}) {
+  const user = getActiveUser();
+  if (!user) return getSonglessStats();
+  const prev = getSonglessStats(user.id);
+  const cleanPoints = Math.max(0, Math.round(Number(totalPoints) || 0));
+  const cleanSolved = Math.max(0, Math.min(totalRounds, Math.round(Number(solvedCount) || 0)));
+  const cleanArtist = String(artist || '').trim().slice(0, 80);
+  const cleanArtistId = String(artistId || '').trim().slice(0, 32);
+  const cleanPhoto = typeof artistPhoto === 'string' && /^https:\/\//i.test(artistPhoto.trim())
+    ? artistPhoto.trim().slice(0, 1000)
+    : '';
+  const cleanTracks = Array.isArray(tracks)
+    ? tracks.slice(0, 5).map(t => ({
+      title: String(t?.title || '').trim().slice(0, 100),
+      artist: String(t?.artist || '').trim().slice(0, 80),
+      artwork: typeof t?.artwork === 'string' && /^https:\/\//i.test(t.artwork.trim()) ? t.artwork.trim().slice(0, 1000) : '',
+      solved: Boolean(t?.solved),
+    })).filter(t => t.title)
+    : [];
+  const playedAt = new Date().toISOString();
+
+  const entry = {
+    id: `sl_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+    mode: 'free',
+    solvedCount: cleanSolved,
+    totalRounds: Math.max(1, Number(totalRounds) || 5),
+    totalPoints: cleanPoints,
+    maxPoints: Math.max(1000, Number(maxPoints) || 5000),
+    adaptedCount: Math.max(0, Number(adaptedCount) || 0),
+    statuses: Array.isArray(statuses) ? statuses.slice(0, 10) : [],
+    ...(cleanArtist ? { artist: cleanArtist } : {}),
+    ...(cleanArtistId ? { artistId: cleanArtistId } : {}),
+    ...(cleanPhoto ? { artistPhoto: cleanPhoto } : {}),
+    ...(cleanTracks.length ? { tracks: cleanTracks } : {}),
+    playedAt,
+  };
+
+  const label = cleanArtist || 'Aleatório';
+  const key = normQuizArtist(label) || 'aleatorio';
+  const nextByArtist = { ...prev.byArtist };
+  const prevRec = nextByArtist[key];
+  const isBetter = !prevRec || cleanPoints > prevRec.bestPoints || (cleanPoints === prevRec.bestPoints && cleanSolved > prevRec.bestSolved);
+  const keptPhoto = cleanPhoto || prevRec?.artistPhoto || '';
+  nextByArtist[key] = {
+    theme: label,
+    artistId: cleanArtistId || prevRec?.artistId || '',
+    ...(keptPhoto ? { artistPhoto: keptPhoto } : {}),
+    bestPoints: isBetter ? cleanPoints : prevRec.bestPoints,
+    bestSolved: isBetter ? cleanSolved : prevRec.bestSolved,
+    totalRounds: entry.totalRounds,
+    gamesPlayed: (prevRec?.gamesPlayed || 0) + 1,
+    updatedAt: playedAt,
+  };
+
+  const next = {
+    gamesPlayed: prev.gamesPlayed + 1,
+    solvedCount: prev.solvedCount + cleanSolved,
+    totalPoints: prev.totalPoints + cleanPoints,
+    bestPoints: Math.max(prev.bestPoints, cleanPoints),
+    byArtist: nextByArtist,
+    history: [entry, ...prev.history].slice(0, 20),
+    updatedAt: playedAt,
+  };
+  updateUser(user.id, { songlessStats: next });
+  return { stats: next, entry };
+}
+
+export function getSonglessOverview() {
+  const me = getActiveUser();
+  const meId = me?.id || '';
+  let totalAttempts = 0;
+  const bestByArtist = new Map();
+  const recentAttempts = [];
+
+  getAllUsers().forEach(u => {
+    if (!u?.id) return;
+    const st = getSonglessStats(u.id);
+    totalAttempts += st.gamesPlayed || 0;
+
+    Object.entries(st.byArtist || {}).forEach(([artistKey, rec]) => {
+      if (!rec?.theme) return;
+      const cand = {
+        userId: u.id,
+        name: u.name || 'Usuário',
+        handle: u.handle || '',
+        avatar: u.avatar || '',
+        artist: rec.theme,
+        isRandom: rec.theme === 'Aleatório',
+        artistId: rec.artistId || '',
+        artistPhoto: rec.artistPhoto || '',
+        solvedCount: rec.bestSolved || 0,
+        totalRounds: rec.totalRounds || 5,
+        totalPoints: rec.bestPoints || 0,
+        isMe: u.id === meId,
+      };
+      const prevBest = bestByArtist.get(artistKey);
+      if (
+        !prevBest
+        || cand.totalPoints > prevBest.totalPoints
+        || (cand.totalPoints === prevBest.totalPoints && cand.solvedCount > prevBest.solvedCount)
+      ) {
+        bestByArtist.set(artistKey, {
+          ...cand,
+          artistPhoto: cand.artistPhoto || prevBest?.artistPhoto || '',
+        });
+      } else if (!prevBest.artistPhoto && cand.artistPhoto) {
+        prevBest.artistPhoto = cand.artistPhoto;
+      }
+    });
+
+    const latestByArtist = new Map();
+    (st.history || []).forEach(h => {
+      if (!h) return;
+      const label = h.artist || 'Aleatório';
+      const key = normQuizArtist(label) || 'aleatorio';
+      const prev = latestByArtist.get(key);
+      if (prev && String(prev.playedAt || '') >= String(h.playedAt || '')) return;
+      const artistRec = st.byArtist?.[key];
+      latestByArtist.set(key, {
+        id: h.id || `${u.id}_${key}`,
+        userId: u.id,
+        name: u.name || 'Usuário',
+        handle: u.handle || '',
+        avatar: u.avatar || '',
+        artist: label,
+        isRandom: label === 'Aleatório',
+        artistId: h.artistId || artistRec?.artistId || '',
+        artistPhoto: h.artistPhoto || artistRec?.artistPhoto || '',
+        solvedCount: Math.max(0, Number(h.solvedCount) || 0),
+        totalRounds: Math.max(1, Number(h.totalRounds) || 5),
+        totalPoints: Math.max(0, Number(h.totalPoints ?? h.points) || 0),
+        maxPoints: Math.max(1000, Number(h.maxPoints) || 5000),
+        adaptedCount: Math.max(0, Number(h.adaptedCount) || 0),
+        statuses: Array.isArray(h.statuses) ? h.statuses : [],
+        tracks: Array.isArray(h.tracks) ? h.tracks : [],
+        playedAt: h.playedAt || '',
+        isMe: u.id === meId,
+      });
+    });
+    latestByArtist.forEach(item => recentAttempts.push(item));
+  });
+
+  const artistRecords = Array.from(bestByArtist.values())
+    .sort((a, b) => (b.totalPoints - a.totalPoints) || (b.solvedCount - a.solvedCount) || a.artist.localeCompare(b.artist));
+
+  recentAttempts.sort((a, b) => String(b.playedAt).localeCompare(String(a.playedAt)));
+  return {
+    totalAttempts,
+    artistRecords,
+    recentAttempts: recentAttempts.slice(0, 12),
+  };
+}
 
 export function cleanSpeedQuizPost(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -1208,6 +1468,7 @@ export function createPost(postData) {
     poll: postData.poll || null,
     ranking: postData.ranking ? snapshotRanking(postData.ranking) : null,
     speedQuiz: cleanSpeedQuizPost(postData.speedQuiz),
+    songless: cleanSonglessPost(postData.songless),
     votes: {},
     imageUrl: postData.imageUrl || (postData.images || [])[0] || '',
     images: (postData.images || []).slice(0, 4),

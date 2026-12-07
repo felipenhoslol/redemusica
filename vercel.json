@@ -15,6 +15,10 @@
     {
       "source": "/desafio/relampago",
       "destination": "/index.html"
+    },
+    {
+      "source": "/desafio/songless",
+      "destination": "/index.html"
     }
   ],
   "headers": [

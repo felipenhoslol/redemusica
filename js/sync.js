@@ -157,6 +157,7 @@ export function toBody(post) {
     poll: post.poll?.options?.length ? { options: post.poll.options.slice(0, 4) } : null,
     ranking: cleanRanking(post.ranking),
     speedQuiz: Storage.cleanSpeedQuizPost(post.speedQuiz),
+    songless: Storage.cleanSonglessPost(post.songless),
     video: Storage.cleanVideo(post.video)
   };
 }
@@ -188,6 +189,7 @@ export function fromRow(row) {
     poll: Array.isArray(b.poll?.options) && b.poll.options.filter(obj).length >= 2 ? { options: b.poll.options.filter(obj).slice(0, 4) } : null,
     ranking: cleanRanking(b.ranking),
     speedQuiz: Storage.cleanSpeedQuizPost(b.speedQuiz),
+    songless: Storage.cleanSonglessPost(b.songless),
     video: Storage.cleanVideo(b.video),
     votes: Object.fromEntries((row.post_votes || []).map(v => [v.user_id, v.option])),
     likes: (row.post_likes || []).map(l => l.user_id),
@@ -702,11 +704,11 @@ export function pullNow() {
 const POST_FIELDS = `id, author_id, edited, created_at,
   text:body->>text, lyrics:body->>lyrics, lyricsSong:body->>lyricsSong, lyricsArt:body->>lyricsArt,
   tag:body->>tag, rating:body->rating, song:body->song, playlistId:body->>playlistId, poll:body->poll,
-  images:body->images, mentions:body->mentions, ranking:body->ranking, speedQuiz:body->speedQuiz, video:body->video, width:body->width, height:body->height,
+  images:body->images, mentions:body->mentions, ranking:body->ranking, speedQuiz:body->speedQuiz, songless:body->songless, video:body->video, width:body->width, height:body->height,
   plId:body->playlist->>id, plTitle:body->playlist->>title, plDescription:body->playlist->>description,
   plAuthorId:body->playlist->>authorId, plSongs:body->playlist->songs`;
 const COMMENT_FIELDS = `id, user_id, created_at, text:body->>text, song:body->song, gifUrl:body->>gifUrl, video:body->video, parentId:body->>parentId`;
-const LIGHT_KEYS = ['text', 'lyrics', 'lyricsSong', 'lyricsArt', 'tag', 'rating', 'song', 'playlistId', 'poll', 'images', 'mentions', 'ranking', 'speedQuiz', 'video', 'width', 'height'];
+const LIGHT_KEYS = ['text', 'lyrics', 'lyricsSong', 'lyricsArt', 'tag', 'rating', 'song', 'playlistId', 'poll', 'images', 'mentions', 'ranking', 'speedQuiz', 'songless', 'video', 'width', 'height'];
 
 async function fetchPostRows(db, refine) {
   for (;;) {

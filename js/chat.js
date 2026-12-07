@@ -10,6 +10,7 @@ import { animateSpring, reducedMotion, transitionExit } from './motion.js';
 import { RANKING_CHALLENGE_ID, snapshotRanking } from './ranking.js';
 import { openRankingView } from './rankingCard.js';
 import { formatQuizTime } from './speedQuiz.js';
+import { formatStepSec } from './songlessCore.js';
 import { renderVideoPlayerHtml, prepareVideoFile, formatVideoTime } from './videoPlayer.js';
 
 // Harmonic dark-friendly avatar palettes for contacts without a custom photo
@@ -405,7 +406,7 @@ function renderChatTabContacts() {
     const unread = Storage.getUnreadMessageCount(activeUser.id, u.id);
     let previewText = 'Iniciar conversa';
     if (last) {
-      if (last.challengeInvite) previewText = `Desafio: ${last.challengeInvite.title || (last.challengeInvite.kind === 'speed_quiz' ? 'Quiz Relâmpago' : last.challengeInvite.kind === 'ranking' ? 'Ranking' : '30 Dias')}`;
+      if (last.challengeInvite) previewText = `Desafio: ${last.challengeInvite.title || (last.challengeInvite.kind === 'speed_quiz' ? 'Quiz Relâmpago' : last.challengeInvite.kind === 'songless' ? 'Songless' : last.challengeInvite.kind === 'ranking' ? 'Ranking' : '30 Dias')}`;
       else if (last.text) previewText = last.text;
       else if (last.song) previewText = `Música: ${last.song.title}`;
       else if (last.imageUrl) previewText = 'Foto';
@@ -611,14 +612,22 @@ function renderChallengeInviteCard(invite, msgId, isSent, peerId, activeUserId) 
   if (!invite) return '';
   chatChallengeRegistry.set(msgId, { invite, peerId });
   const isSpeedQuiz = invite.kind === 'speed_quiz';
+  const isSongless = invite.kind === 'songless';
   const isRanking = invite.kind === 'ranking';
-  const badge = isSpeedQuiz ? 'Quiz Relâmpago' : isRanking ? 'Ranking por Estrelas' : 'Desafio de 30 Dias';
-  const icon = isSpeedQuiz ? QUIZ_BOLT_SVG : isRanking ? ICONS.star : ICONS.trophy;
+  const badge = isSpeedQuiz ? 'Quiz Relâmpago' : isSongless ? 'Songless (0,1s)' : isRanking ? 'Ranking por Estrelas' : 'Desafio de 30 Dias';
+  const icon = isSpeedQuiz ? QUIZ_BOLT_SVG : isSongless ? ICONS.headphones : isRanking ? ICONS.star : ICONS.trophy;
 
   let statusText = '';
   let actionsHtml = '';
 
-  if (isSpeedQuiz) {
+  if (isSongless) {
+    const hits = Number(invite.solvedCount ?? (invite.solved ? 1 : 0)) || 0;
+    const total = Number(invite.totalRounds) || 5;
+    const pts = Number(invite.totalPoints ?? invite.points) || 0;
+    statusText = `${hits}/${total} acertos · ${pts} pts`;
+    actionsHtml = `
+      <button type="button" class="chat-challenge-btn is-primary" onclick="window._openChatChallenge(${jsArg(msgId)}, 'accept')">Jogar Songless</button>`;
+  } else if (isSpeedQuiz) {
     const hasRecord = Number(invite.timeMs) > 0;
     statusText = hasRecord
       ? `Marca: ${invite.score ?? 0}/${invite.total || 10} acertos em ${formatQuizTime(invite.timeMs)}`
@@ -909,7 +918,7 @@ export function refreshChatFromServer() {
   if (!activeContactId) return;
   const msgs = Storage.getChatMessages(me, activeContactId);
   [['chat-tab-messages', Boolean(document.getElementById('chat-tab-main'))],
-   ['dm-messages-area', document.getElementById('dm-window')?.classList.contains('open')]].forEach(([id, visible]) => {
+  ['dm-messages-area', document.getElementById('dm-window')?.classList.contains('open')]].forEach(([id, visible]) => {
     const area = document.getElementById(id);
     if (!area || !visible) return;
     const nearBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 80;
@@ -1291,10 +1300,10 @@ window._openChatChallengePicker = () => {
     ` : mode === '30days' ? `
       <div class="chat-ch-picker-list">
         ${challenges.map(c => {
-          const total = c.questions?.length || 30;
-          const done = Object.keys(Storage.getChallengeAnswers(c.id, activeUser.id) || {}).length;
-          const active = c.id === selectedChallengeId;
-          return `
+      const total = c.questions?.length || 30;
+      const done = Object.keys(Storage.getChallengeAnswers(c.id, activeUser.id) || {}).length;
+      const active = c.id === selectedChallengeId;
+      return `
             <button type="button" class="chat-ch-option${active ? ' active' : ''}" onclick="window._pickChat30Day(${jsArg(c.id)})">
               <span class="chat-ch-option-icon">${ICONS.trophy}</span>
               <span class="chat-ch-option-text">
@@ -1302,7 +1311,7 @@ window._openChatChallengePicker = () => {
                 <small>Seu progresso: ${done}/${total} músicas</small>
               </span>
             </button>`;
-        }).join('')}
+    }).join('')}
       </div>
       <input id="chat-challenge-note" class="doodle-input" placeholder="Mensagem opcional (ex: bora comparar?)" maxlength="120" value="${esc(noteVal)}">
       <button type="button" class="doodle-btn doodle-btn-primary chat-ch-send-btn" onclick="window._confirmSend30DayChallenge()">
@@ -1319,8 +1328,8 @@ window._openChatChallengePicker = () => {
         </button>
         ${myRankings.length ? `<div class="chat-ch-sublabel">Ou compartilhe um dos seus rankings</div>` : ''}
         ${myRankings.slice(0, 6).map(r => {
-          const art = safeUrl(r.subject?.artwork);
-          return `
+      const art = safeUrl(r.subject?.artwork);
+      return `
             <button type="button" class="chat-ch-option" onclick="window._confirmSendRankingChallenge(${jsArg(r.key)})">
               ${art ? `<img class="chat-ch-option-thumb" src="${art}" alt="">` : `<span class="chat-ch-option-icon">${ICONS.disc}</span>`}
               <span class="chat-ch-option-text">
@@ -1328,7 +1337,7 @@ window._openChatChallengePicker = () => {
                 <small>${r.mode === 'album' ? 'Álbum' : 'Discografia'} · ${r.items?.length || 0} com nota</small>
               </span>
             </button>`;
-        }).join('')}
+    }).join('')}
       </div>
       <input id="chat-challenge-note" class="doodle-input" placeholder="Mensagem opcional (ex: o que achou desse ranking?)" maxlength="120" value="${esc(noteVal)}">
     `;
@@ -1416,6 +1425,18 @@ window._openChatChallenge = (msgId, action) => {
   // Accept / Respond: navigate cleanly to Desafios on the target challenge
   if (matchMedia('(max-width: 768px)').matches) {
     document.querySelector('.chat-tab-container')?.classList.remove('has-conversation');
+  }
+  if (invite.kind === 'songless') {
+    const peerUser = peerId ? Storage.getUserById(peerId) : null;
+    window._openSongless?.({
+      artist: invite.artist || '',
+      artistId: invite.artistId || '',
+      solvedCount: Number(invite.solvedCount ?? (invite.solved ? 1 : 0)) || 0,
+      totalRounds: Number(invite.totalRounds) || 5,
+      totalPoints: Number(invite.totalPoints ?? invite.points) || 0,
+      by: peerUser?.handle || peerUser?.name || '',
+    });
+    return;
   }
   if (invite.kind === 'speed_quiz') {
     const peerUser = peerId ? Storage.getUserById(peerId) : null;

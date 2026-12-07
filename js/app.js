@@ -45,11 +45,12 @@ import {
   openDoodleModal, closeDoodleModal, showDoodleToast,
   initSearchModal, openSearchModalForFeed, openSearchModalForLyrics, openSearchModalForFeaturedSong,
   openSearchModalForChat, openSearchModalForShowcase, openSearchModalForVinylWall,
-  renderMusicAskGrid, renderChallengePills, isRankingView, isSpeedQuizView, setSpecialChallengeMode, renderCompareView, openCompareWith,
+  renderMusicAskGrid, renderChallengePills, isRankingView, isSpeedQuizView, isSonglessView, setSpecialChallengeMode, renderCompareView, openCompareWith,
   renderNotificationsPanel, renderPlayerBar, showNotificationPopups
 } from './ui.js';
 import { renderRankingChallenge } from './rankingUi.js';
 import { renderSpeedQuizChallenge, setPendingQuizBanner, cleanupSpeedQuiz } from './speedQuiz.js';
+import { renderSonglessChallenge, setPendingSonglessBanner, cleanupSongless, SONGLESS_CHALLENGE_ID } from './songless.js';
 import { initVideoPlayers } from './videoPlayer.js';
 import {
   renderPostCreator, renderFeed, feedView,
@@ -196,6 +197,22 @@ function parseAppRoute(pathname = location.pathname, search = location.search) {
     } : null;
     return { type: 'speed_quiz', banner, query: search || '' };
   }
+  if (/^\/desafio\/songless\/?$/i.test(path)) {
+    const params = new URLSearchParams(search || '');
+    const pts = Number(params.get('pts') || 0);
+    const hits = Number(params.get('hits') || 0);
+    const total = Number(params.get('total') || 5);
+    const artist = params.get('artist') || '';
+    const banner = (pts > 0 || hits > 0 || artist || params.get('by')) ? {
+      artist,
+      artistId: params.get('artistId') || '',
+      solvedCount: hits,
+      totalRounds: total,
+      totalPoints: pts,
+      by: params.get('by') || '',
+    } : null;
+    return { type: 'songless', banner, query: search || '' };
+  }
   return null;
 }
 
@@ -206,6 +223,9 @@ function urlForScreen(screen) {
   }
   if (screen?.tab === 'desafios' && isSpeedQuizView()) {
     return '/desafio/relampago';
+  }
+  if (screen?.tab === 'desafios' && isSonglessView()) {
+    return '/desafio/songless';
   }
   if (screen?.tab === 'profile' && screen.uid) {
     const u = getUserById(screen.uid);
@@ -230,6 +250,19 @@ async function openRouteFromUrl(route = parseAppRoute(location.pathname, locatio
     restoringHistory = false;
     if (location.protocol.startsWith('http')) {
       history.replaceState({ tab: 'desafios', depth: 0 }, '', `/desafio/relampago${route.query || ''}`);
+    }
+    syncBackButton();
+    return;
+  }
+  if (route.type === 'songless') {
+    setPendingSonglessBanner(route.banner || null);
+    setSpecialChallengeMode('songless');
+    restoringHistory = true;
+    switchTab('desafios');
+    window._switchChallenge?.(SONGLESS_CHALLENGE_ID);
+    restoringHistory = false;
+    if (location.protocol.startsWith('http')) {
+      history.replaceState({ tab: 'desafios', depth: 0 }, '', `/desafio/songless${route.query || ''}`);
     }
     syncBackButton();
     return;
@@ -764,7 +797,7 @@ window.addEventListener('popstate', (e) => {
       closeLayers(screen.layer);
       if (screen.tab === 'profile' && screen.uid) {
         if (activeTab !== 'profile' || currentProfileUserId !== screen.uid) window._goToProfile(screen.uid);
-      } else if (!e.state && (route?.type === 'profile' || route?.type === 'speed_quiz')) {
+      } else if (!e.state && (route?.type === 'profile' || route?.type === 'speed_quiz' || route?.type === 'songless')) {
         openRouteFromUrl(route);
       } else if (screen.tab && screen.tab !== activeTab) {
         switchTab(screen.tab);
@@ -790,7 +823,7 @@ const setPageTitle = (name) => { document.title = `${name} · rede de música se
 
 function switchTab(tabName) {
   if (tabName === 'admin' && !auth.isAdmin) tabName = 'feed';
-  if (activeTab === 'desafios' && tabName !== 'desafios') cleanupSpeedQuiz();
+  if (activeTab === 'desafios' && tabName !== 'desafios') { cleanupSpeedQuiz(); cleanupSongless(); }
   const uid = tabName === 'profile' ? (nextProfileId || getActiveUser().id) : undefined;
   nextProfileId = null;
   const from = screenKey(activeTab, currentProfileUserId);
@@ -1035,10 +1068,11 @@ function renderDesafiosTab(firstDraw = false) {
   const showChallenge = (id, first = false) => {
     const grid = document.getElementById('questions-grid');
     if (!grid) return;
-    if (isSpeedQuizView()) renderSpeedQuizChallenge(grid);
-    else if (isRankingView()) { cleanupSpeedQuiz(); renderRankingChallenge(grid); }
-    else { cleanupSpeedQuiz(); renderMusicAskGrid(grid, id, undefined, first); }
-    if (id && !isSpeedQuizView()) stagger(grid.querySelectorAll(LIST_ITEMS.desafios)); // a pill tapped: another list (the tab's first draw staggers in switchTab)
+    if (isSpeedQuizView()) { cleanupSongless(); renderSpeedQuizChallenge(grid); }
+    else if (isSonglessView()) { cleanupSpeedQuiz(); renderSonglessChallenge(grid); }
+    else if (isRankingView()) { cleanupSpeedQuiz(); cleanupSongless(); renderRankingChallenge(grid); }
+    else { cleanupSpeedQuiz(); cleanupSongless(); renderMusicAskGrid(grid, id, undefined, first); }
+    if (id && !isSpeedQuizView() && !isSonglessView()) stagger(grid.querySelectorAll(LIST_ITEMS.desafios)); // a pill tapped: another list (the tab's first draw staggers in switchTab)
     if (location.protocol.startsWith('http') && activeTab === 'desafios' && !restoringHistory) {
       history.replaceState(history.state, '', urlForScreen({ tab: 'desafios' }) || '/');
     }
@@ -2144,6 +2178,14 @@ function bindGlobalHandlers() {
     setSpecialChallengeMode('speed_quiz');
     switchTab('desafios');
     window._switchChallenge?.(SPEED_QUIZ_CHALLENGE_ID);
+  };
+
+  window._openSongless = (opts = null) => {
+    if (document.getElementById('post-view')) document.querySelector('#post-view [data-close]')?.click();
+    setPendingSonglessBanner(opts || null);
+    setSpecialChallengeMode('songless');
+    switchTab('desafios');
+    window._switchChallenge?.(SONGLESS_CHALLENGE_ID);
   };
 
   window._onSpeedQuizPosted = () => {
