@@ -192,19 +192,20 @@ function closeVideoLightbox() {
   activeLightbox = null;
 
   document.removeEventListener('keydown', onKey);
-  const resumeTime = lbVideo?.currentTime || 0;
-  try { lbVideo?.pause(); } catch { /* ignore */ }
 
-  // Sync timestamp back to inline video
-  const inlineV = sourceWrap?.querySelector('.rm-video-el');
-  if (inlineV && inlineV.isConnected) {
-    try {
-      if (Number.isFinite(resumeTime) && resumeTime > 0) inlineV.currentTime = resumeTime;
-      if (sourceWrap.dataset.autoplay === '1' && sourceWrap.dataset.userPaused !== '1') {
-        inlineV.muted = true;
-        inlineV.play().catch(() => {});
-      }
-    } catch { /* ignore */ }
+  // Move the exact same <video> element back into its inline card (zero re-buffer!)
+  if (lbVideo && sourceWrap && sourceWrap.isConnected) {
+    sourceWrap.insertBefore(lbVideo, sourceWrap.firstChild);
+    lbVideo.muted = true;
+    syncPlayerUI(sourceWrap);
+    updateProgressUI(sourceWrap);
+    if (sourceWrap.dataset.autoplay === '1' && sourceWrap.dataset.userPaused !== '1' && !reducedMotion()) {
+      lbVideo.play().catch(() => {});
+    } else {
+      try { lbVideo.pause(); } catch { /* ignore */ }
+    }
+  } else {
+    try { lbVideo?.pause(); } catch { /* ignore */ }
   }
 
   root.classList.remove('open');
@@ -214,15 +215,11 @@ function closeVideoLightbox() {
 function openVideoLightbox(sourceWrap) {
   const inlineV = sourceWrap?.querySelector('.rm-video-el');
   if (!inlineV) return;
-  const src = inlineV.currentSrc || inlineV.getAttribute('src') || '';
-  if (!src) return;
-  const poster = inlineV.getAttribute('poster') || '';
-  const startTime = inlineV.currentTime || 0;
 
   if (activeLightbox) closeVideoLightbox();
 
-  // Pause inline video and global music player so sound is crisp and exclusive
-  pauseOtherVideos(null, false);
+  // Pause other videos and global music player so sound is exclusive
+  pauseOtherVideos(inlineV, false);
   try { globalAudio.pause(); } catch { /* ignore */ }
 
   const root = document.createElement('div');
@@ -233,16 +230,6 @@ function openVideoLightbox(sourceWrap) {
     <div class="rm-vlb-stage">
       <button type="button" class="rm-vlb-close" data-close aria-label="Fechar vídeo">${SVG_CLOSE}</button>
       <div class="rm-video-player is-lightbox is-paused show-controls" data-rm-video="1" data-autoplay="0">
-        <video
-          class="rm-video-el"
-          src="${safeUrl(src)}"
-          ${poster ? `poster="${safeUrl(poster)}"` : ''}
-          playsinline
-          webkit-playsinline
-          preload="auto"
-          loop
-        ></video>
-
         <button type="button" class="rm-video-center-play" data-rm-action="toggle" aria-label="Reproduzir ou pausar">
           <span class="rm-video-center-icon">${SVG_PLAY}</span>
         </button>
@@ -271,15 +258,15 @@ function openVideoLightbox(sourceWrap) {
 
   document.body.appendChild(root);
   const lbWrap = root.querySelector('.rm-video-player');
-  const lbVideo = root.querySelector('.rm-video-el');
-  bindVideoElement(lbWrap);
+  // Move the live <video> element into the lightbox (no second decoder, no re-download!)
+  lbWrap.insertBefore(inlineV, lbWrap.firstChild);
 
   const onKey = (e) => {
     if (e.key === 'Escape') closeVideoLightbox();
     else if (e.key === ' ' && activeLightbox) {
       e.preventDefault();
-      if (lbVideo.paused) lbVideo.play().catch(() => {});
-      else lbVideo.pause();
+      if (inlineV.paused) inlineV.play().catch(() => {});
+      else inlineV.pause();
     }
   };
   document.addEventListener('keydown', onKey);
@@ -291,23 +278,19 @@ function openVideoLightbox(sourceWrap) {
     }
   });
 
-  activeLightbox = { root, sourceWrap, lbVideo, onKey };
+  activeLightbox = { root, sourceWrap, lbVideo: inlineV, onKey };
 
-  // Start playing WITH SOUND immediately inside the user click gesture!
-  lbVideo.muted = false;
-  lbVideo.volume = 1;
-  const applyStart = () => {
-    if (startTime > 0 && Number.isFinite(lbVideo.duration) && startTime < lbVideo.duration) {
-      try { lbVideo.currentTime = startTime; } catch { /* ignore */ }
-    }
-  };
-  if (lbVideo.readyState >= 1) applyStart();
-  else lbVideo.addEventListener('loadedmetadata', applyStart, { once: true });
-
-  lbVideo.play().catch(() => {
-    lbVideo.muted = true;
-    lbVideo.play().catch(() => {});
+  // Clear any stale error state and play WITH SOUND inside the user click gesture
+  lbWrap.classList.remove('has-error');
+  lbWrap.querySelector('.rm-video-error')?.remove();
+  inlineV.muted = false;
+  inlineV.volume = 1;
+  inlineV.play().catch(() => {
+    inlineV.muted = true;
+    inlineV.play().catch(() => {});
   });
+  syncPlayerUI(lbWrap);
+  updateProgressUI(lbWrap);
 
   requestAnimationFrame(() => {
     root.classList.add('open');
@@ -409,43 +392,62 @@ function bindVideoElement(wrap) {
   if (!v || boundVideos.has(v)) return;
   boundVideos.add(v);
 
+  // Always resolve the CURRENT parent player (inline OR lightbox when moved)
+  const host = () => v.closest('[data-rm-video="1"]') || wrap;
+
   v.addEventListener('play', () => {
-    syncPlayerUI(wrap);
+    const h = host();
+    h.classList.remove('has-error');
+    h.querySelector('.rm-video-error')?.remove();
+    syncPlayerUI(h);
     if (!v.muted) {
       try { globalAudio.pause(); } catch { /* ignore */ }
       pauseOtherVideos(v, true);
     }
-    revealControls(wrap, true);
+    revealControls(h, true);
+  });
+  v.addEventListener('playing', () => {
+    const h = host();
+    h.classList.remove('has-error');
+    h.querySelector('.rm-video-error')?.remove();
+    syncPlayerUI(h);
   });
   v.addEventListener('pause', () => {
-    syncPlayerUI(wrap);
-    clearTimeout(hideTimers.get(wrap));
-    wrap.classList.add('show-controls');
+    const h = host();
+    syncPlayerUI(h);
+    clearTimeout(hideTimers.get(h));
+    h.classList.add('show-controls');
   });
   v.addEventListener('ended', () => {
-    syncPlayerUI(wrap);
-    wrap.classList.add('show-controls');
+    const h = host();
+    syncPlayerUI(h);
+    h.classList.add('show-controls');
   });
   v.addEventListener('volumechange', () => {
-    syncPlayerUI(wrap);
+    const h = host();
+    syncPlayerUI(h);
     if (!v.muted && !v.paused) {
       try { globalAudio.pause(); } catch { /* ignore */ }
       pauseOtherVideos(v, true);
     }
   });
-  v.addEventListener('timeupdate', () => updateProgressUI(wrap));
-  v.addEventListener('loadedmetadata', () => updateProgressUI(wrap));
-  v.addEventListener('progress', () => updateProgressUI(wrap));
+  v.addEventListener('timeupdate', () => updateProgressUI(host()));
+  v.addEventListener('loadedmetadata', () => updateProgressUI(host()));
+  v.addEventListener('progress', () => updateProgressUI(host()));
   v.addEventListener('error', () => {
-    if (wrap.querySelector('.rm-video-error')) return;
-    wrap.classList.add('has-error');
+    const h = host();
+    if (!h || h.querySelector('.rm-video-error')) return;
+    h.classList.add('has-error');
     const src = safeUrl(v.currentSrc || v.getAttribute('src') || '');
     const errEl = document.createElement('div');
     errEl.className = 'rm-video-error';
     errEl.innerHTML = `
-      <span>Formato de vídeo não suportado neste navegador (ex.: HEVC/H.265 no Firefox).</span>
-      ${src ? `<a class="rm-video-error-link" href="${src}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Abrir vídeo</a>` : ''}`;
-    wrap.appendChild(errEl);
+      <span>Não foi possível reproduzir este vídeo neste navegador.</span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+        <button type="button" class="rm-video-error-link" style="border:0;cursor:pointer;background:rgba(255,255,255,0.14);" data-rm-action="retry">Tentar de novo</button>
+        ${src ? `<a class="rm-video-error-link" href="${src}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Abrir vídeo</a>` : ''}
+      </div>`;
+    h.appendChild(errEl);
   });
 
   if (!wrap.classList.contains('is-lightbox')) {
@@ -501,6 +503,15 @@ export function initVideoPlayers() {
     const isLightbox = wrap.classList.contains('is-lightbox');
     const actionEl = e.target.closest('[data-rm-action]');
     const action = actionEl?.dataset.rmAction;
+
+    if (action === 'retry') {
+      e.stopPropagation();
+      wrap.classList.remove('has-error');
+      wrap.querySelector('.rm-video-error')?.remove();
+      try { v.load(); } catch { /* ignore */ }
+      v.play().catch(() => {});
+      return;
+    }
 
     if (action === 'seek-wrap' || e.target.closest('[data-rm-scrub]')) {
       e.stopPropagation();
