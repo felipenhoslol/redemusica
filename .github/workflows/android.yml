@@ -90,10 +90,11 @@ jobs:
             echo "$GOOGLE_SERVICES_B64" | base64 -d > android/app/google-services.json
           fi
 
-      - name: Montar www/ e sincronizar com o projeto Android
+      - name: Montar www/, gerar bundle OTA e sincronizar com o projeto Android
         run: |
           npm ci
           node tools/build-app.mjs "$VERSION_CODE" "${{ steps.ver.outputs.name }}"
+          (cd www && zip -qr "$GITHUB_WORKSPACE/web-bundle.zip" .)
           npx cap sync android
 
       - name: Keystore
@@ -146,4 +147,4 @@ jobs:
         run: |
           printf 'App Android da rede de música sem nome.\n\n<!-- app-version {"version":"%s","versionCode":%s,"minVersionCode":%s} -->\n' \
             "$NAME" "$VERSION_CODE" "$MIN" > notes.md
-          gh release create "v$NAME" rede-de-musica.apk --target "$GITHUB_SHA" --title "App $NAME" --notes-file notes.md --latest
+          gh release create "v$NAME" rede-de-musica.apk web-bundle.zip --target "$GITHUB_SHA" --title "App $NAME" --notes-file notes.md --latest

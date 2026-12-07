@@ -7,6 +7,10 @@
     "backgroundColor": "#0b0a10"
   },
   "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "statsUrl": ""
+    },
     "SystemBars": {
       "insetsHandling": "css",
       "initialViewportFitValueHint": "cover",

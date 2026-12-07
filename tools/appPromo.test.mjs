@@ -16,6 +16,14 @@ test('reads version, codes and size from the release written by android.yml', ()
     version: '1.0.42', versionCode: 42, minVersionCode: 30, sizeMB: '7,4',
     url: 'https://github.com/felipenhoslol/redemusica/releases/latest/download/rede-de-musica.apk'
   });
+  assert.deepEqual(parseRelease(rel(BODY, [
+    { name: 'rede-de-musica.apk', size: 7 * 1048576 + 400000 },
+    { name: 'web-bundle.zip', size: 420000 }
+  ])), {
+    version: '1.0.42', versionCode: 42, minVersionCode: 30, sizeMB: '7,4',
+    url: 'https://github.com/felipenhoslol/redemusica/releases/latest/download/rede-de-musica.apk',
+    bundleUrl: 'https://github.com/felipenhoslol/redemusica/releases/latest/download/web-bundle.zip'
+  });
 });
 
 test('no APK, no marker or a broken marker means no promo', () => {
