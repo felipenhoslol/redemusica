@@ -163,15 +163,15 @@ export function renderCommentRow(c, postId, isMaximized = false) {
     : esc(c.userAvatar || c.userName?.[0] || 'U');
 
   const songAttachmentHtml = c.song ? `
-    <div class="comment-attached-song" style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:color-mix(in srgb, var(--accent) 16%, transparent);border:1px solid var(--purple-accent);padding:6px 10px;border-radius:8px;margin-top:6px;max-width:100%;overflow:hidden;">
-      <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
-        ${c.song.artwork ? `<img alt="" src="${safeUrl(c.song.artwork)}" style="width:28px;height:28px;border-radius:4px;object-fit:cover;flex-shrink:0;">` : ''}
-        <div style="min-width:0;flex:1;">
-          <div style="font-size:var(--fs-detail);font-weight:800;color:var(--white);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(c.song.title)}</div>
-          <div style="font-size:var(--fs-detail);color:var(--purple-light);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(c.song.artist)}</div>
+    <div class="post-attached-song comment-attached-song" style="margin:8px 0 4px;">
+      <div class="post-song-info">
+        ${vinylStage(c.song, { coverClass: 'post-song-cover' })}
+        <div class="post-song-meta">
+          <div class="post-song-title">${esc(c.song.title)}</div>
+          <div class="post-song-artist">${esc(c.song.artist)}</div>
         </div>
       </div>
-      <button class="doodle-btn doodle-btn-primary doodle-btn-sm" style="padding:0;border-radius:50%;width:26px;height:26px;min-width:26px;flex-shrink:0;display:flex;align-items:center;justify-content:center;" onclick="window._playTrack(${jsArg(c.song)})" title="Tocar prévia" ${playAttr(c.song)}>${playIcon(c.song)}</button>
+      <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" ${playAttr(c.song)} onclick="event.stopPropagation();window._playTrack(${jsArg(c.song)})" title="Tocar prévia" aria-label="Tocar ${esc(c.song.title)}">${playIcon(c.song)}</button>
     </div>` : '';
 
   const imageAttachmentHtml = !c.imageUrl && c.imageLazy ? `
@@ -288,7 +288,7 @@ export function renderCommentsSectionHtml(post) {
               ${ICONS.image}
             </button>
             <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="width:32px;height:32px;padding:0;border-radius:50%;color:var(--purple-light);" onclick="window._openCommentGifPicker('${post.id}')" title="GIF" aria-label="Anexar GIF">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M7 15V9h2.5v2H8.5"></path><path d="M12 9v6"></path><path d="M15 9h3M15 12h2M15 9v6"></path></svg>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.5" width="19" height="15" rx="3"></rect><path d="M9.5 9.5H7.2a1.2 1.2 0 0 0-1.2 1.2v2.6a1.2 1.2 0 0 0 1.2 1.2h2.3v-2.2H8.2"></path><path d="M12.5 9.5v5"></path><path d="M15.5 14.5v-5h3M15.5 12h2.2"></path></svg>
             </button>
           </div>
         </div>
@@ -960,20 +960,17 @@ function updateCommentPendingBox(postId) {
     box.style.marginBottom = '6px';
     box.innerHTML = `
     ${data.song ? `
-      <div style="position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;background:color-mix(in srgb, var(--accent) 18%, transparent);border:1.5px solid var(--purple-accent);border-radius:10px;padding:10px 14px;box-shadow:0 4px 12px rgba(0,0,0,0.25);">
-        <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-          ${data.song.artwork ? `<img alt="" src="${safeUrl(data.song.artwork)}" style="width:54px;height:54px;border-radius:8px;object-fit:cover;box-shadow:0 2px 6px rgba(0,0,0,0.3);flex-shrink:0;">` : ''}
-          <div style="min-width:0;">
-            <div style="font-size:var(--fs-detail);color:var(--purple-light);font-weight:800;letter-spacing:0.5px;margin-bottom:2px;"><span class="ui-icon" aria-hidden="true">${ICONS.music}</span> Música anexada</div>
-            <div style="font-size:var(--fs-text);font-weight:800;color:var(--white);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(data.song.title)}</div>
-            <div style="font-size:var(--fs-detail);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(data.song.artist)}</div>
+      <div class="post-attached-song" style="margin:0;">
+        <div class="post-song-info">
+          ${vinylStage(data.song, { coverClass: 'post-song-cover' })}
+          <div class="post-song-meta">
+            <div class="post-song-title">${esc(data.song.title)}</div>
+            <div class="post-song-artist">${esc(data.song.artist)}</div>
           </div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
-          <button type="button" class="doodle-btn doodle-btn-primary doodle-btn-sm" style="width:34px;height:34px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;" onclick="window._playTrack(${jsArg(data.song)})" title="Ouvir prévia">
-            ${ICONS.play}
-          </button>
-          <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" onclick="window._removeCommentAttachment('${postId}', 'song')" style="width:30px;height:30px;padding:0;border-radius:50%;color:var(--danger);font-weight:800;" title="Remover música"><span class="ui-icon" aria-hidden="true">${ICONS.close}</span></button>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+          <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" ${playAttr(data.song)} onclick="window._playTrack(${jsArg(data.song)})" title="Ouvir prévia">${playIcon(data.song)}</button>
+          <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" onclick="window._removeCommentAttachment('${postId}', 'song')" style="width:32px;height:32px;background:transparent;color:var(--text-2);" title="Remover música" aria-label="Remover música">${ICONS.close}</button>
         </div>
       </div>` : ''}
 
