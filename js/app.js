@@ -31,6 +31,7 @@ import { bindSwipeTabs } from './swipeTabs.js';
 import { flip, popIcon, rollNumber, swapContent, setPopover, growFrom, springScrollTop, stagger, animateSpring, transitionExit, reducedMotion, warmAnimations } from './motion.js';
 import { maybeShowOnboarding } from './onboarding.js';
 import { bindFeedPullToRefresh } from './pullRefresh.js';
+import { openShareSheet } from './shareSheet.js';
 import { screenKey, saveScroll, restoreScroll, ANCHOR } from './scrollMemory.js';
 import { needsBuild, isStale, enterPanel, hasFixedContent, profileUserSignature } from './keptTabs.js';
 import { withTransition, withReturn, transitioning, afterPending } from './viewTransition.js';
@@ -1364,18 +1365,31 @@ function bindGlobalHandlers() {
     }, fallbackCopy);
   };
 
-  // Direct link to profile (/@handle)
-  window._copyProfileLink = (handle, btn) => {
+  window._openShareSheet = openShareSheet;
+
+  // Direct link to profile (/@handle) → opens Share Sheet (WhatsApp, X, Instagram, Telegram, Copy)
+  window._copyProfileLink = (handle) => {
     const clean = String(handle || '').trim();
     if (!clean) return;
     const normalized = clean.startsWith('@') ? clean : `@${clean}`;
-    copyDirectUrl(`${publicOrigin()}/${normalized}`, 'Link do perfil copiado!', btn);
+    openShareSheet({
+      title: `Perfil ${normalized}`,
+      text: `Veja o perfil de ${normalized} na rede de música sem nome`,
+      url: `${publicOrigin()}/${normalized}`
+    });
   };
 
-  // Direct link to post (/post/:id)
-  window._copyPostLink = (postId, btn) => {
+  // Direct link to post (/post/:id) → opens Share Sheet (WhatsApp, X, Instagram, Telegram, Copy)
+  window._copyPostLink = (postId) => {
     if (!postId) return;
-    copyDirectUrl(`${publicOrigin()}/post/${encodeURIComponent(postId)}`, 'Link do post copiado!', btn);
+    const post = getPostById(postId);
+    const author = post ? getUserById(post.authorId) : null;
+    const snippet = (post?.text || post?.song?.title || 'Post na rede de música sem nome').slice(0, 80);
+    openShareSheet({
+      title: author ? `Post de ${author.name}` : 'Compartilhar post',
+      text: author ? `${author.name}: "${snippet}"` : snippet,
+      url: `${publicOrigin()}/post/${encodeURIComponent(postId)}`
+    });
   };
 
   // Follow toggle

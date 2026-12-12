@@ -7,6 +7,7 @@ import { relativeTime } from './sync.js';
 import { auth, needsEmailConfirmation, markEmailReminderSeen } from './auth.js';
 import { sendVerificationLink } from './supabase.js';
 import { globalAudio, playAttr, playIcon, playClass } from './audio.js';
+import { openPlayerSheet, syncPlayerSheet } from './playerSheet.js';
 import { searchTracks, searchArtists, lookupArtist, lookupAlbum } from './api.js';
 import { getArtistImage } from './lastfm.js';
 import { renderProfileView, renderFollowListModal, openModal, closeModal, showToast } from './profile.js';
@@ -1321,7 +1322,7 @@ export function renderPlayerBar() {
   if (!bar) return;
 
   bar.innerHTML = `
-    <div class="player-track-info">
+    <div class="player-track-info" role="button" tabindex="0" aria-label="Expandir player e ver detalhes da música" title="Ver detalhes da música">
       <img class="player-cover" id="player-cover" src="" alt="" style="display:none;" onerror="this.style.display='none'">
       <div class="player-text">
         <div class="player-title" id="player-title">Nenhuma faixa</div>
@@ -1400,8 +1401,20 @@ export function renderPlayerBar() {
     }
   }
 
+  const trackInfo = bar.querySelector('.player-track-info');
+  trackInfo?.addEventListener('click', () => {
+    if (globalAudio.getCurrentTrack?.()) openPlayerSheet();
+  });
+  trackInfo?.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && globalAudio.getCurrentTrack?.()) {
+      e.preventDefault();
+      openPlayerSheet();
+    }
+  });
+
   // Subscribe to audio events via globalAudio.subscribe(callback)
   globalAudio.subscribe((event, data) => {
+    syncPlayerSheet(event, data);
     if (event === 'trackchange') {
       document.getElementById('player-bar')?.classList.toggle('has-track', Boolean(data));
       const coverEl = document.getElementById('player-cover');
