@@ -1,6 +1,6 @@
 // Music API service: iTunes Search API + rich link previews (Last.fm lives in lastfm.js)
 import { esc, safeUrl, jsArg, avatarInner } from './dom.js';
-import { dedupeTracks, relevantArtists, albumKind, cleanAlbumTitle, organizeAlbums } from './musicResults.js';
+import { dedupeTracks, relevantArtists, rankTracks, rankAlbums, albumKind, cleanAlbumTitle, organizeAlbums } from './musicResults.js';
 
 /**
  * Format milliseconds to mm:ss
@@ -119,14 +119,16 @@ export async function searchTracks(query, limit = 25) {
   if (!query || query.trim().length === 0) return [];
 
   const cleanQuery = query.trim();
-  // Ask for more: the same song comes back several times and the repeats are dropped
-  const data = await fetchItunesData(cleanQuery, Math.min(limit * 2, 200));
+  // Ask for more so deduping + relevance ranking can surface exact matches buried by covers/tributes
+  const fetchLimit = Math.min(Math.max(limit * 3, 40), 200);
+  const data = await fetchItunesData(cleanQuery, fetchLimit);
 
   if (!data || !Array.isArray(data.results) || data.results.length === 0) {
     return [];
   }
 
-  return dedupeTracks(data.results.filter(item => item.wrapperType === 'track' || item.kind === 'song').map(toTrack)).slice(0, limit);
+  const deduped = dedupeTracks(data.results.filter(item => item.wrapperType === 'track' || item.kind === 'song').map(toTrack));
+  return rankTracks(deduped, cleanQuery).slice(0, limit);
 }
 
 function toTrack(item) {
@@ -176,8 +178,10 @@ function toAlbum(r) {
 
 export async function searchAlbums(query, limit = 24) {
   if (!query?.trim()) return [];
-  const data = await fetchItunesData(query, limit, 'album');
-  return (data?.results || []).filter(r => r.collectionId).map(toAlbum);
+  const cleanQuery = query.trim();
+  const data = await fetchItunesData(cleanQuery, Math.min(Math.max(limit * 2, 40), 200), 'album');
+  const albums = (data?.results || []).filter(r => r.collectionId).map(toAlbum);
+  return rankAlbums(albums, cleanQuery).slice(0, limit);
 }
 
 /** Albums of the songs that match: iTunes' album search misses some (Pink Floyd's The Dark Side of the Moon, small artists' records). */

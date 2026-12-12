@@ -9,8 +9,18 @@ export const EXCERPT_MAX_LINES = 4;
 export const EXCERPT_MAX_CHARS = 280;
 const cache = new Map();
 
-const norm = (s) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-  .replace(/\(.*?\)|\[.*?\]|- (remaster|live|ao vivo|mono|stereo).*$/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const norm = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  .replace(/\(.*?\)|\[.*?\]|- (remaster|live|ao vivo|mono|stereo|single|radio edit|deluxe|acoustic|explicit|clean).*$/gi, '')
+  .replace(/[^a-z0-9]+/g, ' ').trim();
+
+const cleanTrackTitle = (title) => String(title || '')
+  .replace(/\s*(\([^()]*\)|\[[^[\]]*\])/g, '')
+  .replace(/\s*-\s*(remaster|live|ao vivo|mono|stereo|single|radio edit|deluxe|acoustic|explicit|clean).*$/i, '')
+  .trim() || String(title || '').trim();
+
+const primaryArtistName = (artist) => String(artist || '')
+  .split(/\s*(?:feat\.?|ft\.?|&|,|;|\bx\b)\s*/i)[0]
+  .trim() || String(artist || '').trim();
 
 async function lrclib(params) {
   try {
@@ -23,20 +33,45 @@ async function lrclib(params) {
 export async function fetchLyrics(track) {
   const key = `${norm(track.artist)}|${norm(track.title)}`;
   if (cache.has(key)) return cache.get(key);
-  let list = await lrclib({ track_name: track.title, artist_name: track.artist });
-  if (!list.length) list = await lrclib({ q: `${track.artist} ${track.title}` });
+  if (track._prefetchedLyrics) {
+    cache.set(key, track._prefetchedLyrics);
+    return track._prefetchedLyrics;
+  }
+
+  const cTitle = cleanTrackTitle(track.title);
+  const cArtist = primaryArtistName(track.artist);
+  const normArtist = norm(cArtist);
+  const normTitle = norm(cTitle);
   const seconds = (track.durationMs || 0) / 1000;
+
+  let list = await lrclib({ track_name: cTitle, artist_name: cArtist });
+  if (!list.some(r => r.plainLyrics && !r.instrumental)) {
+    const extra = await lrclib({ q: `${cTitle} ${cArtist}` });
+    list = [...list, ...extra];
+  }
+  if (!list.some(r => r.plainLyrics && !r.instrumental) && cTitle !== track.title) {
+    const extra2 = await lrclib({ q: `${track.title} ${track.artist}` });
+    list = [...list, ...extra2];
+  }
+
   const scored = list
     .filter(r => r.plainLyrics && !r.instrumental)
-    .map(r => ({
-      r,
-      score: (norm(r.artistName) === norm(track.artist) ? 3 : 0)
-        + (norm(r.trackName) === norm(track.title) ? 2 : 0)
-        + (seconds && Math.abs((r.duration || 0) - seconds) < 4 ? 2 : 0)
-        + (r.syncedLyrics ? 0.5 : 0)
-    }))
+    .map(r => {
+      const rArtist = norm(primaryArtistName(r.artistName));
+      const rTitle = norm(r.trackName);
+      let score = 0;
+      if (rArtist === normArtist) score += 4;
+      else if (rArtist && normArtist && (rArtist.includes(normArtist) || normArtist.includes(rArtist))) score += 2;
+      if (rTitle === normTitle) score += 4;
+      else if (rTitle && normTitle && (rTitle.includes(normTitle) || normTitle.includes(rTitle))) score += 1.5;
+      if (seconds && Math.abs((r.duration || 0) - seconds) < 4) score += 2;
+      if (r.syncedLyrics) score += 0.5;
+      if (/karaoke|tribute|cover|instrumental/i.test(`${r.artistName} ${r.albumName || ''}`)) score -= 5;
+      return { r, score };
+    })
     .sort((a, b) => b.score - a.score);
-  const lyrics = scored[0]?.score >= 2 ? scored[0].r.plainLyrics : '';
+
+  const lyrics = scored[0]?.score >= 3 ? scored[0].r.plainLyrics : '';
   cache.set(key, lyrics);
   return lyrics;
 }
@@ -88,7 +123,7 @@ export function openLyricPicker({
       <p class="account-hint">${esc(hint)}</p>
       <label class="search-bar">
         ${ICONS.search}
-        <input type="search" placeholder="Nome da música ou artista" aria-label="Buscar música" autocomplete="off" value="${esc(q)}">
+        <input type="search" placeholder="Música, artista ou trecho da letra" aria-label="Buscar música ou letra" autocomplete="off" value="${esc(q)}">
       </label>
       <div class="poll-results lyric-results" aria-live="polite"></div>
       ${allowManual ? `<button type="button" class="search-see-all lyric-manual" data-manual>Prefiro escrever o trecho</button>` : ''}`;
@@ -101,17 +136,57 @@ export function openLyricPicker({
       const mySeq = ++seq;
       if (term.length < 2) { list.innerHTML = ''; return; }
       timer = setTimeout(async () => {
-        list.innerHTML = '<p class="account-hint">Buscando…</p>';
-        const found = await searchTracks(term, 10).catch(() => []);
+        list.innerHTML = '<div class="rm-loading-box" style="padding:14px;color:var(--text-2);"><span class="rm-loader-bars" aria-hidden="true"><i></i><i></i><i></i></span><span>Buscando músicas e letras…</span></div>';
+        const [itunesFound, lrcFound] = await Promise.all([
+          searchTracks(term, 12).catch(() => []),
+          lrclib({ q: term }).catch(() => [])
+        ]);
         if (mySeq !== seq) return;
-        results = found;
-        list.innerHTML = found.length ? found.map((t, i) => `
+
+        // Pre-cache lyrics from LRCLIB hits and attach them to matching iTunes tracks, plus keep unique LRCLIB hits
+        const lrcByKey = new Map();
+        (lrcFound || []).forEach(r => {
+          if (!r?.plainLyrics || r.instrumental) return;
+          const k = `${norm(primaryArtistName(r.artistName))}|${norm(r.trackName)}`;
+          if (!lrcByKey.has(k)) lrcByKey.set(k, r);
+          const fullKey = `${norm(r.artistName)}|${norm(r.trackName)}`;
+          if (!cache.has(fullKey)) cache.set(fullKey, r.plainLyrics);
+        });
+
+        const merged = [];
+        const seen = new Set();
+        for (const t of itunesFound) {
+          const k = `${norm(primaryArtistName(t.artist))}|${norm(t.title)}`;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          const lrcHit = lrcByKey.get(k);
+          merged.push(lrcHit ? { ...t, _prefetchedLyrics: lrcHit.plainLyrics } : t);
+        }
+        // Add LRCLIB hits not returned by iTunes (e.g., searching by lyric line or niche tracks)
+        for (const [k, r] of lrcByKey.entries()) {
+          if (merged.length >= 14) break;
+          if (seen.has(k)) continue;
+          if (/karaoke|tribute|cover/i.test(`${r.artistName} ${r.albumName || ''}`)) continue;
+          seen.add(k);
+          merged.push({
+            id: `lrc_${r.id || Math.random()}`,
+            title: r.trackName || 'Sem título',
+            artist: r.artistName || 'Artista',
+            album: r.albumName || '',
+            artwork: '',
+            durationMs: (r.duration || 0) * 1000,
+            _prefetchedLyrics: r.plainLyrics
+          });
+        }
+
+        results = merged;
+        list.innerHTML = merged.length ? merged.map((t, i) => `
           <button type="button" class="poll-row poll-row-add" data-song="${i}" aria-label="Ver a letra de ${esc(t.title)}, ${esc(t.artist)}">
-            ${t.artwork ? `<img class="poll-cover" src="${safeUrl(t.artwork)}" alt="">` : '<span class="poll-cover"></span>'}
+            ${t.artwork ? `<img class="poll-cover" src="${safeUrl(t.artwork)}" alt="">` : `<span class="poll-cover" style="display:grid;place-items:center;color:var(--accent);">${ICONS.music}</span>`}
             <span class="poll-text"><span class="poll-title">${esc(t.title)}</span><span class="poll-artist">${esc(t.artist)}</span></span>
             <span class="poll-add-icon" aria-hidden="true">${ICONS.chevronRight}</span>
           </button>`).join('') : '<p class="account-hint">Nenhuma música encontrada.</p>';
-      }, 300);
+      }, 280);
     };
     input.addEventListener('input', run);
     if (q) run();
@@ -123,7 +198,7 @@ export function openLyricPicker({
     song = t; sel = null; useBtn.disabled = true;
     body.innerHTML = `
       ${songHeader(t)}
-      <p class="account-hint">Carregando a letra…</p>`;
+      <div class="rm-loading-box" style="padding:18px;color:var(--text-2);"><span class="rm-loader-bars" aria-hidden="true"><i></i><i></i><i></i></span><span>Carregando a letra…</span></div>`;
     const text = await fetchLyrics(t);
     if (song !== t) return;
     if (!text) {

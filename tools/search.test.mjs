@@ -1,7 +1,7 @@
 // Guards the cleanup of iTunes results in js/musicResults.js: run with `node --test tools/search.test.mjs`
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { dedupeTracks, relevantArtists, albumKind, cleanAlbumTitle, organizeAlbums } from '../js/musicResults.js';
+import { dedupeTracks, relevantArtists, rankTracks, rankAlbums, albumKind, cleanAlbumTitle, organizeAlbums } from '../js/musicResults.js';
 
 test('dedupeTracks keeps one of each song', () => {
   const t = (title, artist) => ({ title, artist });
@@ -97,4 +97,31 @@ test('iTunes search URL has no media=music and js/ avoids AbortSignal.timeout', 
   for (const f of readdirSync(dir).filter(f => f.endsWith('.js'))) {
     assert.doesNotMatch(readFileSync(new URL(f, dir), 'utf8'), /AbortSignal\.timeout\(/, f);
   }
+});
+
+test('rankTracks puts exact title+artist match first and demotes karaoke/tribute noise', () => {
+  const out = rankTracks([
+    { title: 'Harvey (Karaoke Version)', artist: 'Karaoke Pro', album: 'Tribute' },
+    { title: 'Random Song', artist: 'Someone', album: 'Other' },
+    { title: 'Harvey', artist: 'Alex G', album: 'DSU' },
+  ], 'harvey alex g');
+  assert.equal(out[0].title, 'Harvey');
+  assert.equal(out[0].artist, 'Alex G');
+  assert.equal(out[out.length - 1].title, 'Harvey (Karaoke Version)');
+});
+
+test('rankAlbums puts exact album + artist first and demotes tribute albums', () => {
+  const out = rankAlbums([
+    { title: 'French Exit (Tribute)', artist: 'Piano Tribute Players', kind: 'album' },
+    { title: 'French Exit', artist: 'TV Girl', kind: 'album' },
+  ], 'french exit tv girl');
+  assert.equal(out[0].artist, 'TV Girl');
+});
+
+test('relevantArtists ranks exact artist name above longer derivatives', () => {
+  const out = relevantArtists([
+    { id: '1', name: 'Alex G Tribute Band' },
+    { id: '2', name: 'Alex G' },
+  ], 'alex g');
+  assert.equal(out[0].name, 'Alex G');
 });
