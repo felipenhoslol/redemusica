@@ -1624,6 +1624,7 @@
   border-radius: 20px;
   overflow: hidden;
   min-width: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   transition:
     background-color 280ms ease,
     border-color 280ms ease,
@@ -1633,7 +1634,7 @@
 /* Music / Album Card: darkened/desaturated dominant artwork tint */
 .vw-card-music {
   background: var(--vw-bg, #16161D);
-  border: 1px solid var(--vw-border, rgba(255, 255, 255, 0.08));
+  border: 1px solid var(--vw-border, rgba(255, 255, 255, 0.09));
   padding: 10px 10px 12px;
   display: flex;
   flex-direction: column;
@@ -1641,16 +1642,17 @@
 }
 
 .vw-card-compact {
-  padding: 8px 8px 10px;
-  gap: 8px;
+  padding: 10px 10px 12px;
+  gap: 9px;
 }
 
 .vw-cover-wrap {
   width: 100%;
   aspect-ratio: 1 / 1;
-  border-radius: 14px;
+  border-radius: 12px;
   overflow: hidden;
   background: rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   cursor: pointer;
 }
 
@@ -1805,14 +1807,14 @@
   white-space: nowrap;
 }
 
-/* Top Artistas Card: mosaico 2x2 de fotos quadradas inteiras com nome legível embaixo */
+/* Top Artistas Card: mosaico 2x2 emoldurado com cantos concêntricos e nomes legíveis */
 .vw-card-artists {
   background: var(--surface, #16161D);
   border: 1px solid var(--line);
-  padding: 0;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 8px;
 }
 
 .vw-card-artists.vw-card-artists-empty {
@@ -1825,7 +1827,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 10px 12px 8px;
+  padding: 0 2px;
 }
 
 .vw-card-artists-empty .vw-artists-head {
@@ -1833,11 +1835,11 @@
 }
 
 .vw-artists-kicker {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 800;
   color: var(--text-2);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
 }
 
 .vw-artists-sync {
@@ -1866,8 +1868,10 @@
 .vw-artists-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px;
-  background: var(--bg, #0D0D11);
+  gap: 4px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: transparent;
 }
 
 .vw-artists-grid[data-count="1"] {
@@ -1882,6 +1886,7 @@
   min-width: 0;
   padding: 0;
   border: 0;
+  border-radius: 8px;
   overflow: hidden;
   background: #1C1C24;
   color: #FFFFFF;
@@ -2440,8 +2445,8 @@
 
 .vw-remove-minus {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 14px;
+  left: 14px;
   z-index: 14;
   width: 28px;
   height: 28px;
@@ -2488,29 +2493,30 @@ body.vw-is-dragging * {
   -webkit-user-select: none !important;
 }
 
-/* ─── Single Artist Card (editorial full-bleed portrait) ─── */
+/* ─── Single Artist Card (concentric framed portrait matching the mural rhythm) ─── */
 .vw-card-artist-single {
   background: var(--vw-bg, #16161D);
   border: 1px solid var(--vw-border, rgba(255, 255, 255, 0.1));
-  padding: 0;
-  position: relative;
-  aspect-ratio: 4 / 5;
+  padding: 10px 10px 12px;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  gap: 10px;
   overflow: hidden;
   cursor: pointer;
 }
 
+.vw-card-artist-single:active {
+  transform: scale(0.985);
+}
+
 .vw-artist-single-photo-wrap {
-  position: absolute;
-  inset: 0;
+  position: relative;
   width: 100%;
-  height: 100%;
-  border-radius: 0;
-  border: 0;
+  aspect-ratio: 1 / 1.06;
+  border-radius: 12px;
   overflow: hidden;
-  background: var(--vw-bg, #1c1828);
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
 }
 
 .vw-artist-single-photo {
@@ -2518,16 +2524,16 @@ body.vw-is-dragging * {
   height: 100%;
   border-radius: 0;
   object-fit: cover;
-  object-position: center 22%;
+  object-position: center 20%;
   display: grid;
   place-items: center;
   color: #FFFFFF;
-  font-size: 42px;
+  font-size: 38px;
   font-weight: 800;
   transition: transform 280ms var(--spring-smooth, ease);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .vw-card-artist-single:hover .vw-artist-single-photo {
     transform: scale(1.04);
   }
@@ -2538,47 +2544,48 @@ body.vw-is-dragging * {
   inset: 0;
   background: linear-gradient(
     to top,
-    rgba(10, 10, 15, 0.92) 0%,
-    rgba(10, 10, 15, 0.45) 42%,
-    rgba(10, 10, 15, 0.05) 75%,
+    rgba(10, 10, 15, 0.62) 0%,
+    rgba(10, 10, 15, 0.08) 42%,
     transparent 100%
   );
   pointer-events: none;
 }
 
-.vw-artist-single-body {
-  position: relative;
+.vw-artist-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
   z-index: 1;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(13, 13, 17, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #F4F4F5;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.vw-artist-single-body {
   min-width: 0;
   width: 100%;
-  padding: 12px 12px 13px;
+  padding: 0 2px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
-  gap: 3px;
-}
-
-.vw-artist-badge {
-  font-size: 10px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(168, 85, 247, 0.28);
-  border: 1px solid rgba(216, 180, 254, 0.35);
-  color: #F3E8FF;
-  backdrop-filter: blur(4px);
+  gap: 2px;
 }
 
 .vw-artist-single-name {
   width: 100%;
-  font-size: 16px;
+  font-size: 14.5px;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.25;
   color: #FFFFFF;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2586,42 +2593,58 @@ body.vw-is-dragging * {
 
 .vw-artist-single-genre {
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.78);
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 100%;
 }
 
-/* ─── Album Card in Mural ─── */
+/* ─── Album Card in Mural (exact same concentric framing as Music cards) ─── */
 .vw-card-album {
   background: var(--vw-bg, #16161D);
-  border: 1px solid var(--vw-border, rgba(255, 255, 255, 0.08));
+  border: 1px solid var(--vw-border, rgba(255, 255, 255, 0.09));
+  padding: 10px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   cursor: pointer;
+}
+
+.vw-card-album:active {
+  transform: scale(0.985);
 }
 
 .vw-card-album .vw-cover-wrap {
   position: relative;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .vw-card-album:hover .vw-cover {
+    transform: scale(1.03);
+  }
+}
+
 .vw-album-pill {
   position: absolute;
   left: 8px;
   bottom: 8px;
-  padding: 2px 8px;
+  padding: 3px 8px;
   border-radius: 999px;
-  background: rgba(13, 13, 17, 0.76);
+  background: rgba(13, 13, 17, 0.74);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: #F4F4F5;
   font-size: 10px;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
 .vw-album-footer {
-  padding-top: 8px;
+  padding: 0 2px;
 }
 
 /* ─── Review Card ─── */

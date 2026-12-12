@@ -277,12 +277,12 @@ function vinylArtistSingleCardHtml(block, idx, editMode) {
       ${minusBtnHtml(idx, editMode)}
       <div class="vw-artist-single-photo-wrap">
         ${artistPhotoHtml({ name, imageUrl: a.imageUrl }, 'vw-artist-single-photo')}
-      </div>
-      <div class="vw-artist-single-scrim" aria-hidden="true"></div>
-      <div class="vw-artist-single-body">
+        <div class="vw-artist-single-scrim" aria-hidden="true"></div>
         <span class="vw-artist-badge">Artista</span>
+      </div>
+      <div class="vw-artist-single-body">
         <div class="vw-artist-single-name" title="${esc(name)}">${esc(name)}</div>
-        ${a.genre ? `<div class="vw-artist-single-genre">${esc(a.genre)}</div>` : ''}
+        ${a.genre ? `<div class="vw-artist-single-genre">${esc(a.genre)}</div>` : `<div class="vw-artist-single-genre">Ver discografia</div>`}
       </div>
     </article>`;
 }
