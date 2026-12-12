@@ -181,7 +181,10 @@ function modalTrackRow(t, { number } = {}) {
     </div>`;
 }
 
-const modalMsg = (text, color = 'var(--muted)') => `<div style="padding:20px;text-align:center;color:${color}">${text}</div>`;
+const modalMsg = (text, color = 'var(--muted)') => {
+  const isBusy = /^(Buscando|Carregando)/i.test(String(text || ''));
+  return `<div class="${isBusy ? 'rm-loading-box' : ''}" style="padding:20px;text-align:center;color:${color}">${isBusy ? `<span class="rm-loader-bars" aria-hidden="true"><i></i><i></i><i></i></span>` : ''}<span>${text}</span></div>`;
+};
 const MODAL_HINT = modalMsg('Digite o nome da música ou do artista.');
 
 

@@ -68,7 +68,7 @@ const starFill = (rating, n) => (rating >= n ? 1 : rating >= n - 0.5 ? 0.5 : 0);
 function starsHtml(id, title, rating) {
   const half = (v, side) => `<button type="button" class="rk-half rk-${side}" aria-label="${label(v)}" aria-pressed="${rating === v}" onclick="window._rankStar(${jsArg(id)}, ${v}, this)"></button>`;
   return `<div class="rk-stars" role="group" aria-label="${esc(`Nota para ${title}`)}" data-stars="${esc(id)}">${[1, 2, 3, 4, 5].map(n => `
-    <span class="rk-star" data-n="${n}">${getStarSVG(starFill(rating, n), 22)}${n > 1 ? half(n - 0.5, 'left') : ''}${half(n, n > 1 ? 'right' : 'whole')}</span>`).join('')}</div>`;
+    <span class="rk-star" data-n="${n}">${getStarSVG(starFill(rating, n), 28)}${n > 1 ? half(n - 0.5, 'left') : ''}${half(n, n > 1 ? 'right' : 'whole')}</span>`).join('')}</div>`;
 }
 
 const cover = (art) => {
@@ -168,7 +168,7 @@ window._setRankEditorViewMode = (mode, btn) => {
   }
 };
 
-const loadingHtml = () => `<div class="rk-editor" aria-busy="true"><p class="rk-loading-text">Carregando o catálogo…</p>
+const loadingHtml = () => `<div class="rk-editor" aria-busy="true"><p class="rk-loading-text rm-loading-inline"><span class="rm-loader-bars" aria-hidden="true"><i></i><i></i><i></i></span><span>Carregando o catálogo…</span></p>
   <div class="rk-grid">${'<div class="rk-cell"><div class="ranking-cover"></div></div>'.repeat(lastGridCount)}</div></div>`;
 
 const emptyHtml = (text) => `<div class="rk-state">${catLogoHtml({ mood: 'idle' })}<p>${text}</p></div>`;
@@ -221,7 +221,7 @@ window._rankStar = (id, value, btn) => {
   const row = ed.container.querySelector(`[data-stars="${CSS.escape(String(id))}"]`);
   row?.querySelectorAll('.rk-star').forEach(star => {
     star.querySelector('svg')?.remove();
-    star.insertAdjacentHTML('afterbegin', getStarSVG(starFill(rating, Number(star.dataset.n)), 22));
+    star.insertAdjacentHTML('afterbegin', getStarSVG(starFill(rating, Number(star.dataset.n)), 28));
     star.querySelectorAll('.rk-half').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('aria-label') === label(rating))));
   });
   popIcon(btn?.closest('.rk-star'));

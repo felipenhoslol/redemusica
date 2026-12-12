@@ -5,7 +5,7 @@ import { ICONS } from './icons.js';
 import { renderPostCard } from './feed.js';
 import { openSearchModalForFeaturedSong } from './ui.js';
 import { getArtistImage } from './lastfm.js';
-import { searchArtists } from './api.js';
+import { searchArtists, searchAlbums } from './api.js';
 import { presenceOf, fetchReviewsBy, fetchPostsBy, fetchRankingsBy } from './sync.js';
 import { mergeRatings } from './ratings.js';
 import { openRankingView } from './rankingCard.js';
@@ -278,10 +278,38 @@ function vinylArtistSingleCardHtml(block, idx, editMode) {
       <div class="vw-artist-single-photo-wrap">
         ${artistPhotoHtml({ name, imageUrl: a.imageUrl }, 'vw-artist-single-photo')}
       </div>
+      <div class="vw-artist-single-scrim" aria-hidden="true"></div>
       <div class="vw-artist-single-body">
         <span class="vw-artist-badge">Artista</span>
         <div class="vw-artist-single-name" title="${esc(name)}">${esc(name)}</div>
         ${a.genre ? `<div class="vw-artist-single-genre">${esc(a.genre)}</div>` : ''}
+      </div>
+    </article>`;
+}
+
+function vinylAlbumCardHtml(block, idx, editMode) {
+  const al = block.album || {};
+  const title = al.title || 'Álbum';
+  const artist = al.artist || '';
+  const art = safeUrl(hiResArtwork(al.artwork));
+  const tint = artworkTintCache.get(art) || fallbackTintFor(`album|${title}|${artist}`);
+  const clickAttr = editMode ? '' : `role="button" tabindex="0" onclick="window._searchAlbumInCatalog(${jsArg(title)}, ${jsArg(artist)})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window._searchAlbumInCatalog(${jsArg(title)}, ${jsArg(artist)});}"`;
+  return `
+    <article class="vw-card vw-card-album" data-vw-idx="${idx}" data-vw-id="${esc(block.id)}"
+      style="--vw-bg:${tint.bg};--vw-border:${tint.border};"
+      ${art ? `data-vw-tint-src="${esc(art)}"` : ''} ${clickAttr} aria-label="Álbum ${esc(title)}">
+      ${minusBtnHtml(idx, editMode)}
+      <div class="vw-cover-wrap">
+        ${art
+          ? `<img class="vw-cover" src="${art}" alt="${esc(title)}" loading="lazy" decoding="async" draggable="false">`
+          : `<div class="vw-cover vw-cover-fallback">${ICONS.disc}</div>`}
+        <span class="vw-album-pill">Álbum</span>
+      </div>
+      <div class="vw-music-footer vw-album-footer">
+        <div class="vw-music-meta">
+          <div class="vw-music-title" title="${esc(title)}">${esc(title)}</div>
+          <div class="vw-music-artist" title="${esc(artist)}">${esc(artist)}${al.year ? ` · ${esc(al.year)}` : ''}</div>
+        </div>
       </div>
     </article>`;
 }
@@ -388,7 +416,10 @@ function buildMasonryColumnsHtml(blocks, user, isMe, editMode, dragId = null) {
       weight = b.size === 'compact' ? 0.92 : 1.32;
     } else if (b.type === 'artist') {
       html = vinylArtistSingleCardHtml(b, idx, editMode);
-      weight = 1.15;
+      weight = 1.24;
+    } else if (b.type === 'album') {
+      html = vinylAlbumCardHtml(b, idx, editMode);
+      weight = 1.32;
     } else if (b.type === 'review') {
       html = vinylReviewCardHtml(b, idx, editMode);
       weight = 1.18;
@@ -421,7 +452,8 @@ function buildMasonryColumnsHtml(blocks, user, isMe, editMode, dragId = null) {
 function blockWeight(b) {
   if (!b) return 1;
   if (b.type === 'music') return b.size === 'compact' ? 0.92 : 1.32;
-  if (b.type === 'artist') return 1.15;
+  if (b.type === 'artist') return 1.24;
+  if (b.type === 'album') return 1.32;
   if (b.type === 'review') return 1.18;
   if (b.type === 'photo') return b.size === 'compact' ? 1.02 : 1.38;
   if (b.type === 'gif') return 1.08;
@@ -986,7 +1018,27 @@ export function renderProfileView(container, targetUserId, subTab = 'mural') {
     vinylEditMode = typeof force === 'boolean' ? force : !vinylEditMode;
     const muralEl = document.getElementById('profile-tab-mural');
     const u = Storage.getActiveUser();
-    if (muralEl && u && u.id === user.id) renderVinylWall(muralEl, u, true);
+    if (muralEl && u && u.id === user.id) {
+      renderVinylWall(muralEl, u, true);
+      if (!reducedMotion()) {
+        const bar = muralEl.querySelector('.vw-edit-bar, .vw-toolbar');
+        if (bar) animateSpring(bar, [{ opacity: 0.6, transform: 'translate3d(0, -6px, 0) scale(0.97)' }, { opacity: 1, transform: 'none' }], 'snappy');
+        if (vinylEditMode) {
+          muralEl.querySelectorAll('.vw-remove-minus').forEach((b, i) => {
+            animateSpring(b, [{ opacity: 0, transform: 'scale(0.45)' }, { opacity: 1, transform: 'scale(1)' }], 'pop', { delay: Math.min(i * 22, 180) });
+          });
+          muralEl.querySelectorAll('.vw-card').forEach((c, i) => {
+            animateSpring(c, [{ transform: 'scale(0.975)' }, { transform: 'scale(1)' }], 'snappy', { delay: Math.min(i * 18, 140) });
+          });
+        }
+      }
+    }
+  };
+
+  window._searchAlbumInCatalog = (title, artist) => {
+    const q = [title, artist].filter(Boolean).join(' ').trim();
+    if (!q) return;
+    import('./search.js').then(s => s.openSearch(q, 'albuns')).catch(() => {});
   };
 
   window._vwRemoveAt = (idx) => {
@@ -1456,11 +1508,14 @@ export function renderWallAddModal(initialCategory = 'artista') {
 
   const CATEGORIES = [
     ['artista', 'Artista', ICONS.profile],
-    ['musica',  'Música',  ICONS.disc],
+    ['album',   'Álbum',   ICONS.disc],
+    ['musica',  'Música',  ICONS.music],
     ['review',  'Review',  ICONS.star],
     ['foto',    'Foto',    ICONS.image],
     ['gif',     'GIF',     ICONS.sparkles],
   ];
+  let albumResults = [];
+  let albumTimer = null;
 
   const drawBody = () => {
     const body = modal.querySelector('.modal-body');
@@ -1490,6 +1545,16 @@ export function renderWallAddModal(initialCategory = 'artista') {
             </button>` : ''}
           <div id="vw-artist-results" class="vw-add-results">
             <div class="vw-add-hint">Digite o nome de um artista para adicionar o card ao mural.</div>
+          </div>
+        </div>`;
+    } else if (category === 'album') {
+      panelHtml = `
+        <div class="vw-add-panel">
+          <div class="vw-add-search-row">
+            <input id="vw-album-search" class="doodle-input" type="search" placeholder="Buscar álbum (ex: Blonde, Abbey Road, IGOR...)" autocomplete="off">
+          </div>
+          <div id="vw-album-results" class="vw-add-results">
+            <div class="vw-add-hint">Digite o nome de um álbum para adicionar a capa ao mural.</div>
           </div>
         </div>`;
     } else if (category === 'musica') {
@@ -1550,6 +1615,48 @@ export function renderWallAddModal(initialCategory = 'artista') {
             track: p.song || { title: 'Review', artist: '' },
           },
         }, 'Review adicionado ao mural!');
+      };
+    } else if (category === 'album') {
+      const inp = body.querySelector('#vw-album-search');
+      const resBox = body.querySelector('#vw-album-results');
+      inp?.focus();
+      inp?.addEventListener('input', () => {
+        clearTimeout(albumTimer);
+        const q = inp.value.trim();
+        if (q.length < 2) {
+          if (resBox) resBox.innerHTML = '<div class="vw-add-hint">Digite pelo menos 2 letras para buscar.</div>';
+          return;
+        }
+        if (resBox) resBox.innerHTML = '<div class="vw-add-hint rm-loading-inline"><span class="rm-loader-bars" aria-hidden="true"><i></i><i></i><i></i></span><span>Buscando álbuns…</span></div>';
+        albumTimer = setTimeout(async () => {
+          try {
+            albumResults = (await searchAlbums(q, 12)) || [];
+            if (!resBox?.isConnected) return;
+            if (!albumResults.length) {
+              resBox.innerHTML = '<div class="vw-add-hint">Nenhum álbum encontrado.</div>';
+              return;
+            }
+            resBox.innerHTML = albumResults.map((al, i) => `
+              <button type="button" class="vw-add-pick-row" onclick="window._vwPickAlbum(${i})">
+                ${al.artwork ? `<img class="vw-ed-thumb" src="${safeUrl(al.artwork)}" alt="">` : `<span class="vw-ed-thumb vw-ed-thumb-icon">${ICONS.disc}</span>`}
+                <div class="vw-ed-info">
+                  <div class="vw-ed-title">${esc(al.title)}</div>
+                  <div class="vw-ed-sub">${esc(al.artist || '')}${al.year ? ` · ${esc(al.year)}` : ''}</div>
+                </div>
+              </button>`).join('');
+          } catch {
+            if (resBox?.isConnected) resBox.innerHTML = '<div class="vw-add-hint">Erro ao buscar álbuns.</div>';
+          }
+        }, 280);
+      });
+      window._vwPickAlbum = (i) => {
+        const al = albumResults[i];
+        if (!al) return;
+        appendBlock({
+          id: `vw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          type: 'album',
+          album: { id: al.id, title: al.title, artist: al.artist || '', artwork: al.artwork || '', year: al.year || '' },
+        }, `Álbum adicionado: ${al.title}`);
       };
     } else if (category === 'foto') {
       panelHtml = `
@@ -1616,6 +1723,48 @@ export function renderWallAddModal(initialCategory = 'artista') {
           }
         }, 280);
       });
+    } else if (category === 'album') {
+      const inp = body.querySelector('#vw-album-search');
+      const resBox = body.querySelector('#vw-album-results');
+      inp?.focus();
+      inp?.addEventListener('input', () => {
+        clearTimeout(albumTimer);
+        const q = inp.value.trim();
+        if (q.length < 2) {
+          if (resBox) resBox.innerHTML = '<div class="vw-add-hint">Digite pelo menos 2 letras para buscar.</div>';
+          return;
+        }
+        if (resBox) resBox.innerHTML = '<div class="vw-add-hint rm-loading-inline"><span class="rm-loader-bars" aria-hidden="true"><i></i><i></i><i></i></span><span>Buscando álbuns…</span></div>';
+        albumTimer = setTimeout(async () => {
+          try {
+            albumResults = (await searchAlbums(q, 12)) || [];
+            if (!resBox?.isConnected) return;
+            if (!albumResults.length) {
+              resBox.innerHTML = '<div class="vw-add-hint">Nenhum álbum encontrado.</div>';
+              return;
+            }
+            resBox.innerHTML = albumResults.map((al, i) => `
+              <button type="button" class="vw-add-pick-row" onclick="window._vwPickAlbum(${i})">
+                ${al.artwork ? `<img class="vw-ed-thumb" src="${safeUrl(al.artwork)}" alt="">` : `<span class="vw-ed-thumb vw-ed-thumb-icon">${ICONS.disc}</span>`}
+                <div class="vw-ed-info">
+                  <div class="vw-ed-title">${esc(al.title)}</div>
+                  <div class="vw-ed-sub">${esc(al.artist || '')}${al.year ? ` · ${esc(al.year)}` : ''}</div>
+                </div>
+              </button>`).join('');
+          } catch {
+            if (resBox?.isConnected) resBox.innerHTML = '<div class="vw-add-hint">Erro ao buscar álbuns.</div>';
+          }
+        }, 280);
+      });
+      window._vwPickAlbum = (i) => {
+        const al = albumResults[i];
+        if (!al) return;
+        appendBlock({
+          id: `vw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          type: 'album',
+          album: { id: al.id, title: al.title, artist: al.artist || '', artwork: al.artwork || '', year: al.year || '' },
+        }, `Álbum adicionado: ${al.title}`);
+      };
     } else if (category === 'foto') {
       const fileInput = body.querySelector('#vw-photo-file');
       fileInput?.addEventListener('change', async () => {

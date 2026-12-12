@@ -92,19 +92,23 @@
 .rk-cell-line { display: flex; align-items: baseline; gap: 4px; min-width: 0; min-height: 1.3em; margin: 4px 0 0; }
 .rk-cell-line .ranking-meta { flex-shrink: 0; }
 
-/* Estrelas: 44px de altura de toque; cada estrela tem metade esquerda (.5) e direita (inteira) */
-/* 240–260px de largura: cada metade (1/10 da linha) tem 24–26px */
-.rk-stars { display: grid; grid-template-columns: repeat(5, 1fr); width: 100%; max-width: 260px; }
-.rk-star { position: relative; display: flex; align-items: center; justify-content: center; min-height: 44px; line-height: 0; }
-.rk-star svg { pointer-events: none; }
-.rk-half { position: absolute; top: 0; bottom: 0; width: 50%; padding: 0; border: 0; background: none; cursor: pointer; }
+/* Estrelas: 48px de altura de toque e SVGs maiores (28px) para facilitar o toque */
+.rk-stars { display: grid; grid-template-columns: repeat(5, 1fr); width: 100%; max-width: 280px; gap: 2px; }
+.rk-star { position: relative; display: flex; align-items: center; justify-content: center; min-height: 48px; line-height: 0; transition: transform 130ms var(--spring-press, ease); }
+.rk-star:active { transform: scale(1.12); }
+.rk-star svg { pointer-events: none; width: 28px; height: 28px; }
+.rk-half { position: absolute; top: 0; bottom: 0; width: 50%; padding: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .rk-left { left: 0; }
 .rk-right { right: 0; }
 .rk-whole { left: 0; right: 0; width: auto; }
 .rk-half:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-sm); }
 
 .rk-tracks { list-style: none; margin: 0; padding: 0; }
-.rk-track { display: grid; grid-template-columns: 3ch 1fr minmax(240px, 260px); align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+.rk-track { display: grid; grid-template-columns: 3ch 1fr minmax(230px, 280px); align-items: center; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+@media (max-width: 560px) {
+  .rk-track { grid-template-columns: 2.5ch 1fr; row-gap: 2px; padding: 8px 0; }
+  .rk-track .rk-stars { grid-column: 2; max-width: 270px; }
+}
 .rk-track:last-child { border-bottom: 0; }
 .rk-track .ranking-place { text-align: right; }
 

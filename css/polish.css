@@ -891,6 +891,80 @@ strong, b { font-weight: 800; }
   contain: style;
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   LOADING ANIMATIONS (Audio Bars Equalizer + Smooth Shimmer Skeletons)
+   ═══════════════════════════════════════════════════════════════════════════ */
+.rm-loading-inline,
+.rm-loading-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.rm-loading-box {
+  display: flex;
+  width: 100%;
+}
+
+.rm-loader-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.rm-loader-bars i {
+  display: block;
+  width: 3px;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent, #A855F7);
+  transform-origin: bottom center;
+  animation: rm-bar-bounce 840ms ease-in-out infinite;
+}
+
+.rm-loader-bars i:nth-child(2) { animation-delay: 140ms; }
+.rm-loader-bars i:nth-child(3) { animation-delay: 280ms; }
+
+@keyframes rm-bar-bounce {
+  0%, 100% { transform: scaleY(0.28); opacity: 0.55; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
+/* Shimmer sweep on skeletons (Search, Ranking catalog, Daily Lyric) */
+.search-row-skeleton .search-cover-empty,
+.search-row-skeleton .search-row-title,
+.search-row-skeleton .search-row-sub,
+.rk-editor[aria-busy="true"] .ranking-cover,
+.daily-lyric-loading,
+.m-daily-lyric.is-loading {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.03) 0%,
+    rgba(168, 85, 247, 0.14) 50%,
+    rgba(255, 255, 255, 0.03) 100%
+  );
+  background-size: 220% 100%;
+  animation: rmsn-shimmer 1.35s ease-in-out infinite;
+}
+
+@keyframes rmsn-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .ptr-indicator.is-spinning .ptr-spinner svg { animation: none; }
+  .ptr-indicator.is-spinning .ptr-spinner svg,
+  .rm-loader-bars i,
+  .search-row-skeleton .search-cover-empty,
+  .search-row-skeleton .search-row-title,
+  .search-row-skeleton .search-row-sub,
+  .rk-editor[aria-busy="true"] .ranking-cover,
+  .daily-lyric-loading,
+  .m-daily-lyric.is-loading {
+    animation: none;
+  }
 }
