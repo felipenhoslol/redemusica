@@ -1353,10 +1353,10 @@ strong, b { font-weight: 800; }
   max-width: 280px;
   aspect-ratio: 1 / 1;
   margin: 2px auto 0;
-  border-radius: 18px;
+  border-radius: 16px;
   overflow: hidden;
   background: #1B1B24;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .ps-art {
@@ -1449,6 +1449,18 @@ strong, b { font-weight: 800; }
   pointer-events: none;
 }
 
+.ps-slider-thumb {
+  position: absolute;
+  right: -7px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
 .ps-range {
   position: absolute;
   inset: -12px 0;
@@ -1500,7 +1512,6 @@ strong, b { font-weight: 800; }
   place-items: center;
   cursor: pointer;
   touch-action: manipulation;
-  box-shadow: 0 10px 26px rgba(168, 85, 247, 0.35);
 }
 
 .ps-play-btn svg { width: 26px; height: 26px; }
@@ -1513,7 +1524,19 @@ strong, b { font-weight: 800; }
   padding: 0 4px;
 }
 
-.ps-vol-ico { font-size: 14px; }
+.ps-vol-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--text-2, #A1A1AA);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.ps-vol-btn:hover { color: var(--text, #FFF); background: rgba(255, 255, 255, 0.06); }
 
 .ps-vol-range {
   flex: 1;

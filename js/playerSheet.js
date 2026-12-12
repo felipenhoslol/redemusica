@@ -7,6 +7,7 @@ import { openShareSheet } from './shareSheet.js';
 import { publicOrigin } from './appPromo.js';
 
 const CHEVRON_DOWN = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
+const VOL_ICON = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>`;
 
 function hiResArt(url) {
   if (!url) return '';
@@ -174,8 +175,8 @@ function renderSheetBody(track) {
     </div>
 
     <div class="ps-progress-wrap">
-      <div class="ps-slider-track">
-        <div class="ps-slider-fill" id="ps-slider-fill" style="width:${pct.toFixed(2)}%"></div>
+      <div class="ps-slider-track" id="ps-slider-track">
+        <div class="ps-slider-fill" id="ps-slider-fill" style="width:${pct.toFixed(2)}%"><span class="ps-slider-thumb" aria-hidden="true"></span></div>
         <input type="range" class="ps-range" id="ps-seek-range" min="0" max="100" step="0.2" value="${pct.toFixed(1)}" aria-label="Posição da música">
       </div>
       <div class="ps-times">
@@ -191,7 +192,7 @@ function renderSheetBody(track) {
     </div>
 
     <div class="ps-vol-row">
-      <span class="ps-vol-ico" aria-hidden="true">🔊</span>
+      <button type="button" class="ps-vol-btn" id="ps-vol-mute" aria-label="Mutar / Desmutar">${VOL_ICON}</button>
       <input type="range" class="ps-vol-range" id="ps-vol-range" min="0" max="1" step="0.02" value="${(vol / 100).toFixed(2)}" aria-label="Volume">
       <span class="ps-vol-pct" id="ps-vol-pct">${vol}%</span>
     </div>
@@ -206,25 +207,35 @@ function renderSheetBody(track) {
   const fillEl = body.querySelector('#ps-slider-fill');
   const curEl = body.querySelector('#ps-time-cur');
 
+  const applySeek = (val) => {
+    const clamped = Math.max(0, Math.min(100, Number(val) || 0));
+    if (fillEl) fillEl.style.width = `${clamped}%`;
+    const dur = globalAudio.audio?.duration || 30;
+    if (curEl) curEl.textContent = formatTime((clamped / 100) * dur);
+    globalAudio.seekToPercent?.(clamped);
+  };
+
   seekRange?.addEventListener('pointerdown', () => { draggingSeek = true; });
   seekRange?.addEventListener('pointerup', () => { draggingSeek = false; });
   seekRange?.addEventListener('pointercancel', () => { draggingSeek = false; });
-  seekRange?.addEventListener('input', () => {
-    const val = parseFloat(seekRange.value) || 0;
-    if (fillEl) fillEl.style.width = `${val}%`;
-    const dur = globalAudio.audio?.duration || 30;
-    if (curEl) curEl.textContent = formatTime((val / 100) * dur);
-    globalAudio.seek?.(val);
-  });
+  seekRange?.addEventListener('input', () => applySeek(seekRange.value));
+  seekRange?.addEventListener('change', () => { draggingSeek = false; applySeek(seekRange.value); });
 
   const volRange = body.querySelector('#ps-vol-range');
   const volPct = body.querySelector('#ps-vol-pct');
+  const volMuteBtn = body.querySelector('#ps-vol-mute');
   volRange?.addEventListener('input', () => {
     const v = parseFloat(volRange.value);
     if (!Number.isNaN(v)) {
       window._setPlayerVolume?.(v);
       if (volPct) volPct.textContent = `${Math.round(v * 100)}%`;
     }
+  });
+  volMuteBtn?.addEventListener('click', () => {
+    window._toggleMute?.();
+    const nextV = globalAudio.volume ?? 0;
+    if (volRange) volRange.value = String(nextV);
+    if (volPct) volPct.textContent = `${Math.round(nextV * 100)}%`;
   });
 }
 
