@@ -2415,8 +2415,8 @@ export function calculateMusicalAffinity(userId1, userId2) {
       ratingCount,
     },
     ratingCount,
-    totalAnswers1: tracks1.length,
-    totalAnswers2: tracks2.length
+    totalAnswers1: u1.tracks.length,
+    totalAnswers2: u2.tracks.length
   };
 }
 
