@@ -766,8 +766,138 @@ function renderVinylWall(el, user, isMe) {
 // Music match with someone else's profile: one line under the follower counts, only when there is enough data
 function matchLineHtml(user) {
   const match = Storage.calculateMusicalAffinity(Storage.getActiveUserId(), user.id);
-  return match.hasEnoughData ? `<div class="profile-match-line">${Number(match.percentage) || 0}% de sintonia musical</div>` : '';
+  if (!match.hasEnoughData) return '';
+  return `
+    <button type="button" class="profile-match-line is-clickable" onclick="window._openAffinityBreakdown(${jsArg(user.id)})" title="Ver detalhes da sintonia musical">
+      ${ICONS.sparkles}
+      <span><strong>${Number(match.percentage) || 0}%</strong> de sintonia musical</span>
+      <span class="profile-match-chevron" aria-hidden="true">${ICONS.chevronRight}</span>
+    </button>`;
 }
+
+export function openAffinityBreakdownModal(targetUserId) {
+  const me = Storage.getActiveUser();
+  const other = Storage.getUserById(targetUserId);
+  if (!me || !other) return;
+
+  const data = Storage.calculateMusicalAffinity(me.id, other.id);
+  document.getElementById('rm-affinity-dialog')?.remove();
+
+  const pct = data.hasEnoughData ? (Number(data.percentage) || 0) : 0;
+  const bd = data.breakdown || { artists: 0, genres: 0, tracks: 0, ratings: null, ratingCount: 0 };
+  const labelFor = (p) => p >= 80 ? 'Sintonia altíssima' : p >= 60 ? 'Ótima sintonia' : p >= 40 ? 'Gosto parecido' : 'Universos diferentes';
+
+  const rowHtml = (label, value, sub, chips = [], chipAction = '') => `
+    <div class="aff-aspect">
+      <div class="aff-aspect-head">
+        <span class="aff-aspect-label">${esc(label)}</span>
+        <span class="aff-aspect-val">${esc(value)}</span>
+      </div>
+      <div class="aff-bar-track"><div class="aff-bar-fill" style="--w:${Math.min(100, Math.max(4, Number(sub) || 0))}%"></div></div>
+      ${chips.length ? `
+        <div class="aff-chips">
+          ${chips.slice(0, 8).map(c => chipAction
+            ? `<button type="button" class="aff-chip is-link" data-aff-go="${chipAction}" data-aff-q="${esc(c)}">${esc(c)}</button>`
+            : `<span class="aff-chip">${esc(c)}</span>`).join('')}
+        </div>` : ''}
+    </div>`;
+
+  const root = document.createElement('div');
+  root.id = 'rm-affinity-dialog';
+  root.className = 'app-dialog affinity-dialog';
+  root.innerHTML = `
+    <div class="app-dialog-scrim" data-close></div>
+    <div class="app-dialog-panel affinity-panel" role="dialog" aria-modal="true" aria-labelledby="aff-title">
+      <div class="app-dialog-head">
+        <button type="button" class="photo-editor-icon" data-close aria-label="Fechar">${ICONS.close}</button>
+        <h2 id="aff-title">Sintonia musical</h2>
+        <span style="width:40px;" aria-hidden="true"></span>
+      </div>
+      <div class="app-dialog-body affinity-body">
+        <div class="aff-hero">
+          <div class="aff-avatars">
+            <span class="aff-av">${avatarInner(me.avatar, me.name)}</span>
+            <span class="aff-av is-second">${avatarInner(other.avatar, other.name)}</span>
+          </div>
+          <div class="aff-score-num">${pct}%</div>
+          <div class="aff-score-sub">${esc(labelFor(pct))} entre você e ${esc(other.name)}</div>
+        </div>
+
+        ${data.hasEnoughData ? `
+          <div class="aff-aspects">
+            ${rowHtml(
+              'Artistas em comum',
+              data.sharedArtists?.length ? `${data.sharedArtists.length} ${data.sharedArtists.length === 1 ? 'artista' : 'artistas'}` : 'Nenhum ainda',
+              bd.artists,
+              data.sharedArtists || [],
+              'artistas'
+            )}
+            ${rowHtml(
+              'Músicas em comum',
+              data.sharedTracks?.length ? `${data.sharedTracks.length} ${data.sharedTracks.length === 1 ? 'música' : 'músicas'}` : 'Nenhuma ainda',
+              bd.tracks,
+              data.sharedTracks || [],
+              'musicas'
+            )}
+            ${rowHtml(
+              'Gêneros compatíveis',
+              data.sharedGenres?.length ? `${data.sharedGenres.length} ${data.sharedGenres.length === 1 ? 'gênero' : 'gêneros'}` : `${bd.genres}%`,
+              bd.genres,
+              (data.sharedGenres || []).map(g => g.charAt(0).toUpperCase() + g.slice(1))
+            )}
+            ${bd.ratings != null ? rowHtml(
+              'Avaliações entre vocês',
+              `★ ${data.avgRating} (${bd.ratingCount})`,
+              bd.ratings
+            ) : ''}
+          </div>
+        ` : `<p class="account-hint" style="text-align:center;">${esc(data.reason || 'Respondam mais desafios ou adicionem músicas ao mural para calcular a sintonia.')}</p>`}
+
+        <div class="aff-footer">
+          <button type="button" class="doodle-btn doodle-btn-primary aff-compare-btn" data-aff-compare="${esc(other.id)}">
+            ${ICONS.compare}<span>Comparar listas com ${esc(other.name.split(' ')[0])}</span>
+          </button>
+        </div>
+      </div>
+    </div>`;
+
+  document.body.appendChild(root);
+
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    root.classList.remove('open');
+    setTimeout(() => root.remove(), 200);
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+
+  root.addEventListener('click', (e) => {
+    const t = e.target.closest('button, [data-close]');
+    if (!t) return;
+    if (t.hasAttribute('data-close')) { close(); return; }
+    if (t.dataset.affGo && t.dataset.affQ) {
+      close();
+      import('./search.js').then(s => s.openSearch(t.dataset.affQ, t.dataset.affGo)).catch(() => {});
+      return;
+    }
+    if (t.dataset.affCompare) {
+      close();
+      window._compareWithUser?.(t.dataset.affCompare);
+    }
+  });
+
+  growFrom(root.querySelector('.app-dialog-panel'));
+  requestAnimationFrame(() => {
+    root.classList.add('open');
+    if (!reducedMotion()) {
+      root.querySelectorAll('.aff-bar-fill').forEach((bar, i) => {
+        animateSpring(bar, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], 'smooth', { delay: 60 + i * 55 });
+      });
+    }
+  });
+}
+
+window._openAffinityBreakdown = (uid) => openAffinityBreakdownModal(uid);
 
 export function renderProfileView(container, targetUserId, subTab = 'mural') {
   const user = Storage.getUserById(targetUserId) || Storage.getActiveUser();

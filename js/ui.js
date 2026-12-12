@@ -774,8 +774,14 @@ export function renderCompareView(container) {
         `;
       }
 
+      const sameTrack = Boolean(mySong && theirSong && (mySong.title || '').toLowerCase().trim() === (theirSong.title || '').toLowerCase().trim());
+      const sameArtist = !sameTrack && Boolean(mySong && theirSong && mySong.artist && theirSong.artist && mySong.artist.toLowerCase().trim() === theirSong.artist.toLowerCase().trim());
+      const matchBadge = sameTrack
+        ? `<span class="compare-match-pill is-exact">${ICONS.sparkles} Mesma música!</span>`
+        : (sameArtist ? `<span class="compare-match-pill">${ICONS.music} Mesmo artista</span>` : '');
+
       return `
-        <div class="compare-battle-card">
+        <div class="compare-battle-card${sameTrack ? ' is-match-exact' : (sameArtist ? ' is-match-artist' : '')}">
           <div class="compare-q-header">
             <div class="compare-q-title-wrap">
               <span class="compare-q-badge">DIA ${q.id}</span>
@@ -784,6 +790,7 @@ export function renderCompareView(container) {
                 ${q.subtitle ? `<div class="compare-q-sub">${esc(q.subtitle)}</div>` : ''}
               </div>
             </div>
+            ${matchBadge}
           </div>
           <div class="compare-q-grid">
             ${mySideHtml}
@@ -796,14 +803,17 @@ export function renderCompareView(container) {
     container.innerHTML = `
       <div class="compare-wrap">
         <!-- Page Header -->
-        <div class="page-header" style="margin-bottom:0;">
+        <div class="page-header compare-page-header" style="margin-bottom:0;">
           <div>
             <div class="page-title" style="display:flex;align-items:center;gap:8px;">
               ${ICONS.compare}
-              <span>Comparar Listas & Desafios</span>
+              <span>Comparar Listas</span>
             </div>
-            <div class="page-sub">Escolha uma lista musical e um usuário para comparar respostas e avaliar escolhas</div>
+            <div class="page-sub">Compare escolhas musicais, avalie músicas e descubra sua sintonia</div>
           </div>
+          <button type="button" class="doodle-btn doodle-btn-secondary doodle-btn-sm" onclick="window.switchTab?.('desafios')">
+            ${ICONS.chevronLeft}<span>Desafios</span>
+          </button>
         </div>
 
         <!-- Challenge Selection Pills -->
@@ -836,13 +846,17 @@ export function renderCompareView(container) {
                 <span>${esc(compareUser.name)}</span>
               </div>
               ${affinityData.hasEnoughData ? `
-                <div style="font-size:var(--fs-detail);color:var(--purple-light);font-weight:800;display:flex;align-items:center;gap:5px;margin-top:2px;">
-                  ${ICONS.fire}
-                  <span>${affinityData.percentage}% de Sintonia Musical</span>
-                </div>
-                <div style="font-size:var(--fs-detail);color:var(--muted);margin-top:1px;">
+                <button type="button" class="compare-affinity-trigger" onclick="window._openAffinityBreakdown(${jsArg(compareUserId)})" title="Ver detalhes da sintonia">
+                  <span class="compare-affinity-top">
+                    ${ICONS.sparkles}
+                    <span>${affinityData.percentage}% de Sintonia Musical</span>
+                    <span class="compare-affinity-more">Ver detalhes</span>
+                  </span>
+                  <span class="compare-affinity-bar" aria-hidden="true"><i style="--w:${affinityData.percentage}%"></i></span>
+                </button>
+                <div class="compare-affinity-sub">
                   ${affinityData.sharedArtists.length > 0
-                    ? `Artistas em comum: ${esc(affinityData.sharedArtists.map(a => String(a).charAt(0).toUpperCase() + String(a).slice(1)).slice(0, 3).join(', '))}${affinityData.sharedArtists.length > 3 ? '...' : ''}`
+                    ? `Artistas em comum: ${esc(affinityData.sharedArtists.slice(0, 3).join(', '))}${affinityData.sharedArtists.length > 3 ? ` +${affinityData.sharedArtists.length - 3}` : ''}`
                     : (affinityData.sharedGenres.length > 0 ? `Gêneros compatíveis: ${esc(affinityData.sharedGenres.slice(0, 2).join(', '))}` : 'Calculado por histórico e respostas')}
                 </div>
               ` : `
@@ -900,20 +914,52 @@ export function renderCompareView(container) {
     `;
   }
 
+  const animateCompareTransition = (kind = 'list', dir = 0) => {
+    if (reducedMotion()) return;
+    if (kind === 'pair') {
+      const head = container.querySelector('.compare-battle-header');
+      if (head) animateSpring(head, [{ opacity: 0.5, transform: 'translate3d(0, 8px, 0) scale(0.985)' }, { opacity: 1, transform: 'none' }], 'snappy');
+      const bar = container.querySelector('.compare-affinity-bar i');
+      if (bar) animateSpring(bar, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], 'smooth', { delay: 60 });
+    }
+    const list = container.querySelector('.compare-battle-list');
+    if (list && dir) {
+      animateSpring(list, [{ opacity: 0.45, transform: `translate3d(${dir * 16}px, 0, 0)` }, { opacity: 1, transform: 'none' }], 'snappy');
+    }
+    const cards = [...container.querySelectorAll('.compare-battle-card')].slice(0, 8);
+    cards.forEach((c, i) => {
+      animateSpring(c, [
+        { opacity: 0, transform: 'translate3d(0, 10px, 0) scale(0.985)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
+      ], 'snappy', { delay: Math.min(i * 32, 220) });
+    });
+  };
+
+  const FILTER_ORDER = ['all', 'both', 'my', 'theirs', 'reviewed'];
+
   // Global window handlers for interaction
   window._setCompareChallenge = (cId) => {
+    const prevIdx = allChallenges.findIndex(c => c.id === selectedChallengeId);
+    const nextIdx = allChallenges.findIndex(c => c.id === cId);
     selectedChallengeId = cId;
     buildHtml();
+    animateCompareTransition('pair', nextIdx >= prevIdx ? 1 : -1);
   };
 
   window._setCompareUser = (uId) => {
+    const prevIdx = others.findIndex(u => u.id === compareUserId);
+    const nextIdx = others.findIndex(u => u.id === uId);
     compareUserId = uId;
     buildHtml();
+    animateCompareTransition('pair', nextIdx >= prevIdx ? 1 : -1);
   };
 
   window._setCompareFilter = (filterKey) => {
+    const prevIdx = FILTER_ORDER.indexOf(activeFilter);
+    const nextIdx = FILTER_ORDER.indexOf(filterKey);
     activeFilter = filterKey;
     buildHtml();
+    animateCompareTransition('list', nextIdx >= prevIdx ? 1 : -1);
   };
 
   window._refreshCompareView = () => {
@@ -921,6 +967,7 @@ export function renderCompareView(container) {
   };
 
   buildHtml();
+  animateCompareTransition('pair', 0);
 }
 
 window._openReview = (targetUserId, challengeId, questionId) => {

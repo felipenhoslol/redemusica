@@ -2270,51 +2270,65 @@ export function calculateMusicalAffinity(userId1, userId2) {
   if (!user1 || !user2) return { hasEnoughData: false, percentage: 0 };
 
   const allChallenges = getAllChallenges();
+  const artistDisplay = new Map();
+  const trackDisplay = new Map();
 
-  // 1. Gather all songs and artists for User 1
-  const tracks1 = [];
-  const artists1 = new Set();
-  const genres1 = new Set();
+  const collectFor = (user, uid) => {
+    const tracks = [];
+    const artists = new Set();
+    const genres = new Set();
 
-  allChallenges.forEach(c => {
-    const ans = getChallengeAnswers(c.id, userId1);
-    Object.values(ans).forEach(s => {
-      if (s && s.title) {
-        tracks1.push(s);
-        if (s.artist) artists1.add(s.artist.toLowerCase().trim());
-        if (s.genre) genres1.add(s.genre.toLowerCase().trim());
-      }
+    const addArtist = (name) => {
+      const clean = String(name || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      artists.add(key);
+      if (!artistDisplay.has(key)) artistDisplay.set(key, clean);
+    };
+
+    const addTrack = (t) => {
+      if (!t || !t.title) return;
+      tracks.push(t);
+      const key = String(t.title).toLowerCase().trim();
+      if (!trackDisplay.has(key)) trackDisplay.set(key, { title: t.title, artist: t.artist || '', artwork: t.artwork || '' });
+      if (t.artist) addArtist(t.artist);
+      if (t.genre) genres.add(String(t.genre).toLowerCase().trim());
+    };
+
+    allChallenges.forEach(c => {
+      const ans = getChallengeAnswers(c.id, uid);
+      Object.values(ans).forEach(addTrack);
     });
-  });
 
-  if (user1.featuredSong?.artist) artists1.add(user1.featuredSong.artist.toLowerCase().trim());
-  if (user1.topArtistsMonth && Array.isArray(user1.topArtistsMonth)) {
-    user1.topArtistsMonth.forEach(a => { if (a?.name) artists1.add(a.name.toLowerCase().trim()); });
-  }
+    if (user.featuredSong) addTrack(user.featuredSong);
+    if (Array.isArray(user.songShowcase)) user.songShowcase.forEach(addTrack);
+    if (Array.isArray(user.topArtistsMonth)) {
+      user.topArtistsMonth.forEach(a => {
+        if (a?.name) addArtist(a.name);
+        if (a?.genre) genres.add(String(a.genre).toLowerCase().trim());
+      });
+    }
+    if (Array.isArray(user.vinylWall)) {
+      user.vinylWall.forEach(b => {
+        if (b?.type === 'music' && b.track) addTrack(b.track);
+        else if (b?.type === 'artist' && b.artist?.name) {
+          addArtist(b.artist.name);
+          if (b.artist.genre) genres.add(String(b.artist.genre).toLowerCase().trim());
+        } else if (b?.type === 'album' && b.album?.artist) {
+          addArtist(b.album.artist);
+        } else if (b?.type === 'review' && b.review?.track) {
+          addTrack(b.review.track);
+        }
+      });
+    }
+    return { tracks, artists, genres };
+  };
 
-  // 2. Gather all songs and artists for User 2
-  const tracks2 = [];
-  const artists2 = new Set();
-  const genres2 = new Set();
-
-  allChallenges.forEach(c => {
-    const ans = getChallengeAnswers(c.id, userId2);
-    Object.values(ans).forEach(s => {
-      if (s && s.title) {
-        tracks2.push(s);
-        if (s.artist) artists2.add(s.artist.toLowerCase().trim());
-        if (s.genre) genres2.add(s.genre.toLowerCase().trim());
-      }
-    });
-  });
-
-  if (user2.featuredSong?.artist) artists2.add(user2.featuredSong.artist.toLowerCase().trim());
-  if (user2.topArtistsMonth && Array.isArray(user2.topArtistsMonth)) {
-    user2.topArtistsMonth.forEach(a => { if (a?.name) artists2.add(a.name.toLowerCase().trim()); });
-  }
+  const u1 = collectFor(user1, userId1);
+  const u2 = collectFor(user2, userId2);
 
   // Check if there is enough data
-  if (artists1.size === 0 || artists2.size === 0) {
+  if (u1.artists.size === 0 || u2.artists.size === 0) {
     return {
       hasEnoughData: false,
       percentage: 0,
@@ -2322,24 +2336,29 @@ export function calculateMusicalAffinity(userId1, userId2) {
     };
   }
 
-  // 3. Shared artists
+  // 3. Shared artists (preserving display casing)
   const sharedArtists = [];
-  artists1.forEach(a => {
-    if (artists2.has(a)) sharedArtists.push(a);
+  u1.artists.forEach(a => {
+    if (u2.artists.has(a)) sharedArtists.push(artistDisplay.get(a) || a);
   });
 
   // 4. Shared genres
   const sharedGenres = [];
-  genres1.forEach(g => {
-    if (genres2.has(g)) sharedGenres.push(g);
+  u1.genres.forEach(g => {
+    if (u2.genres.has(g)) sharedGenres.push(g);
   });
 
   // 5. Shared exact tracks
   const sharedTracks = [];
-  tracks1.forEach(t1 => {
+  const sharedTrackKeys = new Set();
+  u1.tracks.forEach(t1 => {
     const t1Clean = (t1.title || '').toLowerCase().trim();
-    const match = tracks2.find(t2 => (t2.title || '').toLowerCase().trim() === t1Clean);
-    if (match && !sharedTracks.includes(t1.title)) sharedTracks.push(t1.title);
+    if (!t1Clean || sharedTrackKeys.has(t1Clean)) return;
+    const match = u2.tracks.find(t2 => (t2.title || '').toLowerCase().trim() === t1Clean);
+    if (match) {
+      sharedTrackKeys.add(t1Clean);
+      sharedTracks.push(trackDisplay.get(t1Clean)?.title || t1.title);
+    }
   });
 
   // 6. Mutual ratings given
@@ -2359,26 +2378,26 @@ export function calculateMusicalAffinity(userId1, userId2) {
   });
 
   // Weighted calculation
-  const minArtistPool = Math.min(artists1.size, artists2.size);
-  const artistScore = minArtistPool > 0 ? (sharedArtists.length / minArtistPool) * 100 : 0;
+  const minArtistPool = Math.min(u1.artists.size, u2.artists.size);
+  const artistScore = minArtistPool > 0 ? Math.min(100, (sharedArtists.length / minArtistPool) * 100) : 0;
 
-  const minGenrePool = Math.min(genres1.size, genres2.size);
-  const genreScore = minGenrePool > 0 ? (sharedGenres.length / minGenrePool) * 100 : (sharedArtists.length > 0 ? 50 : 20);
+  const minGenrePool = Math.min(u1.genres.size, u2.genres.size);
+  const genreScore = minGenrePool > 0 ? Math.min(100, (sharedGenres.length / minGenrePool) * 100) : (sharedArtists.length > 0 ? 50 : 20);
 
-  const minTrackPool = Math.min(tracks1.length, tracks2.length);
-  const trackScore = minTrackPool > 0 ? (sharedTracks.length / minTrackPool) * 100 : 0;
+  const minTrackPool = Math.min(u1.tracks.length, u2.tracks.length);
+  const trackScore = minTrackPool > 0 ? Math.min(100, (sharedTracks.length / minTrackPool) * 100) : 0;
 
   let finalPercentage;
-  let avgRating = ratingCount > 0 ? (ratingSum / ratingCount).toFixed(1) : null;
+  const avgRating = ratingCount > 0 ? (ratingSum / ratingCount).toFixed(1) : null;
+  const ratingScore = ratingCount > 0 ? Math.min(100, (ratingSum / ratingCount / 5.0) * 100) : null;
 
   if (ratingCount > 0) {
-    const ratingScore = (ratingSum / ratingCount / 5.0) * 100;
     finalPercentage = Math.round(artistScore * 0.40 + genreScore * 0.25 + trackScore * 0.15 + ratingScore * 0.20);
   } else {
     finalPercentage = Math.round(artistScore * 0.55 + genreScore * 0.30 + trackScore * 0.15);
   }
 
-  // Baseline calibration: clamp between 10% and 100%
+  // Baseline calibration: clamp between 12% and 100%
   finalPercentage = Math.min(100, Math.max(12, finalPercentage));
 
   return {
@@ -2388,6 +2407,13 @@ export function calculateMusicalAffinity(userId1, userId2) {
     sharedGenres,
     sharedTracks,
     avgRating,
+    breakdown: {
+      artists: Math.round(artistScore),
+      genres: Math.round(genreScore),
+      tracks: Math.round(trackScore),
+      ratings: ratingScore != null ? Math.round(ratingScore) : null,
+      ratingCount,
+    },
     ratingCount,
     totalAnswers1: tracks1.length,
     totalAnswers2: tracks2.length
