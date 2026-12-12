@@ -4,6 +4,7 @@ import { catLogoHtml } from './logo.js';
 import { mountTabIndicator, tabDirection, animatePanel } from './tabs.js';
 import * as sb from './supabase.js';
 import { loginWithPassword, enterLocalMode, logout } from './auth.js';
+import { markAccountAsNewForTutorial } from './onboarding.js';
 
 const HANDLE_RE = /^[a-z0-9_.]{2,24}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -102,6 +103,7 @@ function formHtml(mode, configured) {
   }
 
   if (mode === 'confirm-sent') {
+    markAccountAsNewForTutorial();
     return `
       <h2 class="auth-heading">Conta criada! Confira seu e-mail</h2>
       <p class="auth-sub">Obrigado por entrar na rede. Enviamos um link de confirmação: depois de confirmar, volte aqui e entre com seu e-mail e senha.</p>
@@ -110,6 +112,7 @@ function formHtml(mode, configured) {
 
   // Thank-you screen right after creating the account
   if (mode === 'welcome') {
+    markAccountAsNewForTutorial();
     return `
       <h2 class="auth-heading">Conta criada. Obrigado por entrar!</h2>
       <p class="auth-sub">Para começar: siga quem você conhece, poste o que está ouvindo e responda um desafio para ver com quem você tem mais sintonia.</p>

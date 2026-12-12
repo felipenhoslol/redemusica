@@ -325,3 +325,34 @@ export function swapPanels(outEl, inEl, { direction = 0, display = 'block', onBe
     }
   });
 }
+
+/**
+ * Pre-warm the Web Animations API & GPU compositor layer once at idle boot so the very first
+ * tab switch, modal open, or spring animation on PC and Android WebView runs smoothly at 60fps.
+ */
+let animationsWarmed = false;
+export function warmAnimations() {
+  if (animationsWarmed || reducedMotion() || typeof document === 'undefined') return;
+  animationsWarmed = true;
+  const run = () => {
+    try {
+      const probe = document.createElement('div');
+      probe.setAttribute('aria-hidden', 'true');
+      probe.style.cssText = 'position:fixed;top:-20px;left:-20px;width:4px;height:4px;opacity:0.001;pointer-events:none;will-change:transform,opacity;';
+      document.body.appendChild(probe);
+      // Warm every shared spring curve so the browser parses linear() & initializes GPU layer
+      const anims = Object.values(SPRINGS).map(s =>
+        probe.animate(
+          [{ opacity: 0.001, transform: 'translate3d(0, 0, 0) scale(0.98)' }, { opacity: 0.002, transform: 'translate3d(1px, 0, 0) scale(1)' }],
+          { duration: 16, easing: s.easing }
+        )
+      );
+      setTimeout(() => {
+        anims.forEach(a => { try { a.cancel(); } catch { /* ignore */ } });
+        probe.remove();
+      }, 60);
+    } catch { /* ignore */ }
+  };
+  if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 600 });
+  else setTimeout(run, 120);
+}

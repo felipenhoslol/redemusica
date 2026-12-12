@@ -28,7 +28,9 @@ import { mentionedIds, attachMentionAutocomplete } from './mentions.js';
 import { openPhotoEditor } from './photoEditor.js';
 import { initDragScroll } from './dragScroll.js';
 import { bindSwipeTabs } from './swipeTabs.js';
-import { flip, popIcon, rollNumber, swapContent, setPopover, growFrom, springScrollTop, stagger, animateSpring, transitionExit, reducedMotion } from './motion.js';
+import { flip, popIcon, rollNumber, swapContent, setPopover, growFrom, springScrollTop, stagger, animateSpring, transitionExit, reducedMotion, warmAnimations } from './motion.js';
+import { maybeShowOnboarding } from './onboarding.js';
+import { bindFeedPullToRefresh } from './pullRefresh.js';
 import { screenKey, saveScroll, restoreScroll, ANCHOR } from './scrollMemory.js';
 import { needsBuild, isStale, enterPanel, hasFixedContent, profileUserSignature } from './keptTabs.js';
 import { withTransition, withReturn, transitioning, afterPending } from './viewTransition.js';
@@ -108,6 +110,7 @@ function startApp() {
   initSearchModal();
   initChatBindings();
   initVideoPlayers();
+  warmAnimations();
   bindGlobalHandlers();
   renderNotifBadge();
   renderChatBadge();
@@ -167,10 +170,12 @@ function startApp() {
       syncLook(); // again now that sync is live: the first pass could not push a discovery made on this device
       publishChallengeAnswers(); // answers saved before this version become visible to others
       openRouteFromUrl(initialRoute);
+      maybeShowOnboarding(getActiveUser()?.id);
       if (isNativeApp()) import('./push.js').then(p => p.initPush()).catch(e => console.warn('push:', e));
     });
   } else {
     openRouteFromUrl(initialRoute);
+    maybeShowOnboarding(getActiveUser()?.id);
   }
 }
 
@@ -1000,6 +1005,17 @@ function renderFeedTab() {
   const creatorWrap = document.getElementById('creator-wrap');
   if (creatorWrap) renderPostCreator(creatorWrap);
 
+  // Pull-to-refresh no Feed (mobile/touch)
+  bindFeedPullToRefresh(tab, async () => {
+    try {
+      await pullNow();
+      flushNewPosts();
+      showToast('Feed atualizado!');
+    } catch {
+      showToast('Não foi possível atualizar agora.');
+    }
+  });
+
   // Render feed
   const feedPosts = document.getElementById('feed-posts');
   if (feedPosts) { renderFeed(feedPosts, feedFilterMode); markFeedShown(); }
@@ -1066,19 +1082,38 @@ function renderDesafiosTab(firstDraw = false) {
       <div id="questions-grid"></div>
     </div>`;
 
+  let prevPillIdx = -1;
+  const activePillIndex = () => {
+    const pills = [...tab.querySelectorAll('#challenge-pills .challenge-pill')];
+    return pills.findIndex(p => p.classList.contains('active'));
+  };
+
   const showChallenge = (id, first = false) => {
     const grid = document.getElementById('questions-grid');
     if (!grid) return;
+    const nextIdx = activePillIndex();
+    const dir = (!first && prevPillIdx >= 0 && nextIdx >= 0 && nextIdx !== prevPillIdx)
+      ? tabDirection(prevPillIdx, nextIdx)
+      : 0;
+    if (nextIdx >= 0) prevPillIdx = nextIdx;
+
     if (isSpeedQuizView()) { cleanupSongless(); renderSpeedQuizChallenge(grid); }
     else if (isSonglessView()) { cleanupSpeedQuiz(); renderSonglessChallenge(grid); }
     else if (isRankingView()) { cleanupSpeedQuiz(); cleanupSongless(); renderRankingChallenge(grid); }
     else { cleanupSpeedQuiz(); cleanupSongless(); renderMusicAskGrid(grid, id, undefined, first); }
+
+    if (dir && !reducedMotion()) {
+      animatePanel(grid, dir);
+    } else if (id && !first && !reducedMotion()) {
+      animateSpring(grid, [{ opacity: 0, transform: 'translate3d(0, 8px, 0)' }, { opacity: 1, transform: 'none' }], 'snappy');
+    }
     if (id && !isSpeedQuizView() && !isSonglessView()) stagger(grid.querySelectorAll(LIST_ITEMS.desafios)); // a pill tapped: another list (the tab's first draw staggers in switchTab)
     if (location.protocol.startsWith('http') && activeTab === 'desafios' && !restoringHistory) {
       history.replaceState(history.state, '', urlForScreen({ tab: 'desafios' }) || '/');
     }
   };
   renderChallengePills(document.getElementById('challenge-pills'), showChallenge);
+  prevPillIdx = activePillIndex();
   showChallenge(undefined, firstDraw);
 
   window._refreshChallenges = () => renderDesafiosTab();

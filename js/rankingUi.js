@@ -84,10 +84,29 @@ const tabsHtml = (groups, active, handler) => `<div class="feed-filter-bar rk-ta
 
 const firstTab = (groups) => TABS.map(([id]) => id).find(id => groups[id].length);
 
+function rankingViewMode() {
+  try { return localStorage.getItem('rmsn_ranking_view_v1') || 'grid'; } catch { return 'grid'; }
+}
+
+function viewToggleHtml(mode, handler) {
+  return `
+    <div class="view-mode-toggle rk-view-toggle" role="group" aria-label="Modo de visualização">
+      <button type="button" class="view-mode-btn${mode === 'grid' ? ' active' : ''}" data-view-mode="grid" aria-pressed="${mode === 'grid'}" onclick="window.${handler}('grid', this)" title="Grade">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <span>Grade</span>
+      </button>
+      <button type="button" class="view-mode-btn${mode === 'list' ? ' active' : ''}" data-view-mode="list" aria-pressed="${mode === 'list'}" onclick="window.${handler}('list', this)" title="Lista">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+        <span>Lista</span>
+      </button>
+    </div>`;
+}
+
 function headerHtml() {
   const n = ratedCount();
   const s = ed.subject;
   const tabs = ed.mode === 'artist' ? tabsHtml(ed.groups, ed.tab, '_rankTab') : '';
+  const vm = rankingViewMode();
   return `
     <div class="rk-header">
       ${ed.mode === 'album' ? `<div class="rk-album-cover">${cover(s.artwork)}</div>` : ''}
@@ -98,6 +117,7 @@ function headerHtml() {
       </div>
       <div class="rk-actions">
         <span class="rk-count"><span class="rk-count-n">${n}</span> com nota</span>
+        ${ed.mode === 'artist' ? viewToggleHtml(vm, '_setRankEditorViewMode') : ''}
         <button type="button" class="doodle-btn doodle-btn-secondary rk-view" ${n ? '' : 'disabled'} onclick="window._rankView(this)">Concluir</button>
         <button type="button" class="doodle-btn doodle-btn-primary rk-post" ${n && !isPosted(ed.key) ? '' : 'disabled'} aria-describedby="rk-hint" onclick="window._rankPost(this)">${postBtnInner(isPosted(ed.key))}</button>${isPosted(ed.key) ? storyBtn(ed.key) : ''}
       </div>
@@ -121,13 +141,32 @@ const tracklistHtml = () => `<ol class="rk-tracks">${[...ed.items.values()].map(
   </li>`).join('')}</ol>`;
 
 function renderEditor() {
+  const vm = rankingViewMode();
   ed.container.innerHTML = `<div class="rk-editor" data-mode="${ed.mode}">${headerHtml()}
-    ${ed.mode === 'artist' ? `<div class="rk-grid">${gridHtml()}</div>` : tracklistHtml()}</div>`;
+    ${ed.mode === 'artist' ? `<div class="rk-grid${vm === 'list' ? ' is-list-view' : ''}">${gridHtml()}</div>` : tracklistHtml()}</div>`;
   if (ed.mode === 'artist') {
     lastGridCount = ed.groups[ed.tab].length || 8;
     mountTabIndicator(ed.container.querySelector('.rk-tabs'), { key: 'ranking' });
   }
 }
+
+window._setRankEditorViewMode = (mode, btn) => {
+  const next = mode === 'list' ? 'list' : 'grid';
+  try { localStorage.setItem('rmsn_ranking_view_v1', next); } catch { /* ignore */ }
+  const scope = btn?.closest('.rk-editor') || ed?.container;
+  if (!scope) return;
+  scope.querySelectorAll('.rk-view-toggle .view-mode-btn').forEach(b => {
+    const on = b.dataset.viewMode === next;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  const grid = scope.querySelector('.rk-grid');
+  if (!grid) return;
+  grid.classList.toggle('is-list-view', next === 'list');
+  if (!reducedMotion()) {
+    animateSpring(grid, [{ opacity: 0.72, transform: 'translate3d(0, 6px, 0)' }, { opacity: 1, transform: 'none' }], 'snappy');
+  }
+};
 
 const loadingHtml = () => `<div class="rk-editor" aria-busy="true"><p class="rk-loading-text">Carregando o catálogo…</p>
   <div class="rk-grid">${'<div class="rk-cell"><div class="ranking-cover"></div></div>'.repeat(lastGridCount)}</div></div>`;
@@ -282,10 +321,14 @@ export function renderRankingChallenge(container) {
   ed = null;
   const friends = getFriendsRankings();
   area = { container, pick: null, results: [], shown: 0, artist: null, disco: null, friends };
+  const listMode = (() => { try { return localStorage.getItem('rmsn_ranking_area_view_v1') || 'list'; } catch { return 'list'; } })();
   container.innerHTML = `
-    <div class="rk-area">
+    <div class="rk-area${listMode === 'grid' ? ' rk-area-grid' : ''}">
       <section class="rk-section" aria-labelledby="rk-new">
-        <h2 class="rk-section-title" id="rk-new">Novo ranking</h2>
+        <div class="rk-section-head">
+          <h2 class="rk-section-title" id="rk-new">Novo ranking</h2>
+          ${viewToggleHtml(listMode, '_setRankAreaViewMode')}
+        </div>
         <div class="rk-choice">
           ${Object.entries(MODE_LABEL).map(([mode, name]) => `<button type="button" class="doodle-btn doodle-btn-secondary" data-pick="${mode}" aria-pressed="false" onclick="window._rankPick('${mode}', this)"><span class="ui-icon" aria-hidden="true">${MODE_ICON[mode]}</span><span>${name}</span></button>`).join('')}
         </div>
@@ -305,6 +348,22 @@ export function renderRankingChallenge(container) {
       </section>
     </div>`;
 }
+
+window._setRankAreaViewMode = (mode, btn) => {
+  const next = mode === 'grid' ? 'grid' : 'list';
+  try { localStorage.setItem('rmsn_ranking_area_view_v1', next); } catch { /* ignore */ }
+  const root = btn?.closest('.rk-area') || area?.container?.querySelector('.rk-area');
+  if (!root) return;
+  root.querySelectorAll('.rk-view-toggle .view-mode-btn').forEach(b => {
+    const on = b.dataset.viewMode === next;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  root.classList.toggle('rk-area-grid', next === 'grid');
+  if (!reducedMotion()) {
+    animateSpring(root, [{ opacity: 0.78, transform: 'translate3d(0, 6px, 0)' }, { opacity: 1, transform: 'none' }], 'snappy');
+  }
+};
 
 /** Editor inside the challenge area, with a way back to the lists (which then show the new ratings). */
 function openInArea(mode, subject) {

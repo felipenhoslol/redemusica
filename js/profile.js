@@ -10,6 +10,7 @@ import { presenceOf, fetchReviewsBy, fetchPostsBy, fetchRankingsBy } from './syn
 import { mergeRatings } from './ratings.js';
 import { openRankingView } from './rankingCard.js';
 import { mountTabIndicator, tabDirection, animatePanel } from './tabs.js';
+import { bindSwipeTabs } from './swipeTabs.js';
 import { growFrom, stagger, animateSpring, reducedMotion, swapPanels, transitionExit } from './motion.js';
 import { BIO_FONTS, bioFont, bioFontStyle } from './bioFonts.js';
 import { adminBadge } from './badges.js';
@@ -881,11 +882,13 @@ export function renderProfileView(container, targetUserId, subTab = 'mural') {
         </div>
       </div>
 
-      <!-- Sub-tab content -->
-      <div id="profile-tab-mural"     class="profile-subtab-content"></div>
-      <div id="profile-tab-posts"     class="profile-subtab-content" style="display:none;"></div>
-      <div id="profile-tab-respostas" class="profile-subtab-content" style="display:none;"></div>
-      <div id="profile-tab-musicas"   class="profile-subtab-content" style="display:none;"></div>
+      <!-- Sub-tab content (swipe horizontal suave no mobile/app) -->
+      <div class="profile-swipe-stage" id="profile-swipe-stage">
+        <div id="profile-tab-mural"     class="profile-subtab-content"></div>
+        <div id="profile-tab-posts"     class="profile-subtab-content" style="display:none;"></div>
+        <div id="profile-tab-respostas" class="profile-subtab-content" style="display:none;"></div>
+        <div id="profile-tab-musicas"   class="profile-subtab-content" style="display:none;"></div>
+      </div>
     </div>`;
 
   // Topbar ••• menu handlers (with smooth exit transition)
@@ -941,29 +944,53 @@ export function renderProfileView(container, targetUserId, subTab = 'mural') {
 
   loadProfileTab(shownTab, user.id, { initialSub: subTab });
 
-  window._switchProfileTab = (tabId, btn) => {
-    const buttons = [...document.querySelectorAll('.profile-subtab-btn')];
+  const PROFILE_TAB_ORDER = ['mural', 'posts', 'respostas', 'musicas'];
+  let activeProfileSubtab = shownTab;
+
+  window._switchProfileTab = (tabId, btn, { swiped = false } = {}) => {
+    const buttons = [...container.querySelectorAll('.profile-subtab-btn')];
+    const targetBtn = btn || buttons.find(b => b.dataset.profileTab === tabId);
     const prevBtn = buttons.find(b => b.classList.contains('active'));
-    if (prevBtn === btn) return;
+    if (!targetBtn || prevBtn === targetBtn) return;
     const prevTabId = prevBtn?.dataset.profileTab;
-    const direction = tabDirection(buttons.indexOf(prevBtn), buttons.indexOf(btn));
+    const direction = tabDirection(buttons.indexOf(prevBtn), buttons.indexOf(targetBtn));
+    activeProfileSubtab = tabId;
     buttons.forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
-    btn.classList.add('active');
-    btn.setAttribute('aria-selected', 'true');
+    targetBtn.classList.add('active');
+    targetBtn.setAttribute('aria-selected', 'true');
     const outEl = prevTabId ? document.getElementById(`profile-tab-${prevTabId}`) : null;
     const inEl = document.getElementById(`profile-tab-${tabId}`);
     // Ensure any other stray panels are hidden cleanly
-    document.querySelectorAll('.profile-subtab-content').forEach(c => {
+    container.querySelectorAll('.profile-subtab-content').forEach(c => {
       if (c !== outEl && c !== inEl) {
         c.getAnimations?.().forEach(a => a.cancel());
         c.style.display = 'none';
       }
     });
+    if (swiped) {
+      // Swipe gesture itself animates the stage; swap immediately so there's no double animation
+      if (outEl) outEl.style.display = 'none';
+      if (inEl) { inEl.style.display = 'block'; loadProfileTab(tabId, user.id); }
+      return;
+    }
     swapPanels(outEl, inEl, {
       direction,
       onBeforeEnter: () => loadProfileTab(tabId, user.id)
     });
   };
+
+  // Horizontal swipe across Mural ⇄ Posts ⇄ Respostas ⇄ Músicas
+  const swipeStage = container.querySelector('#profile-swipe-stage');
+  if (swipeStage) {
+    bindSwipeTabs(swipeStage, {
+      tabs: PROFILE_TAB_ORDER,
+      current: () => activeProfileSubtab,
+      onSwitch: (nextTab) => {
+        const nextBtn = container.querySelector(`.profile-subtab-btn[data-profile-tab="${nextTab}"]`);
+        window._switchProfileTab(nextTab, nextBtn, { swiped: true });
+      }
+    });
+  }
 
   window._toggleWallEditMode = (force) => {
     vinylEditMode = typeof force === 'boolean' ? force : !vinylEditMode;

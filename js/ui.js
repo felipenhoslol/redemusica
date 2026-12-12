@@ -1,5 +1,5 @@
 // UI Controller — modals, search, music ask grid, compare, notifications, global search
-import { animateSpring, swapContent } from './motion.js';
+import { animateSpring, swapContent, reducedMotion } from './motion.js';
 import { appendBelowFold } from './keptTabs.js';
 import { esc, safeUrl, jsArg, avatarInner, isImageAvatar, searchKeyboard } from './dom.js';
 import * as storage from './storage.js';
@@ -448,9 +448,45 @@ export function renderMusicAskGrid(container, challengeId, userId, firstDraw = f
   // All 30 answered: the story image (only for your own Desafio das 30 Músicas)
   const done = isMe && cid === 'classic_30' && questions.every(q => answers[q.id]);
   const doneHtml = done ? `<div class="challenge-done"><span class="challenge-done-text"><span class="ui-icon" aria-hidden="true">${ICONS.check}</span>Desafio concluído</span>${storyButtonHtml('window._downloadChallengeStory(this)')}</div>` : '';
-  container.innerHTML = `${doneHtml}<div class="questions-grid">${cards.slice(0, nowCount).join('')}</div>`;
+
+  const viewMode = (() => { try { return localStorage.getItem('rmsn_challenge_view_v1') || 'grid'; } catch { return 'grid'; } })();
+  const answeredCount = questions.filter(q => answers[q.id]).length;
+  const toolbarHtml = `
+    <div class="challenge-view-bar">
+      <span class="challenge-view-progress">${answeredCount}/${questions.length} respondidas</span>
+      <div class="view-mode-toggle" role="group" aria-label="Modo de visualização">
+        <button type="button" class="view-mode-btn${viewMode === 'grid' ? ' active' : ''}" data-view-mode="grid" aria-pressed="${viewMode === 'grid'}" onclick="window._setChallengeViewMode('grid', this)" title="Grade">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Grade</span>
+        </button>
+        <button type="button" class="view-mode-btn${viewMode === 'list' ? ' active' : ''}" data-view-mode="list" aria-pressed="${viewMode === 'list'}" onclick="window._setChallengeViewMode('list', this)" title="Lista">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+          <span>Lista</span>
+        </button>
+      </div>
+    </div>`;
+
+  container.innerHTML = `${doneHtml}${toolbarHtml}<div class="questions-grid${viewMode === 'list' ? ' is-list-view' : ''}">${cards.slice(0, nowCount).join('')}</div>`;
   if (nowCount < cards.length) appendBelowFold(container.querySelector('.questions-grid'), cards.slice(nowCount).join(''));
 }
+
+window._setChallengeViewMode = (mode, btn) => {
+  const next = mode === 'list' ? 'list' : 'grid';
+  try { localStorage.setItem('rmsn_challenge_view_v1', next); } catch { /* ignore */ }
+  const wrap = btn?.closest('#questions-grid') || document.getElementById('questions-grid');
+  if (!wrap) return;
+  wrap.querySelectorAll('.view-mode-btn').forEach(b => {
+    const on = b.dataset.viewMode === next;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  const grid = wrap.querySelector('.questions-grid');
+  if (!grid) return;
+  grid.classList.toggle('is-list-view', next === 'list');
+  if (!reducedMotion()) {
+    animateSpring(grid, [{ opacity: 0.72, transform: 'translate3d(0, 6px, 0)' }, { opacity: 1, transform: 'none' }], 'snappy');
+  }
+};
 
 window._downloadChallengeStory = (btn) => {
   const cid = 'classic_30';

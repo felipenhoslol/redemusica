@@ -1203,3 +1203,44 @@
   justify-content: center;
   gap: 6px;
 }
+
+/* ─── Vinyl Disc Stage inside Chat Music Cards ─── */
+.chat-attached-song {
+  overflow: visible;
+  gap: 12px;
+}
+
+.chat-attached-song .vinyl-stage {
+  flex-shrink: 0;
+  margin-right: 6px;
+}
+
+.chat-attached-song .chat-song-cover {
+  width: 44px;
+  height: 44px;
+  border-radius: 7px;
+  object-fit: cover;
+  display: block;
+}
+
+.chat-attached-song .chat-song-cover-fallback {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  color: var(--accent);
+}
+
+.chat-attached-song .vinyl-disc {
+  width: 40px;
+  height: 40px;
+}
+
+.dm-bubble.sent .chat-attached-song {
+  background: rgba(13, 13, 17, 0.34);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.dm-bubble.recv .chat-attached-song {
+  background: color-mix(in srgb, var(--surface) 70%, var(--bg-body));
+  border-color: var(--line);
+}

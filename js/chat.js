@@ -2,7 +2,7 @@
 import { esc, safeUrl, jsArg, avatarInner, isImageAvatar } from './dom.js';
 import * as Storage from './storage.js';
 import { ICONS } from './icons.js';
-import { globalAudio, playAttr, playIcon } from './audio.js';
+import { globalAudio, playAttr, playIcon, vinylStage } from './audio.js';
 import { fetchLinkMetadata, renderRichLinkCard, extractFirstUrl } from './api.js';
 import { compressImage, openChatChannel, closeChatChannel, sendTyping, markConversationRead, uploadVideoFile } from './sync.js';
 import { adminBadge } from './badges.js';
@@ -716,7 +716,7 @@ function renderMessagesListHtml(msgs, activeUserId) {
 
     const songHtml = m.song ? `
       <div class="chat-attached-song">
-        ${m.song.artwork ? `<img class="chat-song-cover" alt="" src="${safeUrl(m.song.artwork)}">` : ''}
+        ${m.song.artwork ? vinylStage(m.song, { coverClass: 'chat-song-cover' }) : `<span class="chat-song-cover chat-song-cover-fallback" aria-hidden="true">${ICONS.disc}</span>`}
         <div class="chat-song-meta">
           <div class="chat-song-title">${esc(m.song.title)}</div>
           <div class="chat-song-artist">${esc(m.song.artist)}</div>

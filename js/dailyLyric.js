@@ -3,7 +3,8 @@
 import { esc, jsArg, avatarInner } from './dom.js';
 import { ICONS } from './icons.js';
 import { searchTracks } from './api.js';
-import { playAttr, playIcon } from './audio.js';
+import { playAttr, playIcon, vinylStage } from './audio.js';
+import { animateSpring, reducedMotion } from './motion.js';
 import { REAL_LYRICS_DB } from './lyrics_db.js';
 import { openLyricPicker } from './lyricPicker.js';
 import { growFrom } from './motion.js';
@@ -211,14 +212,16 @@ async function hydrateTrackArtAndPlay(container, day, lyric) {
   if (!track || container.dataset.day !== day) return;
   const cover = container.querySelector('.daily-lyric-cover');
   if (cover && track.artwork) {
-    const img = document.createElement('img');
-    img.className = 'daily-lyric-cover';
-    img.alt = '';
-    img.src = track.artwork;
-    img.onerror = () => img.replaceWith(cover);
-    cover.replaceWith(img);
+    const slot = document.createElement('div');
+    slot.className = 'daily-lyric-vinyl-slot';
+    slot.innerHTML = vinylStage(track, { coverClass: 'daily-lyric-cover' });
+    cover.replaceWith(slot);
+    if (!reducedMotion()) {
+      animateSpring(slot, [{ opacity: 0.4, transform: 'scale(0.88)' }, { opacity: 1, transform: 'scale(1)' }], 'snappy');
+    }
   }
   container.querySelectorAll('.daily-lyric-play, .m-daily-lyric-play').forEach(btn => {
+    btn.setAttribute('data-play-key', `${(track.title || '').toLowerCase()}|${(track.artist || '').toLowerCase()}`);
     btn.onclick = (e) => {
       e.stopPropagation();
       window._playTrack({ ...track });
@@ -231,14 +234,18 @@ async function hydrateTrackArtAndPlay(container, day, lyric) {
  * @param {HTMLElement} container
  * @param {string} [iso] day to show (defaults to today)
  */
-export async function renderDailyLyric(container, iso) {
+export async function renderDailyLyric(container, iso, { compact = false } = {}) {
   if (!container) return;
   const today = toISODate();
   const day = iso || today;
   const oldest = shiftISO(today, -MAX_DAYS_BACK);
+  const prevDay = container.dataset.day || '';
+  const dir = prevDay && prevDay !== day ? (day > prevDay ? 1 : -1) : 0;
 
   container.dataset.day = day;
-  container.innerHTML = `<div class="daily-lyric daily-lyric-loading" aria-busy="true"><div class="daily-lyric-text">Carregando a letra do dia…</div></div>`;
+  if (!container.querySelector('.daily-lyric')) {
+    container.innerHTML = `<div class="daily-lyric daily-lyric-loading" aria-busy="true"><div class="daily-lyric-text">Carregando a música do dia…</div></div>`;
+  }
 
   const lyric = await getLyricForDate(day);
   if (container.dataset.day !== day) return; // user already moved to another day
@@ -247,6 +254,14 @@ export async function renderDailyLyric(container, iso) {
     <div class="daily-lyric">
       ${fullDailyLyricBodyHtml(lyric, day, today, oldest, { showSuggestBtn: false })}
     </div>`;
+
+  const card = container.querySelector('.daily-lyric');
+  if (card && !reducedMotion()) {
+    const kf = dir
+      ? [{ opacity: 0, transform: `translate3d(${dir * 18}px, 0, 0) scale(0.985)` }, { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }]
+      : [{ opacity: 0, transform: 'translate3d(0, 10px, 0) scale(0.98)' }, { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }];
+    animateSpring(card, kf, 'snappy');
+  }
 
   container.querySelectorAll('.daily-lyric-arrow').forEach(btn =>
     btn.addEventListener('click', () => renderDailyLyric(container, btn.dataset.day)));
@@ -313,6 +328,13 @@ export async function renderMobileDailyLyric(container, iso) {
     const toggle = () => {
       mobileExpanded = !mobileExpanded;
       paint();
+      const body = container.querySelector('.m-daily-lyric-body');
+      if (body && mobileExpanded && !reducedMotion()) {
+        animateSpring(body, [
+          { opacity: 0, transform: 'translate3d(0, -8px, 0) scale(0.98)' },
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
+        ], 'snappy');
+      }
       hydrateTrackArtAndPlay(container, day, lyric);
     };
     bar?.addEventListener('click', (e) => {
