@@ -17,8 +17,7 @@ const TABS = [
   { id: 'musicas', label: 'Músicas' },
   { id: 'albuns', label: 'Álbuns' },
   { id: 'pessoas', label: 'Pessoas' },
-  { id: 'posts', label: 'Posts' },
-  { id: 'playlists', label: 'Playlists' }
+  { id: 'posts', label: 'Posts' }
 ];
 const SONG_PAGES = [25, 50, 100, 200];
 const RECENTS_KEY = 'rmsn_recent_searches_v1';
@@ -291,7 +290,7 @@ async function renderExplore(mySeq) {
     : `<div class="search-loading">Não foi possível carregar as paradas agora.</div>`;
 }
 
-const ALL_SLOTS = [['artistas', 'Artistas'], ['musicas', 'Músicas'], ['albuns', 'Álbuns'], ['pessoas', 'Pessoas'], ['posts', 'Posts'], ['playlists', 'Playlists']];
+const ALL_SLOTS = [['artistas', 'Artistas'], ['musicas', 'Músicas'], ['albuns', 'Álbuns'], ['pessoas', 'Pessoas'], ['posts', 'Posts']];
 /** The "Todos" view while loading: one section per kind, each with a single skeleton row. */
 export const allSlotsHtml = () => ALL_SLOTS.map(([slot, title]) =>
   `<section class="search-section" data-slot="${slot}">${sectionHead(title, slot)}${loading('Buscando…', 1)}</section>`).join('');

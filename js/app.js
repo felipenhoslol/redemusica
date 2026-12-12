@@ -468,9 +468,6 @@ function renderSidebar() {
       <button class="nav-item" id="nav-search" onclick="switchTab('search')">
         ${ICONS.search} <span>Pesquisar</span>
       </button>
-      <button class="nav-item" id="nav-playlists" onclick="switchTab('playlists')">
-        ${ICONS.playlist} <span>Playlists</span>
-      </button>
       <button class="nav-item" id="nav-desafios" onclick="switchTab('desafios')">
         ${ICONS.star} <span>Desafios</span>
       </button>
@@ -695,7 +692,6 @@ function openMeSheet() {
         <span><strong>${esc(user.name)}${adminBadge(user.id)}</strong><small>${esc(user.handle || '')} · ver perfil</small></span>
       </button>
       <div class="me-sheet-list">
-        ${item('playlists', ICONS.playlist, 'Playlists', activeTab === 'playlists')}
         ${item('desafios', ICONS.star, 'Desafios', activeTab === 'desafios' || activeTab === 'comparar')}
         ${auth.isAdmin ? item('admin', ICONS.shield, 'Admin', activeTab === 'admin') : ''}
         ${item('display', ICONS.palette, 'Exibição')}
@@ -1676,7 +1672,7 @@ function bindGlobalHandlers() {
     const images = [...(window._pendingCreatorImages || [])];
     const video = window._pendingCreatorVideo || null;
     if (!text && !lyrics && !window._pendingCreatorSong && !images.length && !video && !window._pendingCreatorPlaylist && !pollOptions) {
-      showToast('Escreva algo ou anexe uma música, foto, vídeo, playlist, letra ou votação.');
+      showToast('Escreva algo ou anexe uma música, foto, vídeo, letra ou votação.');
       return;
     }
 

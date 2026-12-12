@@ -130,21 +130,11 @@ function resolveVinylWallBlocks(user, isMe) {
     return user.vinylWall;
   }
   const blocks = [];
-  if (user.featuredSong) {
-    blocks.push({
-      id: 'auto_featured',
-      type: 'music',
-      track: user.featuredSong,
-      size: 'tall',
-      featured: true,
-    });
-  }
   const topArtists = (user.topArtistsMonth || (user.topArtist ? [user.topArtist] : [])).slice(0, 5);
   if (topArtists.length || isMe) {
     blocks.push({ id: 'auto_artists', type: 'artists' });
   }
   (user.songShowcase || []).slice(0, 8).forEach((song, idx) => {
-    if (user.featuredSong && song.id && song.id === user.featuredSong.id) return;
     blocks.push({
       id: `auto_song_${song.id || idx}`,
       type: 'music',
@@ -877,7 +867,7 @@ export function renderProfileView(container, targetUserId, subTab = 'mural') {
             aria-label="Respostas e Reposts" title="Respostas e Reposts" aria-selected="false"
             onclick="window._switchProfileTab('respostas', this)">${ICONS.repost}</button>
           <button type="button" role="tab" class="profile-subtab-btn" data-profile-tab="musicas"
-            aria-label="Músicas e Playlists" title="Músicas e Playlists" aria-selected="false"
+            aria-label="Avaliações" title="Avaliações" aria-selected="false"
             onclick="window._switchProfileTab('musicas', this)">${ICONS.disc}</button>
         </div>
       </div>
@@ -1365,46 +1355,8 @@ function loadProfileTab(tabId, userId, opts = {}) {
   }
 
   if (tabId === 'musicas') {
-    const allPlaylists = Storage.getAllPlaylists ? Storage.getAllPlaylists() : [];
-    const userPlaylists = allPlaylists.filter(p => p.authorId === userId);
-    let sub = opts.initialSub === 'playlists' ? 'playlists' : (el.dataset.musicSub || 'avaliados');
-
-    el.innerHTML = `
-      <div class="profile-subfilter-bar profile-subfilter-centered">
-        <button type="button" class="pill-btn${sub === 'avaliados' ? ' active' : ''}" data-music-sub="avaliados">Avaliados</button>
-        <button type="button" class="pill-btn${sub === 'playlists' ? ' active' : ''}" data-music-sub="playlists">Playlists${userPlaylists.length ? ` (${userPlaylists.length})` : ''}</button>
-      </div>
-      <div id="profile-music-sub-host" class="profile-music-sub-host"></div>`;
-
-    const subBar = el.querySelector('.profile-subfilter-bar');
-    const host = el.querySelector('#profile-music-sub-host');
-    mountTabIndicator(subBar, { key: 'profile-music-sub', variant: 'pill' });
-
-    const renderSubContent = (direction = 0) => {
-      el.dataset.musicSub = sub;
-      delete host.dataset.ratingsInit;
-      if (sub === 'playlists') {
-        host.innerHTML = renderPlaylistsGridHtml(userPlaylists, isMe);
-      } else {
-        renderRatingsList(host, userId);
-      }
-      if (direction) animatePanel(host, direction);
-    };
-
-    renderSubContent(0);
-
-    const buttons = [...subBar.querySelectorAll('[data-music-sub]')];
-    buttons.forEach(btn => {
-      btn.addEventListener('click', () => {
-        const nextSub = btn.dataset.musicSub;
-        if (nextSub === sub) return;
-        const fromIdx = buttons.findIndex(b => b.classList.contains('active'));
-        const toIdx = buttons.indexOf(btn);
-        buttons.forEach(b => b.classList.toggle('active', b === btn));
-        sub = nextSub;
-        renderSubContent(tabDirection(fromIdx, toIdx));
-      });
-    });
+    delete el.dataset.ratingsInit;
+    renderRatingsList(el, userId);
   }
 }
 
@@ -2109,11 +2061,6 @@ export function renderProfileEditModal() {
       <div class="profile-edit-photos">
         <button type="button" class="doodle-btn doodle-btn-secondary" onclick="window._editAvatar()">${ICONS.image} Foto de perfil</button>
         <button type="button" class="doodle-btn doodle-btn-secondary" onclick="window._editBanner()">${ICONS.image} Banner</button>
-      </div>
-
-      <div>
-        <label class="form-label">Música em Destaque</label>
-        <div id="edit-featured-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">${featuredEditRowHtml(user)}</div>
       </div>
 
       <div style="display:flex;gap:8px;justify-content:flex-end;padding-top:6px;">

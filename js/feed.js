@@ -609,7 +609,6 @@ export function renderPostCreator(containerEl) {
           <button type="button" class="btn-attach btn-attach-icon" title="Música" aria-label="Música" onclick="window._creatorOpenSearch()">${ICONS.music}</button>
           <button type="button" class="btn-attach btn-attach-icon" title="Letra" aria-label="Letra" onclick="window._creatorToggleLyrics()">${ICONS.quote}</button>
           <button type="button" class="btn-attach btn-attach-icon" title="Mídia (foto ou vídeo)" aria-label="Mídia" onclick="window._creatorOpenImagePicker()">${ICONS.image}</button>
-          <button type="button" class="btn-attach btn-attach-icon" title="Playlist" aria-label="Playlist" onclick="window._creatorOpenPlaylistPicker()">${ICONS.playlist}</button>
           <button type="button" class="btn-attach btn-attach-icon" title="Votação" aria-label="Votação" onclick="window._creatorOpenPoll()">${ICONS.poll}</button>
           <button type="button" class="btn-attach btn-attach-icon" title="Nota" aria-label="Nota" onclick="window._creatorToggleRating()">${ICONS.star}</button>
         </div>
