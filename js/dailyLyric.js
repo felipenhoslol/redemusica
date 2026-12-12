@@ -121,8 +121,32 @@ async function toggleReaction(day, emoji, triggerBtn) {
   writeLocalReactions(localAll);
 
   paintReactionsForDay(day);
-  const updatedBtn = document.querySelector(`[data-dl-reactions="${CSS.escape(day)}"] [data-dl-react="${CSS.escape(emoji)}"]`);
-  popIcon(updatedBtn || triggerBtn);
+  document.querySelectorAll(`[data-dl-reactions="${CSS.escape(day)}"] [data-dl-react="${CSS.escape(emoji)}"]`).forEach(btn => {
+    popIcon(btn);
+    if (reducedMotion()) return;
+    const emEl = btn.querySelector('.dl-react-emoji');
+    if (emEl) {
+      animateSpring(emEl, [
+        { transform: 'scale(0.8) rotate(0deg)' },
+        { transform: had ? 'scale(0.92) rotate(0deg)' : 'scale(1.45) rotate(-12deg)' },
+        { transform: 'scale(1) rotate(0deg)' }
+      ], 'pop');
+    }
+    if (!had) {
+      const floater = document.createElement('span');
+      floater.className = 'dl-react-float';
+      floater.setAttribute('aria-hidden', 'true');
+      floater.textContent = emoji;
+      btn.appendChild(floater);
+      const a = floater.animate([
+        { opacity: 0.95, transform: 'translate3d(-50%, 0, 0) scale(0.85)' },
+        { opacity: 1, transform: 'translate3d(-50%, -18px, 0) scale(1.25)', offset: 0.45 },
+        { opacity: 0, transform: 'translate3d(-50%, -32px, 0) scale(0.95)' }
+      ], { duration: 560, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
+      a.onfinish = () => floater.remove();
+      a.oncancel = () => floater.remove();
+    }
+  });
 
   const uid = Storage.getActiveUser()?.id || null;
   if (sb.isSupabaseConfigured() && uid) {
@@ -521,8 +545,8 @@ export function openDailyLyricSuggest() {
     title: 'Sugerir letra do dia',
     actionLabel: 'Continuar',
     hint: 'Busque a música e toque nas linhas que quer sugerir (até 4 linhas).',
-    onPick: ({ lyrics, track }) => openSuggestConfirmModal({ lyrics, track }),
-    onManual: (track) => openSuggestConfirmModal({ lyrics: '', track })
+    allowManual: false,
+    onPick: ({ lyrics, track }) => openSuggestConfirmModal({ lyrics, track })
   });
 }
 
@@ -545,21 +569,18 @@ function openSuggestConfirmModal({ lyrics = '', track = null } = {}) {
           <p class="account-hint">Se hoje ainda não tiver sugestão, ela entra hoje mesmo — senão vai para o próximo dia livre da fila.</p>
           <div class="daily-suggest-field">
             <div class="daily-suggest-label-row">
-              <label for="dl-sug-excerpt">Trecho</label>
+              <label>Trecho selecionado</label>
               <button type="button" class="search-see-all" data-repick>Escolher outro trecho</button>
             </div>
-            <textarea id="dl-sug-excerpt" name="excerpt" class="doodle-input" rows="4" maxlength="${MAX_EXCERPT_CHARS + 20}" placeholder="Escreva ou cole até 4 linhas da letra…" required>${esc(lyrics)}</textarea>
+            <blockquote class="creator-lyrics-readonly" id="dl-sug-excerpt-view">${esc(lyrics)}</blockquote>
+            <input type="hidden" id="dl-sug-excerpt" name="excerpt" value="${esc(lyrics)}">
             <div class="daily-suggest-counter" id="dl-sug-counter"></div>
           </div>
-          <div class="daily-suggest-grid">
-            <div class="daily-suggest-field">
-              <label for="dl-sug-song">Música</label>
-              <input id="dl-sug-song" name="song" class="doodle-input" maxlength="120" value="${esc(track?.title || '')}" placeholder="Nome da música" required>
-            </div>
-            <div class="daily-suggest-field">
-              <label for="dl-sug-artist">Artista</label>
-              <input id="dl-sug-artist" name="artist" class="doodle-input" maxlength="120" value="${esc(track?.artist || '')}" placeholder="Nome do artista" required>
-            </div>
+          <div class="dl-my-song" style="margin-bottom:2px;">
+            <strong>${esc(track?.title || '')}</strong>
+            <span>${esc(track?.artist || '')}</span>
+            <input type="hidden" id="dl-sug-song" name="song" value="${esc(track?.title || '')}">
+            <input type="hidden" id="dl-sug-artist" name="artist" value="${esc(track?.artist || '')}">
           </div>
           <div class="daily-suggest-field">
             <label for="dl-sug-note">Comentário (opcional)</label>
@@ -771,10 +792,11 @@ export async function openMyDailyLyricSuggestions() {
         <div class="dl-my-song" style="margin-bottom:4px;"><strong>${esc(item.song)}</strong><span>${esc(item.artist)} · ${esc(formatIsoPt(item.show_on))}</span></div>
         <div class="daily-suggest-field">
           <div class="daily-suggest-label-row">
-            <label for="dl-edit-excerpt">Trecho da letra</label>
+            <label>Trecho da letra</label>
             <button type="button" class="search-see-all" data-repick-song="${esc(item.id)}">Escolher outro trecho</button>
           </div>
-          <textarea id="dl-edit-excerpt" class="doodle-input" rows="4" maxlength="${MAX_EXCERPT_CHARS + 20}" required>${esc(item.excerpt)}</textarea>
+          <blockquote class="creator-lyrics-readonly" id="dl-edit-excerpt-view">${esc(item.excerpt)}</blockquote>
+          <input type="hidden" id="dl-edit-excerpt" value="${esc(item.excerpt)}">
           <div class="daily-suggest-counter" id="dl-edit-counter"></div>
         </div>
         <div class="daily-suggest-field">
@@ -846,11 +868,13 @@ export async function openMyDailyLyricSuggestions() {
         track: { title: it.song, artist: it.artist, artwork: '' },
         title: `Escolher trecho · ${it.song}`,
         actionLabel: 'Usar trecho',
+        allowManual: false,
         onPick: ({ lyrics }) => {
           const exEl = body.querySelector('#dl-edit-excerpt');
+          const viewEl = body.querySelector('#dl-edit-excerpt-view');
           if (exEl) { exEl.value = lyrics; exEl.dispatchEvent(new Event('input')); }
-        },
-        onManual: () => {}
+          if (viewEl) viewEl.textContent = lyrics;
+        }
       });
       return;
     }
