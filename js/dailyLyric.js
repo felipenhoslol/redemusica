@@ -4,7 +4,7 @@ import { esc, jsArg, avatarInner } from './dom.js';
 import { ICONS } from './icons.js';
 import { searchTracks } from './api.js';
 import { playAttr, playIcon, vinylStage } from './audio.js';
-import { animateSpring, reducedMotion } from './motion.js';
+import { animateSpring, reducedMotion, popIcon } from './motion.js';
 import { REAL_LYRICS_DB } from './lyrics_db.js';
 import { openLyricPicker } from './lyricPicker.js';
 import { growFrom } from './motion.js';
@@ -18,9 +18,120 @@ const MAX_DAYS_BACK = 6;
 
 const CHEVRON_DOWN_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
 
+const LYRIC_EMOTES = ['💜', '🔥', '😭', '🤯', '🎧'];
+const LOCAL_REACTIONS_KEY = 'rmsn_dl_reactions_v1';
+
 const lyricCache = new Map(); // iso date → lyric
 const coverCache = new Map(); // "song artist" → track | null
+const reactionsCache = new Map(); // iso date → { counts: Record<string, number>, mine: Set<string>, remote: boolean }
 let mobileExpanded = false;
+
+function readLocalReactions() {
+  try { return JSON.parse(localStorage.getItem(LOCAL_REACTIONS_KEY) || '{}'); } catch { return {}; }
+}
+function writeLocalReactions(map) {
+  try { localStorage.setItem(LOCAL_REACTIONS_KEY, JSON.stringify(map)); } catch { /* ignore */ }
+}
+function getLocalDayReactions(day) {
+  const all = readLocalReactions();
+  const mine = new Set(Array.isArray(all[day]) ? all[day] : []);
+  const counts = {};
+  LYRIC_EMOTES.forEach(em => { counts[em] = mine.has(em) ? 1 : 0; });
+  return { counts, mine, remote: false };
+}
+
+function reactionsBarHtml(day) {
+  const state = reactionsCache.get(day) || getLocalDayReactions(day);
+  return `
+    <div class="daily-lyric-reactions" data-dl-reactions="${esc(day)}" role="group" aria-label="Reagir à letra do dia">
+      ${LYRIC_EMOTES.map(em => {
+        const active = state.mine.has(em);
+        const count = state.counts[em] || 0;
+        return `
+          <button type="button" class="dl-react-btn${active ? ' active' : ''}" data-dl-react="${esc(em)}" data-dl-day="${esc(day)}" aria-pressed="${active}" aria-label="Reagir com ${em}">
+            <span class="dl-react-emoji" aria-hidden="true">${em}</span>
+            ${count > 0 ? `<span class="dl-react-count">${count}</span>` : ''}
+          </button>`;
+      }).join('')}
+    </div>`;
+}
+
+function paintReactionsForDay(day) {
+  const html = reactionsBarHtml(day);
+  document.querySelectorAll(`[data-dl-reactions="${CSS.escape(day)}"]`).forEach(el => {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    const fresh = tmp.firstElementChild;
+    if (fresh) el.replaceWith(fresh);
+  });
+  bindReactionClicksForDay(day);
+}
+
+function bindReactionClicksForDay(day) {
+  document.querySelectorAll(`[data-dl-reactions="${CSS.escape(day)}"] .dl-react-btn`).forEach(btn => {
+    if (btn._dlBound) return;
+    btn._dlBound = true;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleReaction(btn.dataset.dlDay, btn.dataset.dlReact, btn);
+    });
+  });
+}
+
+async function hydrateReactions(day) {
+  bindReactionClicksForDay(day);
+  const uid = Storage.getActiveUser()?.id || null;
+  if (!sb.isSupabaseConfigured()) {
+    reactionsCache.set(day, getLocalDayReactions(day));
+    paintReactionsForDay(day);
+    return;
+  }
+  try {
+    const rows = (await sb.fetchDailyLyricReactions(day)) || [];
+    const counts = {};
+    LYRIC_EMOTES.forEach(em => { counts[em] = 0; });
+    const mine = new Set();
+    rows.forEach(r => {
+      if (r.emoji in counts) counts[r.emoji] += 1;
+      if (uid && r.user_id === uid) mine.add(r.emoji);
+    });
+    reactionsCache.set(day, { counts, mine, remote: true });
+    paintReactionsForDay(day);
+  } catch {
+    if (!reactionsCache.has(day)) reactionsCache.set(day, getLocalDayReactions(day));
+    paintReactionsForDay(day);
+  }
+}
+
+async function toggleReaction(day, emoji, triggerBtn) {
+  if (!day || !LYRIC_EMOTES.includes(emoji)) return;
+  const cur = reactionsCache.get(day) || getLocalDayReactions(day);
+  const had = cur.mine.has(emoji);
+  if (had) {
+    cur.mine.delete(emoji);
+    cur.counts[emoji] = Math.max(0, (cur.counts[emoji] || 1) - 1);
+  } else {
+    cur.mine.add(emoji);
+    cur.counts[emoji] = (cur.counts[emoji] || 0) + 1;
+  }
+  reactionsCache.set(day, cur);
+
+  const localAll = readLocalReactions();
+  localAll[day] = [...cur.mine];
+  writeLocalReactions(localAll);
+
+  paintReactionsForDay(day);
+  const updatedBtn = document.querySelector(`[data-dl-reactions="${CSS.escape(day)}"] [data-dl-react="${CSS.escape(emoji)}"]`);
+  popIcon(updatedBtn || triggerBtn);
+
+  const uid = Storage.getActiveUser()?.id || null;
+  if (sb.isSupabaseConfigured() && uid) {
+    try {
+      if (had) await sb.removeDailyLyricReaction(day, emoji, uid);
+      else await sb.addDailyLyricReaction(day, emoji, uid);
+    } catch { /* fallback local already saved */ }
+  }
+}
 
 /** Local calendar date as YYYY-MM-DD (not UTC, so the lyric changes at local midnight). */
 export function toISODate(date = new Date()) {
@@ -198,12 +309,18 @@ function fullDailyLyricBodyHtml(lyric, day, today, oldest, { showSuggestBtn = fa
         ${playAttr({ title: lyric.song, artist: lyric.artist })} onclick="window._playTrack(${jsArg({ title: lyric.song, artist: lyric.artist })})">${playIcon({ title: lyric.song, artist: lyric.artist })}</button>
     </div>
     ${lyric.note ? `<p class="daily-lyric-note">${esc(lyric.note)}</p>` : ''}
+    ${reactionsBarHtml(day)}
     <div class="daily-lyric-foot">
       ${attributionHtml(lyric)}
       ${showSuggestBtn ? `
-        <button type="button" class="daily-lyric-suggest-btn" onclick="window._openDailyLyricSuggest()">
-          ${ICONS.plus}<span>Sugerir letra</span>
-        </button>` : ''}
+        <div class="daily-lyric-foot-actions">
+          <button type="button" class="daily-lyric-suggest-btn is-secondary" onclick="window._openMyDailyLyricSuggestions()">
+            <span>Minhas</span>
+          </button>
+          <button type="button" class="daily-lyric-suggest-btn" onclick="window._openDailyLyricSuggest()">
+            ${ICONS.plus}<span>Sugerir letra</span>
+          </button>
+        </div>` : ''}
     </div>`;
 }
 
@@ -267,6 +384,7 @@ export async function renderDailyLyric(container, iso, { compact = false } = {})
     btn.addEventListener('click', () => renderDailyLyric(container, btn.dataset.day)));
 
   hydrateTrackArtAndPlay(container, day, lyric);
+  hydrateReactions(day);
 }
 
 /**
@@ -343,6 +461,7 @@ export async function renderMobileDailyLyric(container, iso) {
             mobileExpanded = false;
             paint();
             hydrateTrackArtAndPlay(container, day, lyric);
+  hydrateReactions(day);
           };
           out.onfinish = finish;
           out.oncancel = finish;
@@ -351,6 +470,7 @@ export async function renderMobileDailyLyric(container, iso) {
         mobileExpanded = false;
         paint();
         hydrateTrackArtAndPlay(container, day, lyric);
+  hydrateReactions(day);
         return;
       }
       mobileExpanded = true;
@@ -367,6 +487,7 @@ export async function renderMobileDailyLyric(container, iso) {
         else body.style.overflow = '';
       }
       hydrateTrackArtAndPlay(container, day, lyric);
+  hydrateReactions(day);
     };
     bar?.addEventListener('click', (e) => {
       if (e.target.closest('button')) return;
@@ -384,6 +505,7 @@ export async function renderMobileDailyLyric(container, iso) {
 
   paint();
   hydrateTrackArtAndPlay(container, day, lyric);
+  hydrateReactions(day);
 }
 
 // ──────────────────────────────────────────
@@ -553,3 +675,216 @@ function openSuggestConfirmModal({ lyrics = '', track = null } = {}) {
 }
 
 window._openDailyLyricSuggest = () => openDailyLyricSuggest();
+
+// ──────────────────────────────────────────
+// MY SUGGESTIONS (view, edit lyric excerpt & delete)
+// ──────────────────────────────────────────
+
+function suggestionStatus(iso, today) {
+  if (iso === today) return { label: 'No ar hoje', cls: 'is-today' };
+  if (iso > today) return { label: 'Na fila', cls: 'is-queued' };
+  return { label: 'Exibida', cls: 'is-past' };
+}
+
+function formatIsoPt(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+export async function openMyDailyLyricSuggestions() {
+  if (!sb.isSupabaseConfigured()) {
+    showToast('Minhas sugestões precisam de conexão com o servidor.');
+    return;
+  }
+  const uid = Storage.getActiveUser()?.id;
+  if (!uid) {
+    showToast('Faça login para ver suas sugestões.');
+    return;
+  }
+
+  document.getElementById('daily-lyric-my-dialog')?.remove();
+  const root = document.createElement('div');
+  root.id = 'daily-lyric-my-dialog';
+  root.className = 'app-dialog';
+  root.innerHTML = `
+    <div class="app-dialog-scrim" data-close></div>
+    <div class="app-dialog-panel daily-suggest-panel" role="dialog" aria-modal="true" aria-labelledby="dl-my-title">
+      <div class="app-dialog-head">
+        <button type="button" class="photo-editor-icon" data-close aria-label="Fechar">${ICONS.close}</button>
+        <h2 id="dl-my-title">Minhas sugestões</h2>
+        <button type="button" class="photo-editor-save" data-new-suggest>${ICONS.plus} Nova</button>
+      </div>
+      <div class="app-dialog-body daily-suggest-body" id="dl-my-body">
+        <div class="rm-loading-box" style="padding:24px;color:var(--text-2);"><span class="rm-loader-bars" aria-hidden="true"><i></i><i></i><i></i></span><span>Carregando suas sugestões…</span></div>
+      </div>
+    </div>`;
+
+  document.body.appendChild(root);
+  const body = root.querySelector('#dl-my-body');
+
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    root.classList.remove('open');
+    setTimeout(() => root.remove(), 200);
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+
+  let items = [];
+
+  const renderList = () => {
+    const today = toISODate();
+    if (!items.length) {
+      body.innerHTML = `
+        <div class="dl-my-empty">
+          <p class="account-hint">Você ainda não enviou nenhuma sugestão de Letra do Dia.</p>
+          <button type="button" class="doodle-btn doodle-btn-primary" data-new-suggest>${ICONS.plus}<span>Sugerir letra</span></button>
+        </div>`;
+      return;
+    }
+    body.innerHTML = `
+      <div class="dl-my-list">
+        ${items.map(it => {
+          const st = suggestionStatus(it.show_on, today);
+          return `
+            <article class="dl-my-card" data-sug-id="${esc(it.id)}">
+              <div class="dl-my-card-top">
+                <span class="dl-my-badge ${st.cls}">${st.label}</span>
+                <time class="dl-my-date" datetime="${esc(it.show_on)}">${esc(formatIsoPt(it.show_on))}</time>
+              </div>
+              <div class="dl-my-song"><strong>${esc(it.song)}</strong><span>${esc(it.artist)}</span></div>
+              <blockquote class="daily-lyric-text dl-my-excerpt">${esc(it.excerpt)}</blockquote>
+              ${it.note ? `<p class="daily-lyric-note">${esc(it.note)}</p>` : ''}
+              <div class="dl-my-actions">
+                <button type="button" class="doodle-btn doodle-btn-secondary doodle-btn-sm" data-edit-sug="${esc(it.id)}">${ICONS.edit}<span>Editar letra</span></button>
+                <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm dl-my-del" data-del-sug="${esc(it.id)}">${ICONS.trash}<span>Deletar</span></button>
+              </div>
+            </article>`;
+        }).join('')}
+      </div>`;
+  };
+
+  const renderEditForm = (item) => {
+    body.innerHTML = `
+      <form class="daily-suggest-form" id="dl-edit-sug-form" novalidate>
+        <div class="dl-my-song" style="margin-bottom:4px;"><strong>${esc(item.song)}</strong><span>${esc(item.artist)} · ${esc(formatIsoPt(item.show_on))}</span></div>
+        <div class="daily-suggest-field">
+          <div class="daily-suggest-label-row">
+            <label for="dl-edit-excerpt">Trecho da letra</label>
+            <button type="button" class="search-see-all" data-repick-song="${esc(item.id)}">Escolher outro trecho</button>
+          </div>
+          <textarea id="dl-edit-excerpt" class="doodle-input" rows="4" maxlength="${MAX_EXCERPT_CHARS + 20}" required>${esc(item.excerpt)}</textarea>
+          <div class="daily-suggest-counter" id="dl-edit-counter"></div>
+        </div>
+        <div class="daily-suggest-field">
+          <label for="dl-edit-note">Comentário (opcional)</label>
+          <input id="dl-edit-note" class="doodle-input" maxlength="280" value="${esc(item.note || '')}" placeholder="Por que escolheu esse trecho?">
+        </div>
+        <div class="form-error" id="dl-edit-error" hidden></div>
+        <div class="dl-my-actions" style="justify-content:flex-end;margin-top:4px;">
+          <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" data-cancel-edit>Cancelar</button>
+          <button type="submit" class="doodle-btn doodle-btn-primary doodle-btn-sm" id="dl-edit-save-btn">Salvar letra</button>
+        </div>
+      </form>`;
+
+    const exEl = body.querySelector('#dl-edit-excerpt');
+    const noteEl = body.querySelector('#dl-edit-note');
+    const counterEl = body.querySelector('#dl-edit-counter');
+    const errEl = body.querySelector('#dl-edit-error');
+    const saveBtn = body.querySelector('#dl-edit-save-btn');
+
+    const updateCount = () => {
+      const val = (exEl.value || '').trim();
+      const linesCount = val ? val.split('\n').length : 0;
+      counterEl.textContent = `${linesCount}/${MAX_EXCERPT_LINES} linhas · ${val.length}/${MAX_EXCERPT_CHARS} caracteres`;
+      counterEl.classList.toggle('over', linesCount > MAX_EXCERPT_LINES || val.length > MAX_EXCERPT_CHARS);
+    };
+    exEl.addEventListener('input', updateCount);
+    updateCount();
+
+    body.querySelector('#dl-edit-sug-form')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const excerpt = (exEl.value || '').trim();
+      const note = (noteEl.value || '').trim();
+      const err = validateExcerpt(excerpt);
+      if (err) { errEl.textContent = err; errEl.hidden = false; return; }
+      errEl.hidden = true;
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Salvando…';
+      try {
+        const updated = await sb.updateMyDailyLyric(item.id, { excerpt, note });
+        items = items.map(x => x.id === item.id ? { ...x, excerpt: updated?.excerpt || excerpt, note: updated?.note ?? note } : x);
+        clearLyricCache();
+        refreshDailyLyricWidgets(item.show_on === toISODate() ? toISODate() : undefined);
+        showToast('Sugestão atualizada!');
+        renderList();
+      } catch (e) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Salvar letra';
+        errEl.textContent = e?.message || 'Não foi possível salvar agora.';
+        errEl.hidden = false;
+      }
+    });
+  };
+
+  root.addEventListener('click', async (e) => {
+    const t = e.target.closest('button, [data-close]');
+    if (!t) return;
+    if (t.hasAttribute('data-close')) { close(); return; }
+    if (t.hasAttribute('data-new-suggest')) { close(); openDailyLyricSuggest(); return; }
+    if (t.hasAttribute('data-cancel-edit')) { renderList(); return; }
+    if (t.dataset.editSug) {
+      const it = items.find(x => x.id === t.dataset.editSug);
+      if (it) renderEditForm(it);
+      return;
+    }
+    if (t.dataset.repickSong) {
+      const it = items.find(x => x.id === t.dataset.repickSong);
+      if (!it) return;
+      openLyricPicker({
+        track: { title: it.song, artist: it.artist, artwork: '' },
+        title: `Escolher trecho · ${it.song}`,
+        actionLabel: 'Usar trecho',
+        onPick: ({ lyrics }) => {
+          const exEl = body.querySelector('#dl-edit-excerpt');
+          if (exEl) { exEl.value = lyrics; exEl.dispatchEvent(new Event('input')); }
+        },
+        onManual: () => {}
+      });
+      return;
+    }
+    if (t.dataset.delSug) {
+      const id = t.dataset.delSug;
+      const it = items.find(x => x.id === id);
+      if (!it) return;
+      if (!window.confirm(`Deletar sua sugestão de "${it.song}"?`)) return;
+      t.disabled = true;
+      try {
+        await sb.deleteMyDailyLyric(id);
+        items = items.filter(x => x.id !== id);
+        clearLyricCache();
+        refreshDailyLyricWidgets(it.show_on === toISODate() ? toISODate() : undefined);
+        showToast('Sugestão deletada.');
+        renderList();
+      } catch (err) {
+        t.disabled = false;
+        showToast(err?.message || 'Não foi possível deletar agora.');
+      }
+    }
+  });
+
+  growFrom(root.querySelector('.app-dialog-panel'));
+  requestAnimationFrame(() => root.classList.add('open'));
+
+  try {
+    items = (await sb.fetchMyDailyLyrics(uid)) || [];
+    if (body.isConnected) renderList();
+  } catch (err) {
+    if (body.isConnected) {
+      body.innerHTML = `<p class="account-hint" style="text-align:center;padding:20px;">${esc(err?.message || 'Não foi possível carregar suas sugestões.')}</p>`;
+    }
+  }
+}
+
+window._openMyDailyLyricSuggestions = () => openMyDailyLyricSuggestions();

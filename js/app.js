@@ -937,6 +937,21 @@ function renderRightSidebar() {
   const aside = document.getElementById('app-right-sidebar');
   if (!aside) return;
   aside.innerHTML = `
+    <section class="sidebar-widget" aria-labelledby="w-lyric">
+      <div class="widget-header">
+        <h3 id="w-lyric">Letra do dia</h3>
+        <div class="daily-lyric-head-actions">
+          <button type="button" class="daily-lyric-suggest-head is-ghost" onclick="window._openMyDailyLyricSuggestions()" title="Ver e editar minhas sugestões">
+            <span>Minhas</span>
+          </button>
+          <button type="button" class="daily-lyric-suggest-head" onclick="window._openDailyLyricSuggest()" title="Sugerir uma letra para a fila">
+            ${ICONS.plus}<span>Sugerir</span>
+          </button>
+        </div>
+      </div>
+      <div id="lyric-widget-content"></div>
+    </section>
+
     <section class="sidebar-widget" aria-labelledby="w-following">
       <div class="widget-header">
         <h3 id="w-following">Seguindo</h3>
@@ -949,16 +964,6 @@ function renderRightSidebar() {
         <h3 id="w-trending">Em alta</h3>
       </div>
       <div id="trending-widget"></div>
-    </section>
-
-    <section class="sidebar-widget" aria-labelledby="w-lyric">
-      <div class="widget-header">
-        <h3 id="w-lyric">Letra do dia</h3>
-        <button type="button" class="daily-lyric-suggest-head" onclick="window._openDailyLyricSuggest()" title="Sugerir uma letra para a fila">
-          ${ICONS.plus}<span>Sugerir</span>
-        </button>
-      </div>
-      <div id="lyric-widget-content"></div>
     </section>
     ${creditHtml()}`;
 

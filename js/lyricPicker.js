@@ -49,6 +49,7 @@ export function openLyricPicker({
   title = 'Trecho da letra',
   actionLabel = 'Usar trecho',
   hint = 'Busque a música e toque nas linhas que quer postar.',
+  allowManual = true,
   onPick,
   onManual
 }) {
@@ -90,7 +91,7 @@ export function openLyricPicker({
         <input type="search" placeholder="Nome da música ou artista" aria-label="Buscar música" autocomplete="off" value="${esc(q)}">
       </label>
       <div class="poll-results lyric-results" aria-live="polite"></div>
-      <button type="button" class="search-see-all lyric-manual" data-manual>Prefiro escrever o trecho</button>`;
+      ${allowManual ? `<button type="button" class="search-see-all lyric-manual" data-manual>Prefiro escrever o trecho</button>` : ''}`;
     const input = body.querySelector('input');
     const list = body.querySelector('.lyric-results');
     searchKeyboard(input, list); // list is rebuilt with each search screen, so listeners don't pile up
@@ -130,8 +131,8 @@ export function openLyricPicker({
         ${songHeader(t)}
         <div class="search-empty lyric-empty">
           <div class="search-empty-title">Não encontramos essa letra</div>
-          <div class="search-empty-sub">O LRCLIB ainda não tem “${esc(t.title)}”. Você pode escrever o trecho e a música fica vinculada ao post.</div>
-          <button type="button" class="doodle-btn doodle-btn-primary" data-manual>Escrever o trecho</button>
+          <div class="search-empty-sub">${allowManual ? `O LRCLIB ainda não tem “${esc(t.title)}”. Você pode escrever o trecho e a música fica vinculada ao post.` : `O LRCLIB ainda não tem a letra de “${esc(t.title)}”. Tente outra música.`}</div>
+          ${allowManual ? `<button type="button" class="doodle-btn doodle-btn-primary" data-manual>Escrever o trecho</button>` : `<button type="button" class="doodle-btn doodle-btn-secondary" data-change>Escolher outra música</button>`}
         </div>`;
       return;
     }
@@ -144,7 +145,7 @@ export function openLyricPicker({
           ? `<button type="button" class="lyric-line" data-line="${i}" aria-pressed="false">${esc(l)}</button>`
           : '<span class="lyric-gap" aria-hidden="true"></span>').join('')}
       </div>
-      <p class="lyric-credit">Letra: <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>, colaborativa. Achou um erro? Ajuste o trecho depois de usar.</p>`;
+      <p class="lyric-credit">Letra: <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>, colaborativa.${allowManual ? ' Achou um erro? Ajuste o trecho depois de usar.' : ''}</p>`;
     paintSelection();
   }
 

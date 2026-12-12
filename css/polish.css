@@ -968,3 +968,184 @@ strong, b { font-weight: 800; }
     animation: none;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   READ-ONLY LYRIC PREVIEW IN POST CREATOR
+   ═══════════════════════════════════════════════════════════════════════════ */
+.creator-lyrics-readonly {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent, #A855F7);
+  border-radius: 0 10px 10px 0;
+  background: rgba(168, 85, 247, 0.08);
+  color: var(--text, #F4F4F5);
+  font-size: var(--fs-text, 14px);
+  line-height: 1.5;
+  white-space: pre-line;
+  user-select: text;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DAILY LYRIC: HEADER ACTIONS, EMOTE REACTIONS & MY SUGGESTIONS MODAL
+   ═══════════════════════════════════════════════════════════════════════════ */
+.daily-lyric-head-actions,
+.daily-lyric-foot-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.daily-lyric-suggest-head.is-ghost,
+.daily-lyric-suggest-btn.is-secondary {
+  background: transparent;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  color: var(--text-2, #B4B4BD);
+}
+
+.daily-lyric-suggest-head.is-ghost:hover,
+.daily-lyric-suggest-btn.is-secondary:hover {
+  color: var(--text, #FFF);
+  border-color: rgba(168, 85, 247, 0.45);
+  background: rgba(168, 85, 247, 0.1);
+}
+
+.daily-lyric-reactions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 6px;
+}
+
+.dl-react-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-2, #B4B4BD);
+  font: 700 12px var(--f-ui, inherit);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.dl-react-btn:active { transform: scale(0.92); }
+
+.dl-react-btn.active {
+  background: rgba(168, 85, 247, 0.2);
+  border-color: rgba(168, 85, 247, 0.55);
+  color: #F3E8FF;
+}
+
+.dl-react-emoji {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.dl-react-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.dl-my-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 24px 12px;
+}
+
+.dl-my-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dl-my-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface, #16161F);
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.09));
+}
+
+.dl-my-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dl-my-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.dl-my-badge.is-today {
+  background: rgba(168, 85, 247, 0.22);
+  color: #E9D5FF;
+}
+
+.dl-my-badge.is-queued {
+  background: rgba(59, 130, 246, 0.16);
+  color: #93C5FD;
+}
+
+.dl-my-badge.is-past {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-2, #A1A1AA);
+}
+
+.dl-my-date {
+  font-size: 12px;
+  color: var(--text-2, #A1A1AA);
+}
+
+.dl-my-song {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dl-my-song strong {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text, #FFF);
+}
+
+.dl-my-song span {
+  font-size: 12.5px;
+  color: var(--text-2, #A1A1AA);
+}
+
+.dl-my-excerpt {
+  margin: 0 !important;
+  font-size: 13.5px;
+}
+
+.dl-my-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.dl-my-actions .doodle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dl-my-del {
+  color: var(--danger, #F43F5E) !important;
+}

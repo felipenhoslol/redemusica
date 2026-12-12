@@ -245,6 +245,60 @@ export async function suggestDailyLyric({ excerpt, song, artist, note = '', toda
   return Array.isArray(data) ? data[0] : data;
 }
 
+export async function fetchMyDailyLyrics(userId) {
+  if (!userId) return [];
+  return run(
+    getSupabase()
+      .from('daily_lyrics')
+      .select('id, show_on, excerpt, song, artist, note, source, created_by')
+      .eq('created_by', userId)
+      .eq('source', 'suggestion')
+      .order('show_on', { ascending: false })
+      .limit(100)
+  );
+}
+
+export async function updateMyDailyLyric(id, { excerpt, note = '' }) {
+  const data = await run(getSupabase().rpc('update_my_daily_lyric', {
+    p_id: id,
+    p_excerpt: excerpt,
+    p_note: note || null,
+  }));
+  return Array.isArray(data) ? data[0] : data;
+}
+
+export async function deleteMyDailyLyric(id) {
+  return run(getSupabase().rpc('delete_my_daily_lyric', { p_id: id }));
+}
+
+export async function fetchDailyLyricReactions(isoDate) {
+  return run(
+    getSupabase()
+      .from('daily_lyric_reactions')
+      .select('emoji, user_id')
+      .eq('show_on', isoDate)
+  );
+}
+
+export async function addDailyLyricReaction(isoDate, emoji, userId) {
+  return run(
+    getSupabase()
+      .from('daily_lyric_reactions')
+      .insert({ show_on: isoDate, emoji, user_id: userId })
+  );
+}
+
+export async function removeDailyLyricReaction(isoDate, emoji, userId) {
+  return run(
+    getSupabase()
+      .from('daily_lyric_reactions')
+      .delete()
+      .eq('show_on', isoDate)
+      .eq('emoji', emoji)
+      .eq('user_id', userId)
+  );
+}
+
 export async function adminListLyrics() {
   try {
     return await run(

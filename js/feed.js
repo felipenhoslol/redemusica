@@ -731,13 +731,13 @@ export function renderPostCreator(containerEl) {
   };
 
   // Re-bind creator global handlers
-  // "Letra": pick lines from the real lyrics (LRCLIB), or write the excerpt yourself
+  // "Letra": pick lines from the real lyrics (LRCLIB), read-only preview (no editing the lyrics)
   window._creatorToggleLyrics = () => {
     const current = creatorState.selectedLyricsTrack || window._pendingCreatorSong || null;
     openLyricPicker({
       track: current,
-      onPick: ({ lyrics, track }) => renderLyricsAttach(lyrics, track),
-      onManual: (track) => renderLyricsAttach('', track)
+      allowManual: false,
+      onPick: ({ lyrics, track }) => renderLyricsAttach(lyrics, track)
     });
   };
 
@@ -762,7 +762,8 @@ export function renderPostCreator(containerEl) {
             <button type="button" class="btn-attach" style="color:var(--danger);" onclick="window._creatorRemoveLyrics()">Remover ${ICONS.close}</button>
           </div>
         </div>
-        <textarea id="creator-lyrics" class="creator-lyrics-textarea" maxlength="${EXCERPT_MAX_CHARS}" placeholder="Escreva o trecho da letra (até ${EXCERPT_MAX_LINES} linhas)" oninput="window._creatorLyricsChanged()">${esc(lyrics)}</textarea>
+        <blockquote class="creator-lyrics-readonly">${esc(lyrics)}</blockquote>
+        <input type="hidden" id="creator-lyrics" value="${esc(lyrics)}">
         <div id="creator-lyrics-song-row" class="creator-lyrics-song">
           <div id="creator-lyrics-song-info" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;">
             ${track ? `
@@ -775,14 +776,10 @@ export function renderPostCreator(containerEl) {
               <div id="creator-lyrics-preview-title" style="font-size:var(--fs-detail);color:var(--text-2);">Nenhuma música vinculada</div>
             `}
           </div>
-          <button type="button" class="doodle-btn doodle-btn-secondary doodle-btn-sm" style="flex-shrink:0;display:flex;align-items:center;gap:6px;" onclick="window._openSearchForLyrics()">
-            ${ICONS.search} ${track ? 'Trocar' : 'Vincular música'}
-          </button>
         </div>
         <input type="hidden" id="creator-lyrics-song" value="${esc(creatorState.lyricsSong)}">
         <input type="hidden" id="creator-lyrics-art" value="${esc(creatorState.lyricsArt)}">
       </div>`;
-    if (!lyrics) setTimeout(() => document.getElementById('creator-lyrics')?.focus(), 0);
   }
 
   window._setCreatorLyricsSong = (track) => {
