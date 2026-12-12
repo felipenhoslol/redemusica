@@ -140,7 +140,9 @@ function renderWrappedAdmin() {
 
   el.innerHTML = `
     <div class="admin-toolbar" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
-      <div style="font-size:var(--fs-detail);color:var(--text-2);">Publique uma edição para exibir o aviso do <strong>Wrapped Sem Nome</strong> no topo do feed para todos.</div>
+      <div style="font-size:var(--fs-detail);color:var(--text-2);">
+        Publicar uma edição libera o <strong>Wrapped Sem Nome</strong> no topo do feed <strong>junto com os Títulos (badges #1 e conquistas)</strong> para todos. Enquanto nenhuma edição estiver no ar, as badges ficam ocultas.
+      </div>
       <button type="button" class="doodle-btn doodle-btn-primary doodle-btn-sm" data-action="wrapped-preview-now">Ver minha prévia agora</button>
     </div>
 
@@ -169,7 +171,7 @@ function renderWrappedAdmin() {
       </label>
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
         <input type="checkbox" name="is_active" value="1" ${active ? 'checked' : ''}>
-        <span>Publicar agora (mostrar aviso no topo do site para todos)</span>
+        <span>Publicar agora (libera o Wrapped + Títulos/Badges para todos no site)</span>
       </label>
       <div class="form-error" data-error hidden></div>
       <div class="admin-form-actions">
@@ -185,7 +187,7 @@ function renderWrappedAdmin() {
               <strong>${esc(w.title)}</strong>
               <span class="admin-meta"> · ${esc(w.id)} · ${esc(WRAPPED_PERIOD_LABEL[w.period] || w.period)}</span>
             </div>
-            <span class="admin-pill${w.is_active ? ' active' : ''}">${w.is_active ? 'No ar' : 'Rascunho'}</span>
+            <span class="admin-pill${w.is_active ? ' active' : ''}">${w.is_active ? 'No ar · Badges ativas' : 'Rascunho'}</span>
           </div>
           ${w.subtitle ? `<p class="admin-meta" style="margin:4px 0 8px;">${esc(w.subtitle)}</p>` : ''}
           <div class="admin-card-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">

@@ -12,7 +12,8 @@ import {
   extractSonglessRuns,
   titleIcon,
   ACHIEVEMENT_TITLES,
-  getClosestAchievement
+  getClosestAchievement,
+  setTitlesEnabled
 } from './titles.js';
 import { openShareSheet } from './shareSheet.js';
 import { publicOrigin } from './appPromo.js';
@@ -588,9 +589,18 @@ function buildLiveWrappedData(edition) {
 // ──────────────────────────────────────────
 
 export async function getActiveWrappedEdition(force = false) {
-  if (!force && cachedActiveEdition !== undefined) return cachedActiveEdition;
-  if (!sb.isSupabaseConfigured()) { cachedActiveEdition = null; return null; }
+  if (!force && cachedActiveEdition !== undefined) {
+    setTitlesEnabled(Boolean(cachedActiveEdition?.is_active));
+    return cachedActiveEdition;
+  }
+  if (!sb.isSupabaseConfigured()) {
+    cachedActiveEdition = null;
+    if (setTitlesEnabled(false)) window._refreshTitlesUI?.();
+    return null;
+  }
   cachedActiveEdition = (await sb.fetchActiveWrappedEdition()) || null;
+  const changed = setTitlesEnabled(Boolean(cachedActiveEdition?.is_active));
+  if (changed) window._refreshTitlesUI?.();
   return cachedActiveEdition;
 }
 
@@ -644,9 +654,13 @@ export async function mountWrappedBanner(host, { force = false } = {}) {
   };
 }
 
-export function refreshWrappedBanner(force = true) {
+export async function refreshWrappedBanner(force = true) {
   const host = document.getElementById('wrapped-banner-host');
-  if (host) mountWrappedBanner(host, { force });
+  if (host) {
+    await mountWrappedBanner(host, { force });
+  } else {
+    await getActiveWrappedEdition(force);
+  }
 }
 
 // ──────────────────────────────────────────

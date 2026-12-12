@@ -32,7 +32,7 @@ import { flip, popIcon, rollNumber, swapContent, setPopover, growFrom, springScr
 import { maybeShowOnboarding } from './onboarding.js';
 import { bindFeedPullToRefresh } from './pullRefresh.js';
 import { openShareSheet } from './shareSheet.js';
-import { mountWrappedBanner } from './wrapped.js';
+import { mountWrappedBanner, getActiveWrappedEdition } from './wrapped.js';
 import { screenKey, saveScroll, restoreScroll, ANCHOR } from './scrollMemory.js';
 import { needsBuild, isStale, enterPanel, hasFixedContent, profileUserSignature } from './keptTabs.js';
 import { withTransition, withReturn, transitioning, afterPending } from './viewTransition.js';
@@ -114,6 +114,7 @@ function startApp() {
   initVideoPlayers();
   warmAnimations();
   bindGlobalHandlers();
+  getActiveWrappedEdition().catch(() => {});
   renderNotifBadge();
   renderChatBadge();
 
@@ -1008,6 +1009,10 @@ function renderFeedTab() {
   mountWrappedBanner(document.getElementById('wrapped-banner-host'));
   renderMobileDailyLyric(document.getElementById('feed-daily-lyric-mobile'));
   window._refreshFeedAfterPost = () => flushNewPosts();
+  window._refreshTitlesUI = () => {
+    try { flushNewPosts(); } catch { /* ignore */ }
+    try { window._refreshProfile?.(); } catch { /* ignore */ }
+  };
 
   // Render creator
   const creatorWrap = document.getElementById('creator-wrap');

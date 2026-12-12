@@ -26,8 +26,18 @@ globalThis.Audio = globalThis.Audio || class {
   pause() { this.paused = true; }
 };
 
-const { computeTitleStandings, CROWN_TITLES, ACHIEVEMENT_TITLES } = await import('../js/titles.js');
+const { computeTitleStandings, CROWN_TITLES, ACHIEVEMENT_TITLES, areTitlesEnabled, setTitlesEnabled, crownBadgeHtml, profileTitlesHtml } = await import('../js/titles.js');
 const { computeUserWrappedStats } = await import('../js/wrapped.js');
+
+test('titles/badges stay hidden until Wrapped is published (areTitlesEnabled defaults to false)', () => {
+  assert.equal(areTitlesEnabled(), false);
+  assert.equal(crownBadgeHtml('u1'), '');
+  assert.equal(profileTitlesHtml('u1', true), '');
+  assert.equal(setTitlesEnabled(true), true);
+  assert.equal(areTitlesEnabled(), true);
+  assert.equal(setTitlesEnabled(false), true);
+  assert.equal(areTitlesEnabled(), false);
+});
 
 test('CROWN_TITLES keeps exact lowercase names and includes poeta, exigente, recordista, lenda do songless', () => {
   assert.deepEqual(

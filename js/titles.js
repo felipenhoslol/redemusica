@@ -383,6 +383,18 @@ export function computeTitleStandings(snap) {
 
 let cacheStandings = null;
 let cacheTs = 0;
+let titlesReleased = false; // stays hidden until an Admin publishes a Wrapped edition
+
+export function areTitlesEnabled() {
+  return titlesReleased;
+}
+
+export function setTitlesEnabled(enabled) {
+  const next = Boolean(enabled);
+  if (next === titlesReleased) return false;
+  titlesReleased = next;
+  return true;
+}
 
 export function getTitleStandings(force = false) {
   const now = Date.now();
@@ -412,8 +424,9 @@ export function getUserTitles(userId) {
   return st.byUser.get(userId) || { crowns: [], achievements: [], all: [], primaryCrown: null, equipped: null, metrics: null };
 }
 
-/** Discord-like compact inline tag next to author name in Feed (only for active #1 holders). */
+/** Discord-like compact inline tag next to author name in Feed (only for active #1 holders, once Wrapped is live). */
 export function crownBadgeHtml(userId) {
+  if (!titlesReleased) return '';
   const info = getUserTitles(userId);
   const crown = info.primaryCrown;
   if (!crown) return '';
@@ -421,10 +434,10 @@ export function crownBadgeHtml(userId) {
 }
 
 /**
- * Discord-style compact icon badge tray on Profile:
- * shows equipped/primary label cleanly + compact icon tray with hover tooltips & tap-to-inspect.
+ * Discord-style compact icon badge tray on Profile (hidden until Wrapped is published in Admin).
  */
 export function profileTitlesHtml(userId, isMe = false) {
+  if (!titlesReleased) return '';
   const info = getUserTitles(userId);
   if (!info.all.length && !isMe) return '';
 
