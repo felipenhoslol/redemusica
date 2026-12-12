@@ -325,15 +325,46 @@ export async function renderMobileDailyLyric(container, iso) {
       </div>`;
 
     const bar = container.querySelector('[data-toggle]');
+    let toggling = false;
     const toggle = () => {
-      mobileExpanded = !mobileExpanded;
+      if (toggling) return;
+      if (mobileExpanded) {
+        const body = container.querySelector('.m-daily-lyric-body');
+        if (body && !reducedMotion()) {
+          toggling = true;
+          const startH = body.offsetHeight;
+          body.style.overflow = 'hidden';
+          const out = body.animate([
+            { height: `${startH}px`, opacity: 1, transform: 'translate3d(0, 0, 0)' },
+            { height: '0px', opacity: 0, transform: 'translate3d(0, -6px, 0)' }
+          ], { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
+          const finish = () => {
+            toggling = false;
+            mobileExpanded = false;
+            paint();
+            hydrateTrackArtAndPlay(container, day, lyric);
+          };
+          out.onfinish = finish;
+          out.oncancel = finish;
+          return;
+        }
+        mobileExpanded = false;
+        paint();
+        hydrateTrackArtAndPlay(container, day, lyric);
+        return;
+      }
+      mobileExpanded = true;
       paint();
       const body = container.querySelector('.m-daily-lyric-body');
-      if (body && mobileExpanded && !reducedMotion()) {
-        animateSpring(body, [
-          { opacity: 0, transform: 'translate3d(0, -8px, 0) scale(0.98)' },
-          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
+      if (body && !reducedMotion()) {
+        const targetH = body.scrollHeight;
+        body.style.overflow = 'hidden';
+        const enter = animateSpring(body, [
+          { height: '0px', opacity: 0, transform: 'translate3d(0, -8px, 0)' },
+          { height: `${targetH}px`, opacity: 1, transform: 'translate3d(0, 0, 0)' }
         ], 'snappy');
+        if (enter) enter.onfinish = () => { body.style.overflow = ''; };
+        else body.style.overflow = '';
       }
       hydrateTrackArtAndPlay(container, day, lyric);
     };

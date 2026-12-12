@@ -618,7 +618,22 @@ export function renderPostCreator(containerEl) {
       </div>
     </div>`;
 
-  attachMentionAutocomplete(containerEl.querySelector('#creator-text'));
+  const creatorTextEl = containerEl.querySelector('#creator-text');
+  attachMentionAutocomplete(creatorTextEl);
+  // Colar mídia (imagem/screenshot ou vídeo) direto na barra de post (Ctrl+V / colar)
+  if (creatorTextEl && !creatorTextEl._pasteBound) {
+    creatorTextEl._pasteBound = true;
+    creatorTextEl.addEventListener('paste', (e) => {
+      const items = [...(e.clipboardData?.items || [])];
+      const files = items
+        .filter(it => it.kind === 'file' && (it.type.startsWith('image/') || it.type.startsWith('video/')))
+        .map(it => it.getAsFile())
+        .filter(Boolean);
+      if (!files.length) return;
+      e.preventDefault();
+      window._handlePostImageUpload?.({ target: { files } });
+    });
+  }
   window._pendingCreatorImages = [];
   window._pendingCreatorVideo = null;
   window._pendingCreatorVideoPromise = null;

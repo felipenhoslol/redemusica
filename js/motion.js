@@ -338,21 +338,24 @@ export function warmAnimations() {
     try {
       const probe = document.createElement('div');
       probe.setAttribute('aria-hidden', 'true');
-      probe.style.cssText = 'position:fixed;top:-20px;left:-20px;width:4px;height:4px;opacity:0.001;pointer-events:none;will-change:transform,opacity;';
+      probe.style.cssText = 'position:fixed;top:0;left:0;width:8px;height:8px;opacity:0.001;pointer-events:none;will-change:transform,opacity;z-index:-1;';
       document.body.appendChild(probe);
-      // Warm every shared spring curve so the browser parses linear() & initializes GPU layer
+      // Force initial style/layout flush so the GPU compositor layer is created before the first user tap
+      void probe.offsetHeight;
       const anims = Object.values(SPRINGS).map(s =>
         probe.animate(
-          [{ opacity: 0.001, transform: 'translate3d(0, 0, 0) scale(0.98)' }, { opacity: 0.002, transform: 'translate3d(1px, 0, 0) scale(1)' }],
-          { duration: 16, easing: s.easing }
+          [{ opacity: 0.001, transform: 'translate3d(0, 0, 0) scale(0.98)' }, { opacity: 0.002, transform: 'translate3d(2px, 0, 0) scale(1)' }],
+          { duration: 32, easing: s.easing }
         )
       );
-      setTimeout(() => {
-        anims.forEach(a => { try { a.cancel(); } catch { /* ignore */ } });
-        probe.remove();
-      }, 60);
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          anims.forEach(a => { try { a.cancel(); } catch { /* ignore */ } });
+          probe.remove();
+        }, 80);
+      });
     } catch { /* ignore */ }
   };
-  if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 600 });
-  else setTimeout(run, 120);
+  // Run immediately on the next paint frame (don't defer to idle where first taps can beat it)
+  requestAnimationFrame(run);
 }

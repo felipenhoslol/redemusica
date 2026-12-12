@@ -1210,29 +1210,43 @@
   gap: 12px;
 }
 
-.chat-attached-song .vinyl-stage {
+.chat-attached-song .featured-vinyl-stage {
+  width: 68px;
+  height: 46px;
   flex-shrink: 0;
-  margin-right: 6px;
 }
 
-.chat-attached-song .chat-song-cover {
-  width: 44px;
-  height: 44px;
+.chat-attached-song .featured-album-sleeve {
+  width: 46px;
+  height: 46px;
   border-radius: 7px;
+  overflow: hidden;
+}
+
+.chat-attached-song .featured-sleeve-art,
+.chat-attached-song .chat-song-cover {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
   object-fit: cover;
   display: block;
 }
 
+.chat-attached-song .featured-vinyl-disk {
+  width: 42px;
+  height: 42px;
+  left: 22px;
+  top: 2px;
+}
+
 .chat-attached-song .chat-song-cover-fallback {
+  width: 46px;
+  height: 46px;
+  border-radius: 7px;
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--accent) 16%, var(--surface));
   color: var(--accent);
-}
-
-.chat-attached-song .vinyl-disc {
-  width: 40px;
-  height: 40px;
 }
 
 .dm-bubble.sent .chat-attached-song {

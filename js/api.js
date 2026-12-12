@@ -251,7 +251,7 @@ export async function lookupArtistSongs(artistId, artistName = '', limit = 120) 
 
 /** Album info plus its tracklist, in order. */
 export async function lookupAlbum(albumId) {
-  const data = await fetchItunesUrl(`https://itunes.apple.com/lookup?id=${encodeURIComponent(albumId)}&entity=song&country=BR`);
+  const data = await fetchItunesUrl(`https://itunes.apple.com/lookup?id=${encodeURIComponent(albumId)}&entity=song&limit=200&country=BR`);
   const results = data?.results || [];
   const info = results.find(r => r.wrapperType === 'collection');
   return {

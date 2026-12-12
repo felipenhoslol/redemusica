@@ -37,8 +37,8 @@ export function bindFeedPullToRefresh(feedTab, onRefresh) {
     indicator.classList.toggle('is-armed', p >= 1);
     indicator.classList.toggle('is-spinning', spinning);
     const svg = indicator.querySelector('svg');
-    if (svg && !spinning) {
-      svg.style.transform = `rotate(${Math.round(p * 220)}deg)`;
+    if (svg) {
+      svg.style.transform = spinning ? '' : `rotate(${Math.round(p * 260)}deg)`;
     }
   };
 
