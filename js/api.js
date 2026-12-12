@@ -179,9 +179,21 @@ function toAlbum(r) {
 export async function searchAlbums(query, limit = 24) {
   if (!query?.trim()) return [];
   const cleanQuery = query.trim();
-  const data = await fetchItunesData(cleanQuery, Math.min(Math.max(limit * 2, 40), 200), 'album');
-  const albums = (data?.results || []).filter(r => r.collectionId).map(toAlbum);
-  return rankAlbums(albums, cleanQuery).slice(0, limit);
+  const [directData, songAlbums] = await Promise.all([
+    fetchItunesData(cleanQuery, Math.min(Math.max(limit * 2, 40), 200), 'album'),
+    searchAlbumsBySongs(cleanQuery, 40).catch(() => [])
+  ]);
+  const seen = new Set();
+  const merged = [];
+  for (const al of [
+    ...((directData?.results || []).filter(r => r.collectionId).map(toAlbum)),
+    ...songAlbums
+  ]) {
+    if (!al?.id || seen.has(al.id)) continue;
+    seen.add(al.id);
+    merged.push(al);
+  }
+  return rankAlbums(merged, cleanQuery).slice(0, limit);
 }
 
 /** Albums of the songs that match: iTunes' album search misses some (Pink Floyd's The Dark Side of the Moon, small artists' records). */

@@ -319,7 +319,7 @@ async function renderAll(q, mySeq) {
     searchArtists(q, 8).then(r => fill('artistas', 'Artistas', `<div class="search-artist-row">${r.slice(0, 8).map(artistCard).join('')}</div>`, r.length)).catch(() => fill('artistas', '', '', 0)),
     findPosts(q, 3).then(r => fill('posts', 'Posts', postsList(r.slice(0, 3)), r.length)),
     searchAlbums(q, 24).then(r => {
-      const { albums, singles } = organizeAlbums(r);
+      const { albums, singles } = organizeAlbums(r, { sortByYear: false });
       const list = [...albums, ...singles]; // full albums before singles and EPs
       fill('albuns', 'Álbuns', `<div class="search-album-grid">${list.slice(0, 6).map(albumCard).join('')}</div>`, list.length);
     }).catch(() => fill('albuns', '', '', 0))
@@ -349,7 +349,7 @@ async function renderTab(q, tab, mySeq) {
       const r = await searchArtists(q, 30);
       paint(r.length ? `<div class="search-artist-grid">${r.map(artistCard).join('')}</div>` : emptyResults(), mySeq);
     } else if (tab === 'albuns') {
-      const { albums, singles } = organizeAlbums(await searchAlbums(q, 48));
+      const { albums, singles } = organizeAlbums(await searchAlbums(q, 48), { sortByYear: false });
       paint(albums.length || singles.length ? albumSections(albums, singles) : emptyResults(), mySeq);
     } else if (tab === 'playlists') {
       const r = findPlaylists(q);

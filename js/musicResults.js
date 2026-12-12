@@ -107,13 +107,23 @@ export function rankTracks(tracks, query) {
     return s;
   };
 
-  return tracks
-    .map((t, idx) => ({ t, s: score(t, idx) }))
-    .sort((a, b) => b.s - a.s)
-    .map(x => x.t);
+  const scored = tracks.map((t, idx) => {
+    const title = normalize(t.title);
+    const baseTitle = stripParens(t.title);
+    const artist = normalize(t.artist);
+    const album = normalize(t.album);
+    let hits = 0;
+    for (const w of words) {
+      if (title.includes(w) || artist.includes(w) || album.includes(w)) hits++;
+    }
+    return { t, s: score(t, idx), hits };
+  });
+  const hasRealHits = scored.some(x => x.hits > 0);
+  const filtered = hasRealHits ? scored.filter(x => x.hits > 0) : scored;
+  return filtered.sort((a, b) => b.s - a.s).map(x => x.t);
 }
 
-/** Rank iTunes albums by real relevance to the query (exact album/artist first, penalizing karaoke/tribute noise). */
+/** Rank iTunes albums by real relevance to the query (exact album/artist first, dropping unrelated noise). */
 export function rankAlbums(albums, query) {
   const q = normalize(query);
   if (!q || albums.length <= 1) return albums;
@@ -127,7 +137,7 @@ export function rankAlbums(albums, query) {
     let s = 0;
 
     if (baseTitle === q || title === q) s += 130;
-    else if (`${baseTitle} ${artist}` === q || `${artist} ${baseTitle}` === q) s += 145;
+    else if (`${baseTitle} ${artist}` === q || `${artist} ${baseTitle}` === q) s += 155;
     else if (baseTitle.startsWith(q) || title.startsWith(q)) s += 80;
     else if (qSq.length > 2 && squash(baseTitle) === qSq) s += 75;
 
@@ -144,21 +154,29 @@ export function rankAlbums(albums, query) {
         if (inTitle) titleHits++;
         if (inArtist) artistHits++;
       }
-      s += (matched / words.length) * 60;
-      if (matched === words.length) s += 35;
-      if (titleHits > 0 && artistHits > 0) s += 28;
+      s += (matched / words.length) * 65;
+      if (matched === words.length) s += 45;
+      if (titleHits > 0 && artistHits > 0) s += 35;
     }
 
     if (al.kind === 'album') s += 8;
     if (isJunkMatch(al.title, query) || isJunkMatch(al.artist, query)) s -= 95;
-    s -= idx * 0.5;
+    s -= idx * 0.4;
     return s;
   };
 
-  return albums
-    .map((al, idx) => ({ al, s: score(al, idx) }))
-    .sort((a, b) => b.s - a.s)
-    .map(x => x.al);
+  const scored = albums.map((al, idx) => {
+    const title = normalize(al.title);
+    const artist = normalize(al.artist);
+    let hits = 0;
+    for (const w of words) {
+      if (title.includes(w) || artist.includes(w)) hits++;
+    }
+    return { al, s: score(al, idx), hits };
+  });
+  const hasRealHits = scored.some(x => x.hits > 0);
+  const filtered = hasRealHits ? scored.filter(x => x.hits > 0) : scored;
+  return filtered.sort((a, b) => b.s - a.s).map(x => x.al);
 }
 
 /** iTunes marks singles and EPs only in the title: "Name - Single", "Name - EP". */
@@ -169,11 +187,13 @@ export function albumKind(rawTitle) {
 
 export const cleanAlbumTitle = (rawTitle) => String(rawTitle || '').replace(/ - (single|ep)$/i, '');
 
-/** Albums first and singles/EPs apart, each without repeats (explicit/clean editions) and newest first. */
-export function organizeAlbums(albums) {
+/** Albums first and singles/EPs apart, each without repeats. Pass { sortByYear: false } to preserve relevance order. */
+export function organizeAlbums(albums, { sortByYear = true } = {}) {
   const byYear = (a, b) => (Number(b.year) || 0) - (Number(a.year) || 0);
+  const full = dedupe(albums.filter(a => a.kind === 'album'), keyOf);
+  const eps = dedupe(albums.filter(a => a.kind !== 'album'), keyOf);
   return {
-    albums: dedupe(albums.filter(a => a.kind === 'album'), keyOf).sort(byYear),
-    singles: dedupe(albums.filter(a => a.kind !== 'album'), keyOf).sort(byYear)
+    albums: sortByYear ? full.sort(byYear) : full,
+    singles: sortByYear ? eps.sort(byYear) : eps
   };
 }
