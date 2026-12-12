@@ -45,7 +45,7 @@ export function bindSwipeTabs(el, { tabs, current, onSwitch }) {
 
   el.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (document.body.classList.contains('vw-dragging')) return;
+    if (typeof document !== 'undefined' && document.body?.classList?.contains('vw-dragging')) return;
     if (e.target.closest('input, textarea, select, [contenteditable="true"], .progress-track, input[type="range"], .vinyl-wall-grid.is-edit-mode, .vw-card.is-dragging')) return;
     // A carousel inside the panel that can scroll sideways keeps the drag for itself
     const sc = horizontalScroller(e.target);

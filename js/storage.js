@@ -269,7 +269,7 @@ export const PROFILE_EXTRA_KEYS = [
   'instagram', 'twitter', 'lastfm', 'socials', 'featuredSong', 'songShowcase', 'vinylWall', 'speedQuizStats', 'songlessStats', 'pinnedPostId', 'bioFont',
   'topArtist', 'topArtistsMonth', 'topTracksMonth', 'musicService', 'spotifyUsername', 'spotifyConnected',
   'musicPeriod', 'musicPeriodLabel', 'musicProfileUrl', 'musicSyncedAt', 'challengeAnswers', 'easterEgg2016',
-  'notifReadAt', 'notifReadIds'
+  'notifReadAt', 'notifReadIds', 'equippedTitle'
 ];
 
 /**
@@ -1449,6 +1449,35 @@ export function cleanVideo(raw) {
   return { url: url.slice(0, 1200), ...(poster ? { poster } : {}), ...(width > 0 && height > 0 ? { width, height } : {}), ...(duration > 0 ? { duration } : {}) };
 }
 
+export function cleanWrappedPost(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const editionId = String(raw.editionId || '').trim().slice(0, 60);
+  const title = String(raw.title || 'Wrapped sem nome').trim().slice(0, 80);
+  if (!editionId && !title) return null;
+  return {
+    editionId,
+    title,
+    periodLabel: String(raw.periodLabel || '').trim().slice(0, 48),
+    posts: Math.max(0, Math.min(99999, Number(raw.posts) || 0)),
+    songsPosted: Math.max(0, Math.min(99999, Number(raw.songsPosted) || 0)),
+    challengesTotal: Math.max(0, Math.min(99999, Number(raw.challengesTotal) || 0)),
+    rankingsCount: Math.max(0, Math.min(99999, Number(raw.rankingsCount) || 0)),
+    likes: Math.max(0, Math.min(999999, Number(raw.likes) || 0)),
+    followers: Math.max(0, Math.min(999999, Number(raw.followers) || 0)),
+    topArtist: String(raw.topArtist || '').trim().slice(0, 80),
+    topArtistCount: Math.max(0, Math.min(99999, Number(raw.topArtistCount) || 0)),
+    topSong: String(raw.topSong || '').trim().slice(0, 100),
+    topSongArt: typeof raw.topSongArt === 'string' && /^https:\/\//.test(raw.topSongArt) ? raw.topSongArt.slice(0, 1000) : '',
+    persona: String(raw.persona || '').trim().slice(0, 60),
+    challenge30: Math.max(0, Math.min(30, Number(raw.challenge30) || 0)),
+    quizBest: String(raw.quizBest || '').trim().slice(0, 40),
+    songlessBest: String(raw.songlessBest || '').trim().slice(0, 40),
+    topMatchName: String(raw.topMatchName || '').trim().slice(0, 60),
+    topMatchPct: Math.max(0, Math.min(100, Number(raw.topMatchPct) || 0)),
+    titles: Array.isArray(raw.titles) ? raw.titles.map(x => String(x || '').trim().slice(0, 40)).filter(Boolean).slice(0, 6) : [],
+  };
+}
+
 export function createPost(postData) {
   const posts = JSON.parse(lsGet(STORAGE_KEYS.POSTS)) || [];
   const activeUser = getActiveUser();
@@ -1469,6 +1498,7 @@ export function createPost(postData) {
     ranking: postData.ranking ? snapshotRanking(postData.ranking) : null,
     speedQuiz: cleanSpeedQuizPost(postData.speedQuiz),
     songless: cleanSonglessPost(postData.songless),
+    wrapped: cleanWrappedPost(postData.wrapped),
     votes: {},
     imageUrl: postData.imageUrl || (postData.images || [])[0] || '',
     images: (postData.images || []).slice(0, 4),

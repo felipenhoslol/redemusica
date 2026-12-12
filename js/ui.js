@@ -920,7 +920,7 @@ export function renderCompareView(container) {
       const head = container.querySelector('.compare-battle-header');
       if (head) animateSpring(head, [{ opacity: 0.5, transform: 'translate3d(0, 8px, 0) scale(0.985)' }, { opacity: 1, transform: 'none' }], 'snappy');
       const bar = container.querySelector('.compare-affinity-bar i');
-      if (bar) animateSpring(bar, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], 'smooth', { delay: 60 });
+      if (bar) animateSpring(bar, [{ clipPath: 'inset(0 100% 0 0 round 999px)' }, { clipPath: 'inset(0 0% 0 0 round 999px)' }], 'smooth', { delay: 60 });
     }
     const list = container.querySelector('.compare-battle-list');
     if (list && dir) {

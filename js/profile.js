@@ -14,6 +14,7 @@ import { bindSwipeTabs } from './swipeTabs.js';
 import { growFrom, stagger, animateSpring, reducedMotion, swapPanels, transitionExit } from './motion.js';
 import { BIO_FONTS, bioFont, bioFontStyle } from './bioFonts.js';
 import { adminBadge } from './badges.js';
+import { profileTitlesHtml } from './titles.js';
 import { vinylStage, playAttr, playIcon, playClass } from './audio.js';
 
 // ──────────────────────────────────────────
@@ -1013,6 +1014,7 @@ export function renderProfileView(container, targetUserId, subTab = 'mural') {
             </div>
           </div>
           ${isMe ? '' : matchLineHtml(user)}
+          ${profileTitlesHtml(user.id, isMe)}
           ${user.bio ? `<div class="profile-bio" style="${bioFontStyle(user.bioFont)}">${esc(user.bio)}</div>` : ''}
           ${buildSocialsHtml(user, isMe)}
         </div>

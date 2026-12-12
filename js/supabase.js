@@ -402,3 +402,71 @@ export async function adminSetUserPassword(userId, password) {
     throw err;
   }
 }
+
+// ──────────────────────────────────────────
+// WRAPPED SEM NOME (admin-controlled editions)
+// ──────────────────────────────────────────
+
+export async function fetchActiveWrappedEdition() {
+  try {
+    return await run(
+      getSupabase()
+        .from('wrapped_editions')
+        .select('id, title, subtitle, period, is_active, published_at')
+        .eq('is_active', true)
+        .order('published_at', { ascending: false, nullsFirst: false })
+        .limit(1)
+        .maybeSingle()
+    );
+  } catch {
+    return null;
+  }
+}
+
+export async function adminListWrappedEditions() {
+  try {
+    return await run(
+      getSupabase()
+        .from('wrapped_editions')
+        .select('id, title, subtitle, period, is_active, published_at, created_at')
+        .order('created_at', { ascending: false })
+        .limit(40)
+    );
+  } catch (err) {
+    if (err.code === 'setup') throw new AppError('setup', 'Rode supabase/023_wrapped_editions.sql no SQL Editor do Supabase para gerenciar edições do Wrapped.');
+    throw err;
+  }
+}
+
+export async function adminSaveWrappedEdition({ id, title, subtitle = '', period = 'year', is_active = false }) {
+  const cleanId = String(id || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
+  if (!cleanId) throw new AppError('validation', 'Informe um identificador para a edição.');
+  if (is_active) {
+    await run(getSupabase().from('wrapped_editions').update({ is_active: false }).neq('id', cleanId));
+  }
+  const row = {
+    id: cleanId,
+    title: String(title || 'Wrapped sem nome').trim().slice(0, 80),
+    subtitle: String(subtitle || '').trim().slice(0, 140),
+    period: ['year', 'all', 'month', '30d'].includes(period) ? period : 'year',
+    is_active: Boolean(is_active),
+    published_at: is_active ? new Date().toISOString() : null
+  };
+  return run(getSupabase().from('wrapped_editions').upsert(row, { onConflict: 'id' }));
+}
+
+export async function adminSetWrappedActive(id, active) {
+  if (active) {
+    await run(getSupabase().from('wrapped_editions').update({ is_active: false }).neq('id', id));
+  }
+  return run(
+    getSupabase()
+      .from('wrapped_editions')
+      .update({ is_active: Boolean(active), ...(active ? { published_at: new Date().toISOString() } : {}) })
+      .eq('id', id)
+  );
+}
+
+export async function adminDeleteWrappedEdition(id) {
+  return run(getSupabase().from('wrapped_editions').delete().eq('id', id));
+}

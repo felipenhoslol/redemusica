@@ -17,6 +17,7 @@ import { formatStepSec } from './songlessCore.js';
 import { renderVideoPlayerHtml, prepareVideoFile, formatVideoTime } from './videoPlayer.js';
 import { auth } from './auth.js';
 import { adminBadge } from './badges.js';
+import { crownBadgeHtml } from './titles.js';
 import { linkMentions, attachMentionAutocomplete } from './mentions.js';
 import { downloadBlob } from './storyImage.js';
 import { openLyricPicker, EXCERPT_MAX_LINES, EXCERPT_MAX_CHARS } from './lyricPicker.js';
@@ -24,6 +25,36 @@ import { openLyricPicker, EXCERPT_MAX_LINES, EXCERPT_MAX_CHARS } from './lyricPi
 // ──────────────────────────────────────────
 // RENDER HELPERS
 // ──────────────────────────────────────────
+
+function wrappedPostHtml(post) {
+  const w = post.wrapped;
+  if (!w) return '';
+  const art = safeUrl(w.topSongArt || '');
+  const metaParts = [
+    `${Number(w.posts) || 0} posts`,
+  ];
+  if (Number(w.songsPosted) > 0) metaParts.push(`${w.songsPosted} músicas`);
+  if (Number(w.challengesTotal) > 0) metaParts.push(`${w.challengesTotal} desafios`);
+  if (Number(w.rankingsCount) > 0) metaParts.push(`${w.rankingsCount} rankings`);
+  if (metaParts.length < 3) metaParts.push(`${Number(w.likes) || 0} curtidas`);
+  const headline = w.topArtist
+    ? `${w.topArtist}${Number(w.topArtistCount) > 1 ? ` · ${w.topArtistCount}×` : ''}`
+    : (w.topSong || w.persona || 'resumo da rede');
+  return `
+    <div class="post-wrapped" onclick="event.stopPropagation();window._openWrapped?.()">
+      ${art ? `<img class="pw-cover" src="${art}" alt="">` : `<span class="pw-cover pw-cover-empty">${ICONS.disc}</span>`}
+      <div class="pw-body">
+        <div class="pw-kicker">${esc(w.title || 'wrapped sem nome')}${w.persona ? ` · ${esc(w.persona)}` : ''}</div>
+        <div class="pw-main">${esc(headline)}</div>
+        <div class="pw-meta">${esc(metaParts.join(' · '))}</div>
+        ${Array.isArray(w.titles) && w.titles.length ? `
+          <div class="pw-tags">
+            ${w.titles.slice(0, 3).map(t => `<span>${esc(t)}</span>`).join('')}
+          </div>` : ''}
+      </div>
+      <span class="pw-arrow" aria-hidden="true">${ICONS.chevronRight}</span>
+    </div>`;
+}
 
 // Letra em destaque: um único formato de citação (estilos em css/rabisco.css)
 function renderLyricsCard(post) {
@@ -488,7 +519,7 @@ export function renderPostCard(post, options = {}) {
         <div class="post-author" onclick="window._goToProfile('${post.authorId}')">
           <div class="post-author-avatar">${authorAvatarHtml}</div>
           <div>
-            <div class="post-author-name">${esc(author.name)}${adminBadge(post.authorId)}</div>
+            <div class="post-author-name">${esc(author.name)}${adminBadge(post.authorId)}${crownBadgeHtml(post.authorId)}</div>
             <div class="post-author-handle">${esc(author.handle || '')}</div>
           </div>
         </div>
@@ -527,6 +558,7 @@ export function renderPostCard(post, options = {}) {
       ${rankingPostHtml(post)}
       ${speedQuizPostHtml(post)}
       ${songlessPostHtml(post)}
+      ${wrappedPostHtml(post)}
       ${playlistHtml}
       ${linkHtml}
 
@@ -2023,7 +2055,7 @@ function fillPostView(root, post, opts) {
 // Phone: tapping anywhere on a post opens it on its own screen, like on X;
 // links, buttons, pictures, songs, polls and comments keep doing their own thing, and selecting text doesn't open it
 export const POST_TAP_IGNORE = 'a, button, input, textarea, label, img, video, [onclick], [role="button"], .mention-link, '
-  + '.post-attached-song, .post-attached-playlist, .post-poll, .post-ranking, .post-speed-quiz, .rm-video-player, .post-comments-section, .rich-link-card';
+  + '.post-attached-song, .post-attached-playlist, .post-poll, .post-ranking, .post-speed-quiz, .post-wrapped, .rm-video-player, .post-comments-section, .rich-link-card';
 window._openRankingView = async (postId) => {
   const ranking = await Promise.resolve(Storage.getPostById(postId) || fetchPostById(postId)).then(p => p?.ranking, () => null);
   if (ranking) openRankingView(ranking);

@@ -32,6 +32,7 @@ import { flip, popIcon, rollNumber, swapContent, setPopover, growFrom, springScr
 import { maybeShowOnboarding } from './onboarding.js';
 import { bindFeedPullToRefresh } from './pullRefresh.js';
 import { openShareSheet } from './shareSheet.js';
+import { mountWrappedBanner } from './wrapped.js';
 import { screenKey, saveScroll, restoreScroll, ANCHOR } from './scrollMemory.js';
 import { needsBuild, isStale, enterPanel, hasFixedContent, profileUserSignature } from './keptTabs.js';
 import { withTransition, withReturn, transitioning, afterPending } from './viewTransition.js';
@@ -990,6 +991,9 @@ function renderFeedTab() {
       </div>
       </div>
 
+      <!-- Aviso do Wrapped Sem Nome (quando publicado no Admin) -->
+      <div id="wrapped-banner-host" class="wrapped-banner-host" hidden></div>
+
       <!-- Letra do dia compacta no mobile/tablet (onde a sidebar direita fica oculta) -->
       <div class="feed-daily-lyric-mobile" id="feed-daily-lyric-mobile"></div>
 
@@ -1001,7 +1005,9 @@ function renderFeedTab() {
     </div>`;
 
   mountTabIndicator(tab.querySelector('.feed-filter-bar'), { key: 'feed' });
+  mountWrappedBanner(document.getElementById('wrapped-banner-host'));
   renderMobileDailyLyric(document.getElementById('feed-daily-lyric-mobile'));
+  window._refreshFeedAfterPost = () => flushNewPosts();
 
   // Render creator
   const creatorWrap = document.getElementById('creator-wrap');

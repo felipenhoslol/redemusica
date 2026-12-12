@@ -7,6 +7,7 @@ import * as Storage from './storage.js';
 import { pullNow, refreshProfiles } from './sync.js';
 import { showToast } from './profile.js';
 import { toISODate, validateExcerpt, clearLyricCache, refreshDailyLyricWidgets, MAX_EXCERPT_CHARS } from './dailyLyric.js';
+import { openWrappedStories, refreshWrappedBanner } from './wrapped.js';
 import { mountTabIndicator, tabDirection, animatePanel } from './tabs.js';
 
 const STATUS_LABEL = { novo: 'Novo', lido: 'Lido', resolvido: 'Resolvido' };
@@ -18,6 +19,8 @@ const state = {
   feedbackFilter: { status: 'todos', category: 'todas' },
   lyrics: [],
   editingLyric: null,
+  wrapped: [],
+  editingWrapped: null,
   profiles: [],
   admins: [],
   userQuery: '',
@@ -54,6 +57,7 @@ function renderShell() {
   const tabs = [
     ['feedback', 'Feedback'],
     ['lyrics', 'Letras do dia'],
+    ['wrapped', 'Wrapped'],
     ['users', 'Usuários']
   ];
   root.innerHTML = `
@@ -72,7 +76,7 @@ function renderShell() {
   mountTabIndicator(root.querySelector('.admin-tabs'), { key: 'admin' });
 }
 
-const SECTION_ORDER = ['feedback', 'lyrics', 'users'];
+const SECTION_ORDER = ['feedback', 'lyrics', 'wrapped', 'users'];
 
 async function loadSection(section) {
   if (!SECTION_ORDER.includes(section)) section = 'feedback';
@@ -88,6 +92,14 @@ async function loadSection(section) {
     } else if (section === 'lyrics') {
       state.lyrics = await sb.adminListLyrics();
       renderLyrics();
+    } else if (section === 'wrapped') {
+      try {
+        state.wrapped = await sb.adminListWrappedEditions();
+      } catch (err) {
+        state.wrapped = [];
+        state.wrappedError = err.message;
+      }
+      renderWrappedAdmin();
     } else {
       [state.profiles, state.admins] = await Promise.all([sb.adminListProfiles(), sb.adminListAdmins()]);
       renderUsers();
@@ -96,6 +108,94 @@ async function loadSection(section) {
   } catch (err) {
     el.innerHTML = `<div class="admin-empty admin-error">Não foi possível carregar: ${esc(err.message)}</div>`;
   }
+}
+
+// ──────────────────────────────────────────
+// WRAPPED SEM NOME (ADMIN CONTROL)
+// ──────────────────────────────────────────
+
+const WRAPPED_PERIOD_LABEL = {
+  year: 'Ano todo (padrão)',
+  all: 'Todo o histórico',
+  month: 'Mês atual',
+  '30d': 'Últimos 30 dias',
+};
+
+function defaultWrappedSlug() {
+  return String(new Date().getFullYear());
+}
+
+function defaultWrappedTitle() {
+  return `wrapped sem nome · ${new Date().getFullYear()}`;
+}
+
+function renderWrappedAdmin() {
+  const el = root.querySelector('#admin-section');
+  const ed = state.editingWrapped;
+  const slug = ed?.id || defaultWrappedSlug();
+  const title = ed?.title || defaultWrappedTitle();
+  const subtitle = ed?.subtitle || 'tudo o que você ouviu e viveu neste ano';
+  const period = ed?.period || 'year';
+  const active = Boolean(ed?.is_active);
+
+  el.innerHTML = `
+    <div class="admin-toolbar" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+      <div style="font-size:var(--fs-detail);color:var(--text-2);">Publique uma edição para exibir o aviso do <strong>Wrapped Sem Nome</strong> no topo do feed para todos.</div>
+      <button type="button" class="doodle-btn doodle-btn-primary doodle-btn-sm" data-action="wrapped-preview-now">Ver minha prévia agora</button>
+    </div>
+
+    ${state.wrappedError ? `<div class="admin-empty admin-error" style="margin-bottom:12px;">${esc(state.wrappedError)}</div>` : ''}
+
+    <form class="admin-card admin-form" data-form="wrapped">
+      <div class="admin-card-head">
+        <strong>${ed ? 'Editar edição do Wrapped' : 'Nova edição do Wrapped Sem Nome'}</strong>
+        ${ed ? `<button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" data-action="wrapped-cancel">Cancelar</button>` : ''}
+      </div>
+      <div class="admin-form-grid">
+        <label>ID da edição (ex: ${new Date().getFullYear()})
+          <input class="doodle-input" name="id" required maxlength="50" value="${esc(slug)}" ${ed ? 'readonly' : ''}>
+        </label>
+        <label>Período contado
+          <select class="doodle-input" name="period">
+            ${Object.entries(WRAPPED_PERIOD_LABEL).map(([k, v]) => `<option value="${k}" ${period === k ? 'selected' : ''}>${v}</option>`).join('')}
+          </select>
+        </label>
+      </div>
+      <label>Título exibido no banner e nos cards
+        <input class="doodle-input" name="title" required maxlength="80" value="${esc(title)}">
+      </label>
+      <label>Subtítulo (opcional)
+        <input class="doodle-input" name="subtitle" maxlength="140" value="${esc(subtitle)}">
+      </label>
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+        <input type="checkbox" name="is_active" value="1" ${active ? 'checked' : ''}>
+        <span>Publicar agora (mostrar aviso no topo do site para todos)</span>
+      </label>
+      <div class="form-error" data-error hidden></div>
+      <div class="admin-form-actions">
+        <button type="submit" class="doodle-btn doodle-btn-primary doodle-btn-sm">${ed ? 'Salvar alterações' : 'Salvar edição'}</button>
+      </div>
+    </form>
+
+    <div class="admin-list" style="margin-top:12px;">
+      ${state.wrapped.length ? state.wrapped.map(w => `
+        <div class="admin-card">
+          <div class="admin-card-head">
+            <div>
+              <strong>${esc(w.title)}</strong>
+              <span class="admin-meta"> · ${esc(w.id)} · ${esc(WRAPPED_PERIOD_LABEL[w.period] || w.period)}</span>
+            </div>
+            <span class="admin-pill${w.is_active ? ' active' : ''}">${w.is_active ? 'No ar' : 'Rascunho'}</span>
+          </div>
+          ${w.subtitle ? `<p class="admin-meta" style="margin:4px 0 8px;">${esc(w.subtitle)}</p>` : ''}
+          <div class="admin-card-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <button type="button" class="doodle-btn ${w.is_active ? 'doodle-btn-secondary' : 'doodle-btn-primary'} doodle-btn-sm" data-action="wrapped-toggle" data-id="${esc(w.id)}" data-active="${w.is_active ? '0' : '1'}">${w.is_active ? 'Desativar aviso' : 'Publicar no topo'}</button>
+            <button type="button" class="doodle-btn doodle-btn-secondary doodle-btn-sm" data-action="wrapped-preview" data-id="${esc(w.id)}">Prévia</button>
+            <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" data-action="wrapped-edit" data-id="${esc(w.id)}">Editar</button>
+            <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" data-action="wrapped-delete" data-id="${esc(w.id)}" style="color:var(--danger);">Apagar</button>
+          </div>
+        </div>`).join('') : `<div class="admin-empty">Nenhuma edição criada ainda. Use o formulário acima ou clique em "Ver minha prévia agora".</div>`}
+    </div>`;
 }
 
 // ──────────────────────────────────────────
@@ -430,6 +530,53 @@ function bindEvents() {
         showToast('Excluído.');
       });
     }
+
+    if (action === 'wrapped-preview-now') {
+      openWrappedStories({
+        id: defaultWrappedSlug(),
+        title: defaultWrappedTitle(),
+        subtitle: 'tudo o que você ouviu e viveu neste ano',
+        period: 'year'
+      });
+      return;
+    }
+    if (action === 'wrapped-preview') {
+      const w = state.wrapped.find(x => x.id === btn.dataset.id);
+      if (w) openWrappedStories(w);
+      return;
+    }
+    if (action === 'wrapped-edit') {
+      state.editingWrapped = state.wrapped.find(x => x.id === btn.dataset.id) || null;
+      renderWrappedAdmin();
+      return;
+    }
+    if (action === 'wrapped-cancel') {
+      state.editingWrapped = null;
+      renderWrappedAdmin();
+      return;
+    }
+    if (action === 'wrapped-toggle') {
+      const id = btn.dataset.id;
+      const nextActive = btn.dataset.active === '1';
+      return withBusy(btn, async () => {
+        await sb.adminSetWrappedActive(id, nextActive);
+        state.wrapped = await sb.adminListWrappedEditions();
+        renderWrappedAdmin();
+        refreshWrappedBanner(true);
+        showToast(nextActive ? 'Wrapped publicado no topo do site!' : 'Aviso desativado.');
+      });
+    }
+    if (action === 'wrapped-delete') {
+      const id = btn.dataset.id;
+      if (!window.confirm(`Apagar a edição "${id}" do Wrapped?`)) return;
+      return withBusy(btn, async () => {
+        await sb.adminDeleteWrappedEdition(id);
+        state.wrapped = await sb.adminListWrappedEditions();
+        renderWrappedAdmin();
+        refreshWrappedBanner(true);
+        showToast('Edição apagada.');
+      });
+    }
   });
 
   tab.addEventListener('change', async (e) => {
@@ -523,6 +670,28 @@ function bindEvents() {
         await sb.adminSetUserPassword(form.dataset.id, password);
         form.reset();
         showToast('Senha alterada.');
+      });
+    }
+
+    if (form.dataset.form === 'wrapped') {
+      const id = (data.id || '').trim();
+      const title = (data.title || '').trim();
+      if (!id) return formError(form, 'Informe o ID da edição.');
+      if (!title) return formError(form, 'Informe o título da edição.');
+      return withBusy(submit, async () => {
+        state.wrappedError = '';
+        await sb.adminSaveWrappedEdition({
+          id,
+          title,
+          subtitle: (data.subtitle || '').trim(),
+          period: data.period || 'year',
+          is_active: data.is_active === '1'
+        });
+        state.editingWrapped = null;
+        state.wrapped = await sb.adminListWrappedEditions();
+        renderWrappedAdmin();
+        refreshWrappedBanner(true);
+        showToast('Edição do Wrapped salva!');
       });
     }
 

@@ -5,7 +5,7 @@ import * as Storage from './storage.js';
 import { cleanRanking } from './ranking.js';
 import { reviewFromRow, reviewNotifications } from './ratings.js';
 
-const POLL_MS = 45000;
+const POLL_MS = 120000; // 2 min (pull-to-refresh + tab focus keep the feed fresh while saving ~62% API logs)
 const PROFILE_FIELDS = 'id, name, handle, avatar_url';
 const FULL_PROFILE_FIELDS = `${PROFILE_FIELDS}, banner_url, bio, status, extras, updated_at`;
 
@@ -42,9 +42,13 @@ let messagesTimer = null;
 let messagesPulling = null;
 let lastMessagesSignature = '';
 const pendingMessages = new Set();
-const MESSAGES_POLL_MS = 8000;
-const PRESENCE_MS = 60000;
-const ONLINE_WINDOW_MS = 2.5 * 60000; // a missed heartbeat or two still counts as online
+const MESSAGES_POLL_CHAT_MS = 20000; // fallback while a chat is open (Realtime broadcast delivers messages instantly)
+const MESSAGES_POLL_IDLE_MS = 60000; // background check for unread badge when outside chat
+const PRESENCE_MS = 120000;
+const ONLINE_WINDOW_MS = 4.5 * 60000; // a missed heartbeat or two still counts as online
+const MIN_VISIBLE_REFETCH_MS = 15000; // avoid burst pulls on quick tab switches
+let lastMessagesPollAt = 0;
+let lastVisiblePullAt = 0;
 
 /** "agora", "há 5 min", "há 3 h", "há 2 d", or a date for older posts. */
 export function relativeTime(iso) {
@@ -158,6 +162,7 @@ export function toBody(post) {
     ranking: cleanRanking(post.ranking),
     speedQuiz: Storage.cleanSpeedQuizPost(post.speedQuiz),
     songless: Storage.cleanSonglessPost(post.songless),
+    wrapped: Storage.cleanWrappedPost(post.wrapped),
     video: Storage.cleanVideo(post.video)
   };
 }
@@ -190,6 +195,7 @@ export function fromRow(row) {
     ranking: cleanRanking(b.ranking),
     speedQuiz: Storage.cleanSpeedQuizPost(b.speedQuiz),
     songless: Storage.cleanSonglessPost(b.songless),
+    wrapped: Storage.cleanWrappedPost(b.wrapped),
     video: Storage.cleanVideo(b.video),
     votes: Object.fromEntries((row.post_votes || []).map(v => [v.user_id, v.option])),
     likes: (row.post_likes || []).map(l => l.user_id),
@@ -377,7 +383,14 @@ export async function markConversationRead(contactId) {
   } catch { /* next time */ }
 }
 
-const pollMessages = () => { if (document.visibilityState === 'visible') pullMessages(); };
+const pollMessages = () => {
+  if (document.visibilityState !== 'visible') return;
+  const minGap = liveContact ? MESSAGES_POLL_CHAT_MS : MESSAGES_POLL_IDLE_MS;
+  const now = Date.now();
+  if (now - lastMessagesPollAt < minGap - 500) return;
+  lastMessagesPollAt = now;
+  pullMessages();
+};
 
 // ─── notifications ──────────────────────────────────────────────────────────
 
@@ -704,11 +717,11 @@ export function pullNow() {
 const POST_FIELDS = `id, author_id, edited, created_at,
   text:body->>text, lyrics:body->>lyrics, lyricsSong:body->>lyricsSong, lyricsArt:body->>lyricsArt,
   tag:body->>tag, rating:body->rating, song:body->song, playlistId:body->>playlistId, poll:body->poll,
-  images:body->images, mentions:body->mentions, ranking:body->ranking, speedQuiz:body->speedQuiz, songless:body->songless, video:body->video, width:body->width, height:body->height,
+  images:body->images, mentions:body->mentions, ranking:body->ranking, speedQuiz:body->speedQuiz, songless:body->songless, wrapped:body->wrapped, video:body->video, width:body->width, height:body->height,
   plId:body->playlist->>id, plTitle:body->playlist->>title, plDescription:body->playlist->>description,
   plAuthorId:body->playlist->>authorId, plSongs:body->playlist->songs`;
 const COMMENT_FIELDS = `id, user_id, created_at, text:body->>text, song:body->song, gifUrl:body->>gifUrl, video:body->video, parentId:body->>parentId`;
-const LIGHT_KEYS = ['text', 'lyrics', 'lyricsSong', 'lyricsArt', 'tag', 'rating', 'song', 'playlistId', 'poll', 'images', 'mentions', 'ranking', 'speedQuiz', 'songless', 'video', 'width', 'height'];
+const LIGHT_KEYS = ['text', 'lyrics', 'lyricsSong', 'lyricsArt', 'tag', 'rating', 'song', 'playlistId', 'poll', 'images', 'mentions', 'ranking', 'speedQuiz', 'songless', 'wrapped', 'video', 'width', 'height'];
 
 async function fetchPostRows(db, refine) {
   for (;;) {
@@ -1261,8 +1274,18 @@ const hooks = {
 };
 
 const onVisible = () => {
-  if (document.visibilityState === 'visible') { heartbeat(); pullNow(); pullMessages(); }
-  else if (profileDirty) { clearTimeout(profileTimer); pushProfile(); }
+  if (document.visibilityState === 'visible') {
+    const now = Date.now();
+    if (now - lastVisiblePullAt < MIN_VISIBLE_REFETCH_MS) return;
+    lastVisiblePullAt = now;
+    lastMessagesPollAt = now;
+    heartbeat();
+    pullNow();
+    pullMessages();
+  } else if (profileDirty) {
+    clearTimeout(profileTimer);
+    pushProfile();
+  }
 };
 
 /**
@@ -1299,10 +1322,12 @@ export function startSync(userId, opts = {}) {
   pullFailures = 0;
   warnedPullFailure = false;
   Storage.setRemoteHooks(hooks);
+  lastMessagesPollAt = Date.now();
+  lastVisiblePullAt = Date.now();
   timer = setInterval(() => { if (document.visibilityState === 'visible') pullNow(); }, POLL_MS);
   presenceTimer = setInterval(heartbeat, PRESENCE_MS);
   heartbeat();
-  messagesTimer = setInterval(pollMessages, MESSAGES_POLL_MS);
+  messagesTimer = setInterval(pollMessages, MESSAGES_POLL_CHAT_MS);
   pullMessages();
   document.addEventListener('visibilitychange', onVisible);
   return pullNow();

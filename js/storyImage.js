@@ -26,6 +26,7 @@ export function storyPalette(get, theme = 'dark') {
 export function storyFilename(kind, title = '') {
   if (kind === 'challenge') return 'desafio-30-musicas.png';
   const slug = normalize(title).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  if (kind === 'wrapped') return `wrapped-sem-nome${slug ? '-' + slug : ''}.png`;
   return `ranking${slug ? '-' + slug : ''}.png`;
 }
 
@@ -265,6 +266,140 @@ export async function renderRankingStory(ranking, items, username) {
     drawStars(ctx, tx, ty + lines.length * lh + 4 * S, 10 * S, 2 * S, Number(it.rating) || 0, p.text);
   });
   drawFooter(ctx, p, handleOf(username), cat);
+  return canvas;
+}
+
+/** 1080×1920 PNG editorial Story card for Wrapped Sem Nome. */
+export async function renderWrappedStory(data) {
+  const p = readPalette();
+  const coverUrl = data?.topArtistArt || data?.topSong?.artwork || '';
+  const [cat, coverImg] = await Promise.all([
+    loadCat(p),
+    coverUrl ? loadCover(coverUrl) : Promise.resolve(null),
+    loadFonts()
+  ]);
+  const canvas = document.createElement('canvas');
+  canvas.width = STORY_W;
+  canvas.height = STORY_H;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = p.bg;
+  ctx.fillRect(0, 0, STORY_W, STORY_H);
+
+  // Subtle atmospheric album-cover wash behind the Story PNG (darkened for crisp contrast)
+  if (coverImg) {
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    try { ctx.filter = `blur(${24 * S}px) saturate(1.25)`; } catch { /* Safari older fallback */ }
+    const scale = Math.max(STORY_W / coverImg.width, STORY_H / coverImg.height) * 1.1;
+    const dw = coverImg.width * scale;
+    const dh = coverImg.height * scale;
+    ctx.drawImage(coverImg, (STORY_W - dw) / 2, (STORY_H - dh) / 2, dw, dh);
+    ctx.restore();
+    const grad = ctx.createLinearGradient(0, 0, 0, STORY_H);
+    grad.addColorStop(0, 'rgba(13, 11, 20, 0.45)');
+    grad.addColorStop(0.55, 'rgba(13, 11, 20, 0.82)');
+    grad.addColorStop(1, 'rgba(13, 11, 20, 0.96)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, STORY_W, STORY_H);
+  }
+
+  let y = PAD_TOP;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+
+  // Micro-label (editorial wide tracking)
+  font(ctx, 800, 11.5);
+  ctx.fillStyle = p.accent;
+  ctx.letterSpacing = `${0.14 * 11.5 * S}px`;
+  ctx.fillText(String(data?.title || 'wrapped sem nome').toUpperCase(), PAD_X, y);
+  ctx.letterSpacing = '0px';
+  y += 28 * S;
+
+  // Big focal cover matching topArtist
+  const artSize = 184 * S;
+  drawCover(ctx, coverImg, { x: PAD_X, y, size: artSize }, p, 12 * S);
+  y += artSize + 24 * S;
+
+  // Big artist / primary identity
+  font(ctx, 900, 32);
+  ctx.fillStyle = p.text;
+  ctx.fillText(fit(ctx, data?.topArtist || data?.user?.name || 'você', INNER_W), PAD_X, y);
+  y += 40 * S;
+
+  const subLine = [
+    data?.topArtistCount > 0 ? `${data.topArtistCount}× nos posts` : '',
+    data?.persona || data?.periodLabel || ''
+  ].filter(Boolean).join(' · ');
+  if (subLine) {
+    font(ctx, 600, 13.5);
+    ctx.fillStyle = p.text2;
+    ctx.fillText(fit(ctx, subLine, INNER_W), PAD_X, y);
+    y += 26 * S;
+  }
+
+  // Hairline divider
+  y += 8 * S;
+  ctx.fillStyle = p.line;
+  ctx.fillRect(PAD_X, y, INNER_W, S);
+  y += 22 * S;
+
+  // 4 clean typographic metrics in one row (no heavy boxes)
+  const metrics = [
+    [String(data?.postsCount ?? 0), 'posts'],
+    [String(data?.songsPostedCount ?? 0), 'músicas'],
+    [String(data?.challengesTotal ?? 0), 'desafios'],
+    [String(data?.rankingsCount ?? 0), 'rankings'],
+  ];
+  const colW = INNER_W / 4;
+  metrics.forEach(([val, lbl], i) => {
+    const cx = PAD_X + i * colW;
+    font(ctx, 900, 26);
+    ctx.fillStyle = p.text;
+    ctx.fillText(val, cx, y);
+    font(ctx, 600, 11.5);
+    ctx.fillStyle = p.text2;
+    ctx.fillText(lbl, cx, y + 32 * S);
+  });
+  y += 68 * S;
+
+  // Optional affinity line
+  if (data?.topMatch?.name) {
+    ctx.fillStyle = p.line;
+    ctx.fillRect(PAD_X, y, INNER_W, S);
+    y += 18 * S;
+    font(ctx, 700, 11);
+    ctx.fillStyle = p.text2;
+    ctx.letterSpacing = `${0.1 * 11 * S}px`;
+    ctx.fillText('MAIOR SINTONIA', PAD_X, y);
+    ctx.letterSpacing = '0px';
+    y += 18 * S;
+    font(ctx, 800, 18);
+    ctx.fillStyle = p.text;
+    ctx.fillText(fit(ctx, `${data.topMatch.name} · ${data.topMatch.percentage}%`, INNER_W), PAD_X, y);
+    y += 32 * S;
+  }
+
+  // Minimal title line (subtle rectangular Discord-like tags)
+  const labels = (data?.titleLabels || []).slice(0, 4);
+  if (labels.length) {
+    y += 8 * S;
+    let cx = PAD_X;
+    let cy = y;
+    const ph = 24 * S;
+    font(ctx, 700, 11.5);
+    for (const label of labels) {
+      const pw = Math.min(INNER_W, ctx.measureText(label).width + 20 * S);
+      if (cx + pw > PAD_X + INNER_W) { cx = PAD_X; cy += ph + 6 * S; }
+      roundRect(ctx, cx, cy, pw, ph, 6 * S);
+      ctx.fillStyle = p.hover;
+      ctx.fill();
+      ctx.fillStyle = p.text;
+      ctx.fillText(fit(ctx, label, pw - 14 * S), cx + 10 * S, cy + 5.5 * S);
+      cx += pw + 6 * S;
+    }
+  }
+
+  drawFooter(ctx, p, handleOf(data?.user?.handle || data?.user?.name || ''), cat);
   return canvas;
 }
 
