@@ -9,6 +9,7 @@ import { getArtistImage } from './lastfm.js';
 import { showToast } from './profile.js'; // ui.js re-exports it; importing ui.js here would close a cycle
 import { openRankingView } from './rankingCard.js';
 import { ICONS, getStarSVG } from './icons.js';
+import { playAttr, playIcon, playClass } from './audio.js';
 import { mountTabIndicator } from './tabs.js';
 import { catLogoHtml } from './logo.js';
 import { esc, safeUrl, jsArg, avatarInner } from './dom.js';
@@ -133,12 +134,23 @@ const gridHtml = () => ed.groups[ed.tab].map(r => `
     ${starsHtml(r.id, r.title, ratingOf(r.id))}
   </div>`).join('');
 
-const tracklistHtml = () => `<ol class="rk-tracks">${[...ed.items.values()].map(t => `
+const tracklistHtml = () => `<ol class="rk-tracks">${[...ed.items.values()].map(t => {
+  const playTarget = {
+    id: t.id,
+    title: t.title,
+    artist: t.artist || ed.subject?.artist || '',
+    album: ed.subject?.title || '',
+    artwork: t.artwork || ed.subject?.artwork || '',
+    previewUrl: t.previewUrl || ''
+  };
+  return `
   <li class="rk-track">
     <span class="ranking-place">${t.order}</span>
-    <span class="ranking-title">${esc(t.title)}</span>
+    <button type="button" class="rk-track-play${playClass(playTarget)}" ${playAttr(playTarget)} aria-label="Ouvir trecho de ${esc(t.title)}" title="Ouvir trecho" onclick="window._playTrack(${jsArg(playTarget)})">${playIcon(playTarget)}</button>
+    <span class="ranking-title" title="${esc(t.title)}">${esc(t.title)}</span>
     ${starsHtml(t.id, t.title, ratingOf(t.id))}
-  </li>`).join('')}</ol>`;
+  </li>`;
+}).join('')}</ol>`;
 
 function renderEditor() {
   const vm = rankingViewMode();
@@ -185,7 +197,15 @@ export async function openRankingEditor(container, { mode, subject }) {
       const { album, tracks } = await lookupAlbum(subject.id);
       if (token !== loadToken) return;
       fullSubject = { ...subject, ...(album ? { title: album.title, artist: album.artist, artwork: album.artwork, year: album.year } : {}) };
-      tracks.forEach((t, i) => items.set(t.id, { id: t.id, title: t.title, kind: 'track', artwork: fullSubject.artwork, order: i + 1 }));
+      tracks.forEach((t, i) => items.set(t.id, {
+        id: t.id,
+        title: t.title,
+        artist: t.artist || fullSubject.artist || '',
+        previewUrl: t.previewUrl || '',
+        kind: 'track',
+        artwork: fullSubject.artwork,
+        order: i + 1
+      }));
     } else {
       const { albums = [], singles = [] } = await lookupArtist(subject.id);
       if (token !== loadToken) return;
