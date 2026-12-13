@@ -4,6 +4,14 @@
 .post-ranking:active { transform: scale(.99); }
 
 .ranking-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ranking-avg-hero {
+  display: inline-flex; align-items: baseline; gap: 6px;
+  color: var(--text); font-family: var(--f-ui, inherit);
+  margin-bottom: 2px;
+}
+.ranking-avg-hero svg { width: 20px; height: 20px; align-self: center; flex-shrink: 0; color: var(--accent); }
+.ranking-avg-hero strong { font-size: 24px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.ranking-avg-hero span { font-size: var(--fs-detail); font-weight: 600; color: var(--text-2); }
 .ranking-kicker { font-size: var(--fs-detail); color: var(--text-2); }
 .ranking-subject { font-size: var(--fs-name); font-weight: 800; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -45,8 +53,9 @@
 .rk-sum-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .rk-sum-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .rk-sum-name { font-size: var(--fs-name); font-weight: 800; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rk-sum-avg { display: flex; flex-direction: column; align-items: flex-end; }
-.rk-sum-avg-n { font-size: var(--fs-title); font-weight: 800; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; }
+.rk-sum-avg { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.rk-sum-avg-n { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-title); font-weight: 800; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; }
+.rk-sum-avg-n svg { width: 18px; height: 18px; display: block; color: var(--accent); }
 
 /* Pódio 2º, 1º, 3º: o 1º maior no meio; com 1 ou 2 itens fica centralizado */
 .rk-sum-podium { display: flex; justify-content: center; align-items: flex-end; gap: 12px; }

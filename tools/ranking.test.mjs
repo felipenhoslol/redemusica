@@ -167,11 +167,10 @@ test('podium reads 2nd, 1st, 3rd and keeps the winner in the middle with 1 or 2 
   assert.deepEqual(podiumOrder(['a', 'b', 'c', 'd']), [['b', 2], ['a', 1], ['c', 3]]);
 });
 
-test('summary lists every rated item with the average and count', () => {
+test('summary lists every rated item with the average and star', () => {
   const html = rankingSummaryHtml(snap('artist', 9));
   assert.equal((html.match(/class="rk-sum-row"/g) || []).length, 9);
-  assert.match(html, /9 com nota/);
-  assert.match(html, /rk-sum-avg-n">3,0</);
+  assert.match(html, /rk-sum-avg-n"><svg[^>]*doodle-star filled[^]*?<\/svg><span>3,0<\/span>/);
   // The podium score carries a star so a bare "5" never reads as a count
   assert.match(html, /1º · <svg[^>]*doodle-star filled[^]*?<\/svg>5</);
   assert.match(html, /aria-label="1º, nota 5 de 5"/);

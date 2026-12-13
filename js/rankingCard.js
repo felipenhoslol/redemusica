@@ -36,14 +36,16 @@ export function rankingPostHtml(post) {
     : [[top[1], 2], [top[0], 1], [top[2], 3]].filter(([it]) => it).map(([it, p]) => slot(it, p, true)).join('');
   const row = album ? '' : items.slice(3, 3 + RANKING_ROW_COUNT).map((it, i) => `
     <div class="ranking-row-item" title="${esc(it.title)}">${cover(it.artwork)}<span class="ranking-place">${i + 4}</span></div>`).join('');
+  const avg = averageLabel(items);
+  const avgHtml = avg ? `<div class="ranking-avg-hero" aria-label="Média ${avg} de 5">${getStarSVG(1, 20)}<strong>${avg}</strong><span>média</span></div>` : '';
   return `
     <div class="post-ranking" data-mode="${album ? 'album' : 'artist'}" onclick="window._openRankingView(${jsArg(post.id)})">
       <div class="ranking-head">
         <span class="ranking-kicker">${album ? 'Ranking do álbum' : 'Ranking do artista'}</span>
         <span class="ranking-subject">${esc(r.subject?.title)}${album && r.subject?.artist ? ` · ${esc(r.subject.artist)}` : ''}</span>
       </div>
-      ${album ? `<div class="ranking-album">${cover(r.subject?.artwork, 'ranking-album-cover')}<div class="ranking-podium">${podium}</div></div>`
-        : `<div class="ranking-podium">${podium}</div>`}
+      ${album ? `<div class="ranking-album">${cover(r.subject?.artwork, 'ranking-album-cover')}<div class="ranking-podium">${avgHtml}${podium}</div></div>`
+        : `${avgHtml}<div class="ranking-podium">${podium}</div>`}
       ${row ? `<div class="ranking-row">${row}</div>` : ''}
       ${items.length ? `<button type="button" class="ranking-more">ver ranking completo (${items.length})</button>` : ''}
     </div>`;
@@ -86,9 +88,9 @@ export function rankingSummaryHtml(ranking, { own = false, posted = false } = {}
         ${pic}
         <div class="rk-sum-text">
           <span class="rk-sum-name">${esc(s.title)}</span>
-          <span class="ranking-meta">${album && s.artist ? `${esc(s.artist)} · ` : ''}${items.length} com nota</span>
+          ${album && s.artist ? `<span class="ranking-meta">${esc(s.artist)}</span>` : ''}
         </div>
-        ${avg ? `<div class="rk-sum-avg"><span class="rk-sum-avg-n">${avg}</span><span class="ranking-meta">média</span></div>` : ''}
+        ${avg ? `<div class="rk-sum-avg"><span class="rk-sum-avg-n">${getStarSVG(1, 18)}<span>${avg}</span></span><span class="ranking-meta">média</span></div>` : ''}
       </div>
       ${items.length ? `<div class="rk-sum-podium">${podiumOrder(items).map(([it, p]) => sumSlot(it, p, art(it))).join('')}</div>
       <ol class="rk-sum-list">${items.map((it, i) => {

@@ -481,14 +481,16 @@ function metaLine(r) {
   return `${MODE_LABEL[r.mode]}${top ? ` · 1º ${esc(top)}` : ''}`;
 }
 
-const myRowHtml = (r) => `
+const myRowHtml = (r) => {
+  const avg = averageLabel(r.items || []);
+  return `
   <li class="rk-entry" data-flip-key="${esc(r.key)}">
     <button type="button" class="rk-entry-open" aria-label="${esc(`Ver o ranking de ${r.subject?.title || ''}`)}" onclick="window._rankOpen(${jsArg(r.key)}, this)">
       ${cover(r.subject?.artwork)}
       <span class="rk-entry-text">
         <span class="ranking-title">${esc(r.subject?.title)}</span>
         <span class="ranking-meta">${metaLine(r)}</span>
-        <span class="ranking-meta">${r.items?.length || 0} com nota</span>
+        ${avg ? `<span class="ranking-meta" style="display:inline-flex;align-items:center;gap:4px;">${getStarSVG(1, 12)}<span>${avg}</span></span>` : ''}
       </span>
     </button>
     <div class="rk-entry-actions">
@@ -497,6 +499,7 @@ const myRowHtml = (r) => `
       <button type="button" class="doodle-btn doodle-btn-ghost rk-delete" aria-label="${esc(`Apagar o ranking de ${r.subject?.title || ''}`)}" title="Apagar" onclick="window._rankDelete(${jsArg(r.key)}, this)"><span class="ui-icon" aria-hidden="true">${ICONS.trash}</span></button>
     </div>
   </li>`;
+};
 
 function friendRowHtml({ userId, ranking: r }, i) {
   const u = getUserById(userId) || { name: '' };
