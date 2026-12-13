@@ -1987,7 +1987,7 @@ window._openPostView = async (postId, opts = {}) => {
         <h2>Post</h2>
         <button type="button" class="photo-editor-icon post-view-share-btn" onclick="window._copyPostLink(${jsArg(postId)}, this)" title="Copiar link do post" aria-label="Copiar link do post">${ICONS.share}</button>
       </div>
-      <div class="post-view-body"><div class="post-view-empty">Carregando…</div></div>
+      <div class="post-view-body"><div class="post-view-empty rm-loading-box" aria-busy="true"><span class="rm-loader-bars" aria-hidden="true"><i></i><i></i><i></i></span><span>Carregando…</span></div></div>
     </div>`;
   if (!flies) document.body.appendChild(root);
   // Phone: the comment box is pinned to the bottom; --kb lifts it above the keyboard (iPhone keeps the page height)

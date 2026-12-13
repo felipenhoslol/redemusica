@@ -22,6 +22,7 @@ import { showToast } from './profile.js';
 import { getArtistImage } from './lastfm.js';
 
 const DISMISS_KEY = 'rmsn_wrapped_dismissed_v1';
+const SEEN_KEY = 'rmsn_wrapped_seen_v1';
 
 const VOL_ON_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>`;
 const VOL_OFF_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>`;
@@ -37,6 +38,29 @@ function markDismissed(editionId) {
   const m = readDismissed();
   m[editionId] = true;
   try { localStorage.setItem(DISMISS_KEY, JSON.stringify(m)); } catch { /* ignore */ }
+}
+function readSeen() {
+  try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}'); } catch { return {}; }
+}
+function markSeen(editionId) {
+  if (!editionId) return;
+  const m = readSeen();
+  if (m[editionId]) return;
+  m[editionId] = true;
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(m)); } catch { /* ignore */ }
+}
+
+export function getWrappedMenuEntry() {
+  if (!cachedActiveEdition || !cachedActiveEdition.is_active) return null;
+  const id = cachedActiveEdition.id;
+  return {
+    edition: cachedActiveEdition,
+    isNew: !readSeen()[id]
+  };
+}
+
+export function wrappedNewTagHtml(entry) {
+  return entry?.isNew ? '<span class="wrapped-new-tag">novo</span>' : '';
 }
 
 function inPeriod(iso, period, now = new Date()) {
@@ -624,10 +648,11 @@ export async function mountWrappedBanner(host, { force = false } = {}) {
   host.innerHTML = `
     <div class="wrapped-banner" role="region" aria-label="Wrapped Sem Nome disponível">
       <button type="button" class="wrapped-banner-main" data-wb-open>
-        <span class="wrapped-banner-dot" aria-hidden="true"></span>
+        <span class="wrapped-banner-ico" aria-hidden="true">${ICONS.wrapped}</span>
         <span class="wrapped-banner-copy">
+          <span class="wrapped-banner-kicker">chegou agora</span>
           <strong>${esc(ed.title || 'wrapped sem nome')}</strong>
-          <span>${esc(ed.subtitle || 'seu resumo chegou')}</span>
+          <span class="wrapped-banner-sub">${esc(ed.subtitle || 'seu resumo musical do ano')}</span>
         </span>
         <span class="wrapped-banner-cta">abrir</span>
       </button>
@@ -752,6 +777,7 @@ export function openWrappedStories(edition = null) {
   };
   const data = buildLiveWrappedData(activeEd);
   if (!data) return;
+  markSeen(activeEd.id);
 
   document.getElementById('rm-wrapped-stories')?.remove();
 
@@ -1594,3 +1620,4 @@ export function openWrappedStories(edition = null) {
 }
 
 window._openWrapped = (ed) => openWrappedStories(ed || null);
+window._wrappedMenuEntry = getWrappedMenuEntry;

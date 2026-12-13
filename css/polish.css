@@ -843,47 +843,22 @@ strong, b { font-weight: 800; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   SEARCH NETWORK USER COUNT PILL
+   SEARCH HEAD INLINE NETWORK COUNT
    ═══════════════════════════════════════════════════════════════════════════ */
-.search-network-bar {
-  display: flex;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.search-users-pill {
+.search-head-title {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(168, 85, 247, 0.25);
-  background: rgba(168, 85, 247, 0.1);
-  color: var(--text, #F4F4F5);
-  font: 600 12.5px var(--f-ui, inherit);
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 
-.search-users-pill strong {
-  color: #D8B4FE;
-  font-weight: 800;
-}
-
-.search-users-pill:hover {
-  background: rgba(168, 85, 247, 0.18);
-  border-color: rgba(168, 85, 247, 0.45);
-}
-
-.search-users-pill:active { transform: scale(0.96); }
-
-.search-users-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #A855F7;
-  box-shadow: 0 0 0 3px rgba(168, 85, 247, 0.22);
+.search-head-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3, #71717A);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* NOTE: Never set contain: layout on .tab-view-content because mobile chat uses position: fixed inside #tab-chat */

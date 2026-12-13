@@ -935,9 +935,11 @@ export function renderProfileView(container, targetUserId, subTab = 'mural') {
         </div>` : ''}
     </div>`;
 
+  const wrappedEntry = isMe ? window._wrappedMenuEntry?.() : null;
   const menuItemsHtml = isMe ? `
     <button type="button" class="profile-menu-item" onclick="window._closeProfileMenu();window._openProfileEdit()">${ICONS.edit}<span>Editar perfil</span></button>
     <button type="button" class="profile-menu-item" onclick="window._closeProfileMenu();window._openWallEditor()">${ICONS.gridEdit}<span>Editar mural</span></button>
+    ${wrappedEntry ? `<button type="button" class="profile-menu-item" onclick="window._closeProfileMenu();window._openWrapped?.()">${ICONS.wrapped}<span>Meu Wrapped</span>${wrappedEntry.isNew ? '<span class="wrapped-new-tag">novo</span>' : ''}</button>` : ''}
     ${user.handle ? `<button type="button" class="profile-menu-item" onclick="window._closeProfileMenu();window._copyProfileLink(${jsArg(user.handle)})">${ICONS.share}<span>Copiar link</span></button>` : ''}
     <button type="button" class="profile-menu-item" onclick="window._closeProfileMenu();window._openMeSheet ? window._openMeSheet() : window._openDisplayModal?.()">${ICONS.gear}<span>Configurações</span></button>
   ` : `

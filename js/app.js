@@ -32,7 +32,7 @@ import { flip, popIcon, rollNumber, swapContent, setPopover, growFrom, springScr
 import { maybeShowOnboarding } from './onboarding.js';
 import { bindFeedPullToRefresh } from './pullRefresh.js';
 import { openShareSheet } from './shareSheet.js';
-import { mountWrappedBanner, getActiveWrappedEdition } from './wrapped.js';
+import { mountWrappedBanner, getActiveWrappedEdition, getWrappedMenuEntry, wrappedNewTagHtml } from './wrapped.js';
 import { screenKey, saveScroll, restoreScroll, ANCHOR } from './scrollMemory.js';
 import { needsBuild, isStale, enterPanel, hasFixedContent, profileUserSignature } from './keptTabs.js';
 import { withTransition, withReturn, transitioning, afterPending } from './viewTransition.js';
@@ -525,7 +525,13 @@ function toggleSidebarMore(trigger) {
   const willOpen = menu.dataset.open !== 'true';
   if (!willOpen) { closeSidebarMore(); return; }
 
+  const wEntry = getWrappedMenuEntry();
   menu.innerHTML = `
+    ${wEntry ? `
+    <button type="button" class="sidebar-more-item" role="menuitem" data-more-action="wrapped">
+      ${ICONS.wrapped}<span>Meu Wrapped</span>${wrappedNewTagHtml(wEntry)}
+    </button>
+    <div class="sidebar-more-sep" role="separator"></div>` : ''}
     <button type="button" class="sidebar-more-item" role="menuitem" data-more-action="display">
       ${ICONS.palette}<span>Exibição</span>
     </button>
@@ -546,7 +552,8 @@ function toggleSidebarMore(trigger) {
     if (!item) return;
     const action = item.dataset.moreAction;
     closeSidebarMore();
-    if (action === 'display') window._openDisplay();
+    if (action === 'wrapped') window._openWrapped?.();
+    else if (action === 'display') window._openDisplay();
     else if (action === 'account') window._openAccount();
     else if (action === 'feedback') window._openFeedback();
     else if (action === 'admin') switchTab('admin');
@@ -686,6 +693,7 @@ function openMeSheet() {
   }
   const item = (action, icon, label, current) => `
     <button type="button" class="me-sheet-item${current ? ' active' : ''}" data-go="${action}">${icon}<span>${label}</span></button>`;
+  const wEntry = getWrappedMenuEntry();
   sheet.innerHTML = `
     <div class="me-sheet-scrim" data-close></div>
     <div class="me-sheet-panel" role="dialog" aria-modal="true" aria-label="Você">
@@ -695,6 +703,7 @@ function openMeSheet() {
         <span><strong>${esc(user.name)}${adminBadge(user.id)}</strong><small>${esc(user.handle || '')} · ver perfil</small></span>
       </button>
       <div class="me-sheet-list">
+        ${wEntry ? `<button type="button" class="me-sheet-item" data-go="wrapped">${ICONS.wrapped}<span>Meu Wrapped</span>${wrappedNewTagHtml(wEntry)}</button>` : ''}
         ${item('desafios', ICONS.star, 'Desafios', activeTab === 'desafios' || activeTab === 'comparar')}
         ${auth.isAdmin ? item('admin', ICONS.shield, 'Admin', activeTab === 'admin') : ''}
         ${item('display', ICONS.palette, 'Exibição')}
@@ -713,6 +722,7 @@ function openMeSheet() {
     if (!go) return;
     close();
     if (go === 'profile') window._goToProfile(getActiveUser().id);
+    else if (go === 'wrapped') window._openWrapped?.();
     else if (go === 'display') window._openDisplay();
     else if (go === 'feedback') window._openFeedback();
     else if (go === 'account') window._openAccount();

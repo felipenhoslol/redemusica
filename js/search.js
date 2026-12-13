@@ -241,12 +241,6 @@ async function renderExplore(mySeq) {
   const suggestions = Storage.getAllUsers().filter(u => u.id !== me && !Storage.isFollowing(u.id)).slice(0, 5);
 
   paint(`
-    <div class="search-network-bar">
-      <button type="button" class="search-users-pill" data-tab="pessoas" aria-label="Ver todas as pessoas na rede">
-        <span class="search-users-dot" aria-hidden="true"></span>
-        <span id="search-users-count"><strong>${totalUsers}</strong> ${totalUsers === 1 ? 'pessoa na rede' : 'pessoas na rede'}</span>
-      </button>
-    </div>
     ${recents.length ? `
       <section class="search-section">
         <div class="search-section-head"><h2>Buscas recentes</h2><button type="button" class="search-see-all" data-clear-recents>Limpar</button></div>
@@ -257,8 +251,14 @@ async function renderExplore(mySeq) {
           </span>`).join('')}
         </div>
       </section>` : ''}
-    <section class="search-section" id="search-suggestions"${suggestions.length ? '' : ' hidden'}>
-      ${sectionHead('Pessoas para seguir', 'pessoas')}
+    <section class="search-section" id="search-suggestions"${suggestions.length || totalUsers ? '' : ' hidden'}>
+      <div class="search-section-head">
+        <div class="search-head-title">
+          <h2>Pessoas para seguir</h2>
+          <span class="search-head-count" id="search-users-count">${totalUsers} ${totalUsers === 1 ? 'na rede' : 'na rede'}</span>
+        </div>
+        <button type="button" class="search-see-all" data-tab="pessoas">Ver tudo</button>
+      </div>
       <div id="search-suggestions-list">${suggestions.map(personRow).join('')}</div>
     </section>
     <section class="search-section">
@@ -269,16 +269,16 @@ async function renderExplore(mySeq) {
   refreshProfiles().then(changed => {
     if (mySeq !== seq || state.view || state.q.trim()) return;
     const countEl = root?.querySelector('#search-users-count');
+    const freshTotal = Storage.getAllUsers().filter(u => u && !/^user_me$/.test(u.id)).length || Storage.getAllUsers().length;
     if (countEl) {
-      const freshTotal = Storage.getAllUsers().filter(u => u && !/^user_me$/.test(u.id)).length || Storage.getAllUsers().length;
-      countEl.innerHTML = `<strong>${freshTotal}</strong> ${freshTotal === 1 ? 'pessoa na rede' : 'pessoas na rede'}`;
+      countEl.textContent = `${freshTotal} na rede`;
     }
     if (!changed) return;
     const box = root?.querySelector('#search-suggestions');
     const listEl = root?.querySelector('#search-suggestions-list');
     if (!box || !listEl) return;
     const next = Storage.getAllUsers().filter(u => u.id !== me && !Storage.isFollowing(u.id)).slice(0, 5);
-    box.hidden = !next.length;
+    box.hidden = !next.length && !freshTotal;
     listEl.innerHTML = next.map(personRow).join('');
   }).catch(() => {});
 
@@ -555,7 +555,7 @@ export function renderSearchPage(container) {
       state.view = state.view?.back || null; run({ animate: -1 }); return;
     }
     if (t.closest('.search-tabs') && t.dataset.tab) { setTab(t.dataset.tab); return; }
-    if (t.dataset.tab && (t.classList.contains('search-see-all') || t.classList.contains('search-users-pill'))) {
+    if (t.dataset.tab && t.classList.contains('search-see-all')) {
       // Without a search there is no "Pessoas" tab to switch to: open the full list of people instead
       if (t.dataset.tab === 'pessoas' && state.q.trim().length < 2) { openView({ type: 'people', shown: PEOPLE_PAGE }); return; }
       setTab(t.dataset.tab); return;
