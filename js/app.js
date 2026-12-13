@@ -32,6 +32,7 @@ import { flip, popIcon, rollNumber, swapContent, setPopover, growFrom, springScr
 import { maybeShowOnboarding } from './onboarding.js';
 import { bindFeedPullToRefresh } from './pullRefresh.js';
 import { openShareSheet } from './shareSheet.js';
+import { appConfirm } from './confirmDialog.js';
 import { mountWrappedBanner, getActiveWrappedEdition, getWrappedMenuEntry, wrappedNewTagHtml } from './wrapped.js';
 import { screenKey, saveScroll, restoreScroll, ANCHOR } from './scrollMemory.js';
 import { needsBuild, isStale, enterPanel, hasFixedContent, profileUserSignature } from './keptTabs.js';
@@ -1579,10 +1580,18 @@ function bindGlobalHandlers() {
   };
 
   // Delete post
-  window._deletePost = (postId) => {
+  window._deletePost = async (postId) => {
     document.querySelectorAll('.post-options-dropdown').forEach(d => setPopover(d, false));
-    if (!confirm('Excluir este post?')) return;
+    const ok = await appConfirm({
+      title: 'Excluir post',
+      message: 'Tem certeza que deseja excluir este post? Esta ação não pode ser desfeita.',
+      confirmLabel: 'Excluir',
+      danger: true
+    });
+    if (!ok) return;
+    const hadRanking = Boolean(getPostById(postId)?.ranking?.key);
     deletePost(postId);
+    if (hadRanking) kept.built.delete('desafios');
     ['all', 'following'].forEach(m => getCut(m)?.shownIds.delete(postId)); // yours goes now (others' deletions wait for the pill)
     showToast('Post excluído.');
     refreshPostsView();

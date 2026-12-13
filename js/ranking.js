@@ -90,8 +90,16 @@ export function cleanRanking(raw) {
     const id = str(i?.id);
     if (!(n > 0) || !id || seen.has(id)) continue;
     seen.add(id);
-    items.push({ id, title: str(i.title), kind: str(i.kind), year: year(i.year), released: str(i.released), artwork: url(i.artwork),
-      order: Number.isFinite(i.order) ? i.order : 0, rating: Math.min(5, Math.max(1, Math.round(n * 2) / 2)) });
+    const note = typeof i.note === 'string' ? i.note.trim().slice(0, 240) : '';
+    const previewUrl = url(i.previewUrl);
+    const artist = str(i.artist);
+    items.push({
+      id, title: str(i.title), kind: str(i.kind), year: year(i.year), released: str(i.released), artwork: url(i.artwork),
+      order: Number.isFinite(i.order) ? i.order : 0, rating: Math.min(5, Math.max(1, Math.round(n * 2) / 2)),
+      ...(artist ? { artist } : {}),
+      ...(previewUrl ? { previewUrl } : {}),
+      ...(note ? { note } : {})
+    });
   }
   const updatedAt = Number.isFinite(Date.parse(raw.updatedAt)) ? raw.updatedAt : '';
   return { key: raw.key, mode: raw.mode, subject: { id: str(s.id), title: str(s.title), artist: str(s.artist), artwork: url(s.artwork), year: year(s.year) },

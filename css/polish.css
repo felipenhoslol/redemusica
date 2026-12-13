@@ -761,10 +761,11 @@ strong, b { font-weight: 800; }
   margin-left: auto;
 }
 
-/* Ranking Area (Meus rankings / Amigos) — Grade Mode (fixes 56px column trap!) */
+/* Ranking Area (Meus rankings / Amigos) — Grade Mode */
 .rk-area.rk-area-grid .rk-entries {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  align-items: start;
   gap: 14px;
 }
 
@@ -784,9 +785,8 @@ strong, b { font-weight: 800; }
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 12px;
-  padding: 12px;
-  height: 100%;
+  gap: 10px;
+  padding: 10px;
   box-sizing: border-box;
   border-radius: 16px;
   background: var(--surface, #16161F);
@@ -799,7 +799,7 @@ strong, b { font-weight: 800; }
   flex-direction: column;
   align-items: stretch;
   width: 100%;
-  gap: 10px;
+  gap: 8px;
   grid-column: auto;
 }
 
@@ -815,7 +815,7 @@ strong, b { font-weight: 800; }
 .rk-area.rk-area-grid .rk-entry-text {
   width: 100%;
   min-width: 0;
-  gap: 4px;
+  gap: 3px;
   padding: 0 2px;
 }
 
@@ -823,23 +823,72 @@ strong, b { font-weight: 800; }
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: auto;
+  gap: 6px;
   padding-top: 8px;
   border-top: 1px solid var(--line, rgba(255, 255, 255, 0.06));
 }
 
 .rk-area.rk-area-grid .rk-entry-actions .doodle-btn {
   min-height: 36px;
-  padding: 0 12px;
-  font-size: 12.5px;
-  flex: 1 1 auto;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  flex: 1 1 calc(50% - 24px);
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .rk-area.rk-area-grid .rk-entry-actions .rk-delete {
   flex: 0 0 36px;
   width: 36px;
+  min-width: 36px;
   padding: 0;
+}
+
+/* In-app Confirm Dialog (replaces browser alert/confirm) */
+.rm-confirm-dialog { z-index: 2200; }
+.rm-confirm-panel {
+  width: 100%;
+  max-width: 380px;
+  margin-inline: auto;
+  border-radius: 18px;
+  background: var(--bg-2, #121218);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+.rm-confirm-body {
+  padding: 4px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.rm-confirm-body p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-2, #A1A1AA);
+}
+.rm-confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.rm-confirm-actions .doodle-btn {
+  min-height: 40px;
+  padding: 0 16px;
+}
+.doodle-btn-danger {
+  background: #DC2626;
+  color: #FFFFFF;
+  border-color: transparent;
+}
+@media (max-width: 768px) {
+  .rm-confirm-panel {
+    max-width: 100%;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: var(--sab, 0px);
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

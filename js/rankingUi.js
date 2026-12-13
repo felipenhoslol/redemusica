@@ -2,12 +2,13 @@
 // Every tap saves (setRankingRating); posting is a separate button.
 import { lookupArtist, lookupAlbum, searchArtists, searchAlbums, searchAlbumsBySongs } from './api.js';
 import { albumSearchResults, matchingArtist, dedupeReleases, groupReleases, rankingKey, rankItems, RANKING_CHALLENGE_ID } from './ranking.js';
-import { getRanking, setRankingRating, markRankingPosted, deleteRanking, createPost, getUserRankings, getFriendsRankings, getUserById, getActiveUser } from './storage.js';
+import { getRanking, setRankingRating, setRankingNote, markRankingPosted, deleteRanking, createPost, getFeedPosts, getUserRankings, getFriendsRankings, getUserById, getActiveUser } from './storage.js';
 import { storyButtonHtml, runStoryButton, renderRankingStory, storyFilename } from './storyImage.js';
-import { popIcon, rollNumber, flip, animateSpring, reducedMotion, stagger } from './motion.js';
+import { popIcon, rollNumber, flip, animateSpring, growFrom, reducedMotion, stagger } from './motion.js';
 import { getArtistImage } from './lastfm.js';
 import { showToast } from './profile.js'; // ui.js re-exports it; importing ui.js here would close a cycle
-import { openRankingView } from './rankingCard.js';
+import { openRankingView, averageLabel } from './rankingCard.js';
+import { appConfirm } from './confirmDialog.js';
 import { ICONS, getStarSVG } from './icons.js';
 import { playAttr, playIcon, playClass } from './audio.js';
 import { mountTabIndicator } from './tabs.js';
@@ -26,22 +27,89 @@ let lastGridCount = 8;
 /** Tapping the value already set clears it. */
 export const rateFromStarTap = (current, tapped) => (current === tapped ? 0 : tapped);
 
-/** Already posted as it is now (marker saved with the ranking; a new rating bumps updatedAt and unlocks it): Postar shows "Postado", disabled. */
-export const isPosted = (key) => { const r = key && getRanking(key); return !!r?.updatedAt && r.postedUpdatedAt === r.updatedAt; };
+/** Already posted as it is now: checks both the marker AND that a feed post for this ranking still exists. */
+export const isPosted = (key) => {
+  const r = key && getRanking(key);
+  if (!r?.updatedAt || r.postedUpdatedAt !== r.updatedAt) return false;
+  const me = getActiveUser()?.id;
+  const posts = getFeedPosts();
+  if (posts.length && !posts.some(p => p.authorId === me && p.ranking?.key === key)) return false;
+  return true;
+};
 
-export function postRanking(key) {
+export function postRanking(key, text = '') {
   const ranking = getRanking(key);
   if (!ranking?.items?.length) { showToast(EMPTY_HINT); return null; }
   if (isPosted(key)) return null;
-  const post = createPost({ text: '', ranking });
+  const cleanText = String(text || '').trim().slice(0, 400);
+  const post = createPost({ text: cleanText, ranking });
   markRankingPosted(key);
   showToast('Ranking postado');
   return post;
 }
 
+function openRankingPostComposer(key, onPosted) {
+  const ranking = getRanking(key);
+  if (!ranking?.items?.length) { showToast(EMPTY_HINT); return; }
+  if (isPosted(key)) return;
+  const avg = averageLabel(ranking.items);
+  document.getElementById('rk-post-dialog')?.remove();
+
+  const root = document.createElement('div');
+  root.id = 'rk-post-dialog';
+  root.className = 'app-dialog rm-confirm-dialog';
+  root.innerHTML = `
+    <div class="app-dialog-scrim" data-close></div>
+    <div class="app-dialog-panel rm-confirm-panel" role="dialog" aria-modal="true" aria-labelledby="rk-post-title">
+      <div class="app-dialog-head">
+        <h2 id="rk-post-title">Postar ranking</h2>
+        <button type="button" class="photo-editor-icon" data-close aria-label="Fechar">${ICONS.close}</button>
+      </div>
+      <div class="rm-confirm-body">
+        <p style="margin:0;font-size:13px;color:var(--text);">
+          <strong>${esc(ranking.subject?.title || 'Ranking')}</strong>
+          <span style="color:var(--text-2);"> · ${ranking.items.length} com nota${avg ? ` · ★ ${avg}` : ''}</span>
+        </p>
+        <textarea class="doodle-input ws-post-textarea" id="rk-post-text" rows="3" maxlength="400" placeholder="Escreva um comentário para aparecer acima do ranking (opcional)…"></textarea>
+        <div class="rm-confirm-actions">
+          <button type="button" class="doodle-btn doodle-btn-secondary" data-close>Cancelar</button>
+          <button type="button" class="doodle-btn doodle-btn-primary" data-submit>${ICONS.send}<span>Postar</span></button>
+        </div>
+      </div>
+    </div>`;
+
+  document.body.appendChild(root);
+
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    root.classList.remove('open');
+    setTimeout(() => root.remove(), 180);
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+
+  root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-close]')) { close(); return; }
+    if (e.target.closest('[data-submit]')) {
+      const text = root.querySelector('#rk-post-text')?.value || '';
+      const posted = postRanking(key, text);
+      close();
+      if (posted) onPosted?.();
+    }
+  });
+
+  growFrom(root.querySelector('.app-dialog-panel'));
+  requestAnimationFrame(() => {
+    root.classList.add('open');
+    root.querySelector('#rk-post-text')?.focus({ preventScroll: true });
+  });
+}
+
 const storyBtn = (key) => storyButtonHtml(`window._rankStory(${jsArg(key)}, this)`);
 const postBtnInner = (posted) => `<span class="ui-icon" aria-hidden="true">${posted ? ICONS.check : ICONS.send}</span><span>${posted ? 'Postado' : 'Postar'}</span>`;
+const concludeBtnInner = () => `<span class="ui-icon" aria-hidden="true">${ICONS.check}</span><span>Concluir</span>`;
 const editBtnInner = () => `<span class="ui-icon" aria-hidden="true">${ICONS.edit}</span><span>Editar</span>`;
+const backBtnInner = () => `<span class="ui-icon" aria-hidden="true">${ICONS.chevronLeft}</span><span>Voltar</span>`;
 
 // Posted: the button says so, and "Baixar imagem" (story image) appears right after it
 function showPosted(btn, key) {
@@ -61,7 +129,9 @@ window._rankStory = (key, btn) => {
 };
 
 const ratingOf = (id) => getRanking(ed.key)?.items.find(i => i.id === String(id))?.rating || 0;
+const noteOf = (id) => getRanking(ed.key)?.items.find(i => i.id === String(id))?.note || '';
 const ratedCount = () => getRanking(ed.key)?.items.length || 0;
+const currentAvg = () => averageLabel(getRanking(ed.key)?.items || []);
 const label = (v) => `Nota ${String(v).replace('.', ',')}`;
 const starFill = (rating, n) => (rating >= n ? 1 : rating >= n - 0.5 ? 0.5 : 0);
 
@@ -119,7 +189,7 @@ function headerHtml() {
       <div class="rk-actions">
         <span class="rk-count"><span class="rk-count-n">${n}</span> com nota</span>
         ${ed.mode === 'artist' ? viewToggleHtml(vm, '_setRankEditorViewMode') : ''}
-        <button type="button" class="doodle-btn doodle-btn-secondary rk-view" ${n ? '' : 'disabled'} onclick="window._rankView(this)">Concluir</button>
+        <button type="button" class="doodle-btn doodle-btn-secondary rk-view" ${n ? '' : 'disabled'} onclick="window._rankView(this)">${concludeBtnInner()}</button>
         <button type="button" class="doodle-btn doodle-btn-primary rk-post" ${n && !isPosted(ed.key) ? '' : 'disabled'} aria-describedby="rk-hint" onclick="window._rankPost(this)">${postBtnInner(isPosted(ed.key))}</button>${isPosted(ed.key) ? storyBtn(ed.key) : ''}
       </div>
       <p class="rk-hint" id="rk-hint">${n ? 'Salvo enquanto você dá notas' : EMPTY_HINT}</p>
@@ -127,12 +197,40 @@ function headerHtml() {
     </div>`;
 }
 
-const gridHtml = () => ed.groups[ed.tab].map(r => `
+function footerHtml() {
+  const n = ratedCount();
+  const avg = currentAvg();
+  const posted = isPosted(ed.key);
+  return `
+    <div class="rk-footer">
+      <div class="rk-footer-summary">
+        <span class="rk-footer-avg">${avg ? `${getStarSVG(1, 16)}<strong>${avg}</strong><span>média</span>` : '<span>Sem notas ainda</span>'}</span>
+        <span class="rk-footer-count"><strong class="rk-footer-count-n">${n}</strong> ${n === 1 ? 'avaliada' : 'avaliadas'}</span>
+      </div>
+      <div class="rk-footer-actions">
+        <button type="button" class="doodle-btn doodle-btn-secondary rk-view" ${n ? '' : 'disabled'} onclick="window._rankView(this)">${concludeBtnInner()}</button>
+        <button type="button" class="doodle-btn doodle-btn-primary rk-post" ${n && !posted ? '' : 'disabled'} onclick="window._rankPost(this)">${postBtnInner(posted)}</button>${posted ? storyBtn(ed.key) : ''}
+      </div>
+    </div>`;
+}
+
+const noteBtnHtml = (id, title, note) => {
+  const has = Boolean(note);
+  return `<button type="button" class="rk-note-btn${has ? ' has-note' : ''}" data-note-id="${esc(id)}" aria-label="${esc(has ? `Editar comentário de ${title}` : `Comentar sobre ${title}`)}" title="${esc(has ? note : 'Adicionar comentário')}" onclick="window._rankNote(${jsArg(id)}, this)">${has ? ICONS.chatFilled : ICONS.chat}</button>`;
+};
+
+const gridHtml = () => ed.groups[ed.tab].map(r => {
+  const note = noteOf(r.id);
+  return `
   <div class="rk-cell" data-flip-key="${esc(r.id)}">
     ${cover(r.artwork)}
-    <p class="rk-cell-line"><span class="ranking-title" title="${esc(r.title)}">${esc(r.title)}</span>${r.year ? `<span class="ranking-meta">· ${esc(r.year)}</span>` : ''}</p>
+    <div class="rk-cell-line">
+      <span class="ranking-title" title="${esc(r.title)}">${esc(r.title)}</span>${r.year ? `<span class="ranking-meta">· ${esc(r.year)}</span>` : ''}
+      ${noteBtnHtml(r.id, r.title, note)}
+    </div>
     ${starsHtml(r.id, r.title, ratingOf(r.id))}
-  </div>`).join('');
+  </div>`;
+}).join('');
 
 const tracklistHtml = () => `<ol class="rk-tracks">${[...ed.items.values()].map(t => {
   const playTarget = {
@@ -143,11 +241,13 @@ const tracklistHtml = () => `<ol class="rk-tracks">${[...ed.items.values()].map(
     artwork: t.artwork || ed.subject?.artwork || '',
     previewUrl: t.previewUrl || ''
   };
+  const note = noteOf(t.id);
   return `
   <li class="rk-track">
     <span class="ranking-place">${t.order}</span>
     <button type="button" class="rk-track-play${playClass(playTarget)}" ${playAttr(playTarget)} aria-label="Ouvir trecho de ${esc(t.title)}" title="Ouvir trecho" onclick="window._playTrack(${jsArg(playTarget)})">${playIcon(playTarget)}</button>
     <span class="ranking-title" title="${esc(t.title)}">${esc(t.title)}</span>
+    ${noteBtnHtml(t.id, t.title, note)}
     ${starsHtml(t.id, t.title, ratingOf(t.id))}
   </li>`;
 }).join('')}</ol>`;
@@ -155,7 +255,8 @@ const tracklistHtml = () => `<ol class="rk-tracks">${[...ed.items.values()].map(
 function renderEditor() {
   const vm = rankingViewMode();
   ed.container.innerHTML = `<div class="rk-editor" data-mode="${ed.mode}">${headerHtml()}
-    ${ed.mode === 'artist' ? `<div class="rk-grid${vm === 'list' ? ' is-list-view' : ''}">${gridHtml()}</div>` : tracklistHtml()}</div>`;
+    ${ed.mode === 'artist' ? `<div class="rk-grid${vm === 'list' ? ' is-list-view' : ''}">${gridHtml()}</div>` : tracklistHtml()}
+    ${footerHtml()}</div>`;
   if (ed.mode === 'artist') {
     lastGridCount = ed.groups[ed.tab].length || 8;
     mountTabIndicator(ed.container.querySelector('.rk-tabs'), { key: 'ranking' });
@@ -246,13 +347,88 @@ window._rankStar = (id, value, btn) => {
   });
   popIcon(btn?.closest('.rk-star'));
   const n = ratedCount();
-  const post = ed.container.querySelector('.rk-post');
-  if (post) { post.disabled = !n; post.innerHTML = postBtnInner(false); } // edited: posting is open again
+  const avg = currentAvg();
+  ed.container.querySelectorAll('.rk-post').forEach(post => {
+    post.disabled = !n;
+    post.innerHTML = postBtnInner(false);
+    if (post.nextElementSibling?.classList.contains('story-btn')) post.nextElementSibling.remove();
+  });
+  const avgEl = ed.container.querySelector('.rk-footer-avg');
+  if (avgEl) avgEl.innerHTML = avg ? `${getStarSVG(1, 16)}<strong>${avg}</strong><span>média</span>` : '<span>Sem notas ainda</span>';
+  const fCount = ed.container.querySelector('.rk-footer-count');
+  if (fCount) fCount.innerHTML = `<strong class="rk-footer-count-n">${n}</strong> ${n === 1 ? 'avaliada' : 'avaliadas'}`;
   if (n === before) return;
   rollNumber(ed.container.querySelector('.rk-count-n'), n, n > before ? 1 : -1);
   ed.container.querySelectorAll('.rk-view').forEach(b => { b.disabled = !n; });
   const hint = ed.container.querySelector('.rk-hint');
   if (hint) hint.textContent = n ? 'Salvo enquanto você dá notas' : EMPTY_HINT;
+};
+
+window._rankNote = (id, btn) => {
+  const item = ed?.items.get(String(id));
+  if (!item) return;
+  if (!ratingOf(id)) {
+    showToast('Dê uma nota primeiro para comentar sobre esta música');
+    return;
+  }
+  press(btn);
+  const current = noteOf(id);
+  document.getElementById('rk-note-dialog')?.remove();
+  const root = document.createElement('div');
+  root.id = 'rk-note-dialog';
+  root.className = 'app-dialog rm-confirm-dialog';
+  root.innerHTML = `
+    <div class="app-dialog-scrim" data-close></div>
+    <div class="app-dialog-panel rm-confirm-panel" role="dialog" aria-modal="true" aria-labelledby="rk-note-title">
+      <div class="app-dialog-head">
+        <h2 id="rk-note-title">${esc(item.title)}</h2>
+        <button type="button" class="photo-editor-icon" data-close aria-label="Fechar">${ICONS.close}</button>
+      </div>
+      <div class="rm-confirm-body">
+        <textarea class="doodle-input ws-post-textarea" id="rk-note-input" rows="3" maxlength="240" placeholder="Escreva um comentário curto sobre esta música…">${esc(current)}</textarea>
+        <div class="rm-confirm-actions">
+          ${current ? '<button type="button" class="doodle-btn doodle-btn-ghost" data-clear>Remover</button>' : ''}
+          <button type="button" class="doodle-btn doodle-btn-secondary" data-close>Cancelar</button>
+          <button type="button" class="doodle-btn doodle-btn-primary" data-save>${ICONS.check}<span>Salvar</span></button>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(root);
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    root.classList.remove('open');
+    setTimeout(() => root.remove(), 180);
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  const applyNote = (text) => {
+    setRankingNote(ed.mode, ed.subject, id, text);
+    const clean = String(text || '').trim();
+    const targetBtn = ed.container.querySelector(`.rk-note-btn[data-note-id="${CSS.escape(String(id))}"]`);
+    if (targetBtn) {
+      targetBtn.classList.toggle('has-note', Boolean(clean));
+      targetBtn.innerHTML = clean ? ICONS.chatFilled : ICONS.chat;
+      targetBtn.title = clean || 'Adicionar comentário';
+      popIcon(targetBtn);
+    }
+    ed.container.querySelectorAll('.rk-post').forEach(post => {
+      post.disabled = !ratedCount();
+      post.innerHTML = postBtnInner(false);
+    });
+    showToast(clean ? 'Comentário salvo!' : 'Comentário removido.');
+    close();
+  };
+  root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-close]')) { close(); return; }
+    if (e.target.closest('[data-clear]')) { applyNote(''); return; }
+    if (e.target.closest('[data-save]')) { applyNote(root.querySelector('#rk-note-input')?.value || ''); }
+  });
+  growFrom(root.querySelector('.app-dialog-panel'));
+  requestAnimationFrame(() => {
+    root.classList.add('open');
+    const ta = root.querySelector('#rk-note-input');
+    if (ta) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  });
 };
 
 function switchTab(root, tab, btn, html) {
@@ -282,7 +458,10 @@ window._rankView = (btn) => {
 window._rankPost = (btn) => {
   if (!ed) return;
   press(btn);
-  if (postRanking(ed.key)) showPosted(btn, ed.key);
+  const key = ed.key;
+  openRankingPostComposer(key, () => {
+    if (ed?.key === key) ed.container.querySelectorAll('.rk-post').forEach(b => showPosted(b, key));
+  });
 };
 
 // ──────────────────────────────────────────
@@ -388,7 +567,7 @@ window._setRankAreaViewMode = (mode, btn) => {
 /** Editor inside the challenge area, with a way back to the lists (which then show the new ratings). */
 function openInArea(mode, subject) {
   const { container } = area;
-  container.innerHTML = `<button type="button" class="doodle-btn doodle-btn-secondary rk-back" onclick="window._rankBack(this)">Voltar</button><div class="rk-editor-host"></div>`;
+  container.innerHTML = `<button type="button" class="doodle-btn doodle-btn-secondary rk-back" onclick="window._rankBack(this)">${backBtnInner()}</button><div class="rk-editor-host"></div>`;
   window.scrollTo?.({ top: 0 });
   return openRankingEditor(container.querySelector('.rk-editor-host'), { mode, subject });
 }
@@ -522,7 +701,7 @@ const discoGridHtml = () => area.disco.groups[area.disco.tab].map(discoCellHtml)
 function renderDisco(body, busy = false) {
   const el = area.container.querySelector('.rk-disco');
   el.setAttribute('aria-busy', String(busy));
-  el.innerHTML = `<button type="button" class="doodle-btn doodle-btn-secondary rk-back" onclick="window._rankDiscoBack(this)">Voltar</button>
+  el.innerHTML = `<button type="button" class="doodle-btn doodle-btn-secondary rk-back" onclick="window._rankDiscoBack(this)">${backBtnInner()}</button>
     <div class="rk-head-text"><span class="ranking-kicker">Discografia</span><span class="rk-subject">${esc(area.disco.artist.name)}</span></div>${body}`;
   return el;
 }
@@ -594,15 +773,22 @@ window._rankEdit = (key, btn) => {
 // Meus rankings and the summary; the editor underneath the summary follows along
 window._rankPostSaved = (key, btn) => {
   press(btn);
-  if (!postRanking(key)) return;
-  showPosted(btn, key);
-  if (ed?.key === key) showPosted(ed.container.querySelector('.rk-post'), key);
+  openRankingPostComposer(key, () => {
+    showPosted(btn, key);
+    if (ed?.key === key) ed.container.querySelectorAll('.rk-post').forEach(b => showPosted(b, key));
+  });
 };
 
-window._rankDelete = (key, btn) => {
+window._rankDelete = async (key, btn) => {
   const r = getRanking(key);
   if (!r || !area) return;
-  if (!confirm(`Apagar o ranking de ${r.subject?.title || 'este ranking'}? Os posts que você já publicou continuam no feed.`)) return;
+  const ok = await appConfirm({
+    title: 'Apagar ranking',
+    message: `Apagar o ranking de ${r.subject?.title || 'este ranking'}? Os posts que você já publicou continuam no feed.`,
+    confirmLabel: 'Apagar',
+    danger: true
+  });
+  if (!ok) return;
   deleteRanking(key);
   showToast('Ranking apagado.');
   const row = btn?.closest('li');

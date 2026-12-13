@@ -9,6 +9,7 @@ import { showToast } from './profile.js';
 import { toISODate, validateExcerpt, clearLyricCache, refreshDailyLyricWidgets, MAX_EXCERPT_CHARS } from './dailyLyric.js';
 import { openWrappedStories, refreshWrappedBanner } from './wrapped.js';
 import { mountTabIndicator, tabDirection, animatePanel } from './tabs.js';
+import { appConfirm } from './confirmDialog.js';
 
 const STATUS_LABEL = { novo: 'Novo', lido: 'Lido', resolvido: 'Resolvido' };
 const CATEGORY_LABEL = { bug: 'Problema', sugestao: 'Sugestão', elogio: 'Elogio', outro: 'Outro' };
@@ -570,7 +571,13 @@ function bindEvents() {
     }
     if (action === 'wrapped-delete') {
       const id = btn.dataset.id;
-      if (!window.confirm(`Apagar a edição "${id}" do Wrapped?`)) return;
+      const ok = await appConfirm({
+        title: 'Apagar edição do Wrapped',
+        message: `Apagar a edição "${id}" do Wrapped?`,
+        confirmLabel: 'Apagar',
+        danger: true
+      });
+      if (!ok) return;
       return withBusy(btn, async () => {
         await sb.adminDeleteWrappedEdition(id);
         state.wrapped = await sb.adminListWrappedEditions();

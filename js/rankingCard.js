@@ -91,16 +91,31 @@ export function rankingSummaryHtml(ranking, { own = false, posted = false } = {}
         ${avg ? `<div class="rk-sum-avg"><span class="rk-sum-avg-n">${avg}</span><span class="ranking-meta">média</span></div>` : ''}
       </div>
       ${items.length ? `<div class="rk-sum-podium">${podiumOrder(items).map(([it, p]) => sumSlot(it, p, art(it))).join('')}</div>
-      <ol class="rk-sum-list">${items.map((it, i) => `
-        <li class="rk-sum-row">
+      <ol class="rk-sum-list">${items.map((it, i) => {
+        const safeArt = safeUrl(art(it));
+        const safePrev = safeUrl(it.previewUrl);
+        const playTarget = {
+          id: it.id,
+          title: it.title,
+          artist: it.artist || (album ? s.artist : s.title) || '',
+          album: album ? s.title : it.title,
+          artwork: safeArt,
+          previewUrl: safePrev
+        };
+        const pKey = safePrev || it.id || `${playTarget.title}|${playTarget.artist}`;
+        return `
+        <li class="rk-sum-row${it.note ? ' has-note' : ''}">
           <span class="ranking-place">${i + 1}</span>
           ${cover(art(it))}
+          <button type="button" class="rk-sum-play" data-play-key="${esc(pKey)}" aria-label="${esc(`Ouvir trecho de ${it.title}`)}" title="Ouvir trecho" onclick="window._playTrack(${jsArg(playTarget)})">${ICONS.play}</button>
           <span class="ranking-title" title="${esc(it.title)}">${esc(it.title)}</span>
           ${renderRatingStars(Number(it.rating) || 0, 14)}
-        </li>`).join('')}</ol>` : '<p class="rk-sum-empty">Nenhuma nota ainda.</p>'}
+          ${it.note ? `<div class="rk-sum-note">${ICONS.chat}<span>${esc(it.note)}</span></div>` : ''}
+        </li>`;
+      }).join('')}</ol>` : '<p class="rk-sum-empty">Nenhuma nota ainda.</p>'}
       ${own ? `<div class="rk-sum-actions">
-        <button type="button" class="doodle-btn doodle-btn-secondary" onclick="closeDoodleModal('ranking-view-modal')">Editar notas</button>
-        <button type="button" class="doodle-btn doodle-btn-primary" ${items.length && !posted ? '' : 'disabled'} onclick="window._rankPostSaved(${jsArg(r.key)}, this)">${posted ? 'Postado' : 'Postar no feed'}</button>
+        <button type="button" class="doodle-btn doodle-btn-secondary" onclick="closeDoodleModal('ranking-view-modal')"><span class="ui-icon" aria-hidden="true">${ICONS.edit}</span><span>Editar notas</span></button>
+        <button type="button" class="doodle-btn doodle-btn-primary" ${items.length && !posted ? '' : 'disabled'} onclick="window._rankPostSaved(${jsArg(r.key)}, this)"><span class="ui-icon" aria-hidden="true">${posted ? ICONS.check : ICONS.send}</span><span>${posted ? 'Postado' : 'Postar no feed'}</span></button>
         ${items.length ? storyButtonHtml(`window._rankStory(${jsArg(r.key)}, this)`) : ''}
       </div>` : ''}
     </div>`;

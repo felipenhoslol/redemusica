@@ -11,6 +11,7 @@ import { growFrom } from './motion.js';
 import * as Storage from './storage.js';
 import * as sb from './supabase.js';
 import { showToast } from './profile.js';
+import { appConfirm } from './confirmDialog.js';
 
 export const MAX_EXCERPT_CHARS = 280;
 export const MAX_EXCERPT_LINES = 4;
@@ -882,7 +883,13 @@ export async function openMyDailyLyricSuggestions() {
       const id = t.dataset.delSug;
       const it = items.find(x => x.id === id);
       if (!it) return;
-      if (!window.confirm(`Deletar sua sugestão de "${it.song}"?`)) return;
+      const ok = await appConfirm({
+        title: 'Deletar sugestão',
+        message: `Deletar sua sugestão de "${it.song}"?`,
+        confirmLabel: 'Deletar',
+        danger: true
+      });
+      if (!ok) return;
       t.disabled = true;
       try {
         await sb.deleteMyDailyLyric(id);

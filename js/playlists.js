@@ -12,6 +12,7 @@ import { mountTabIndicator, tabDirection, animatePanel } from './tabs.js';
 import { fetchSimilarTracks } from './lastfm.js';
 import { appendBelowFold } from './keptTabs.js';
 import { withTransition } from './viewTransition.js';
+import { appConfirm } from './confirmDialog.js';
 
 let currentFilter = 'all'; // 'all' | 'mine' | 'community'
 let searchQuery = '';
@@ -707,8 +708,14 @@ window._openAddSongToPlaylist = (playlistId) => {
 /**
  * Remove Song from Playlist
  */
-window._removePlaylistTrack = (playlistId, index) => {
-  if (confirm('Deseja remover esta música da playlist?')) {
+window._removePlaylistTrack = async (playlistId, index) => {
+  const ok = await appConfirm({
+    title: 'Remover música',
+    message: 'Deseja remover esta música da playlist?',
+    confirmLabel: 'Remover',
+    danger: true
+  });
+  if (ok) {
     removeSongFromPlaylist(playlistId, index);
     showToast('Música removida.');
     const container = document.getElementById('tab-playlists');
@@ -728,10 +735,16 @@ window._movePlaylistTrack = (playlistId, fromIdx, toIdx) => {
 /**
  * Delete Playlist confirmation
  */
-window._deletePlaylistConfirm = (playlistId) => {
+window._deletePlaylistConfirm = async (playlistId) => {
   const pl = getPlaylistById(playlistId);
   if (!pl) return;
-  if (confirm(`Tem certeza que deseja excluir a playlist "${pl.title}"?`)) {
+  const ok = await appConfirm({
+    title: 'Excluir playlist',
+    message: `Tem certeza que deseja excluir a playlist "${pl.title}"?`,
+    confirmLabel: 'Excluir',
+    danger: true
+  });
+  if (ok) {
     deletePlaylist(playlistId);
     activePlaylistId = null;
     showToast('Playlist excluída.');

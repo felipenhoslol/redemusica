@@ -58,12 +58,27 @@
 
 /* Até 300 linhas: content-visibility pula o layout das que estão fora da tela */
 .rk-sum-list { list-style: none; margin: 0; padding: 0; }
-.rk-sum-row { display: grid; grid-template-columns: 3ch 32px 1fr auto; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 45px; }
+.rk-sum-row { display: grid; grid-template-columns: 3ch 32px 30px 1fr auto; align-items: center; column-gap: 8px; row-gap: 4px; padding: 7px 0; border-bottom: 1px solid var(--line); content-visibility: auto; contain-intrinsic-size: auto 48px; }
 .rk-sum-row:last-child { border-bottom: 0; }
 .rk-sum-row .ranking-place { text-align: right; }
+.rk-sum-play {
+  width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line);
+  background: var(--surface, #16161f); color: var(--text); display: grid; place-items: center;
+  cursor: pointer; padding: 0; flex-shrink: 0; touch-action: manipulation;
+  transition: transform 130ms var(--spring-press, ease), background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.rk-sum-play svg { width: 12px; height: 12px; display: block; }
+.rk-sum-play:active { transform: scale(.9); }
+.rk-sum-play.playing { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.rk-sum-note {
+  grid-column: 2 / -1; display: flex; align-items: flex-start; gap: 6px;
+  padding: 5px 9px; border-radius: 8px; background: rgba(255, 255, 255, 0.04);
+  font-size: 12px; line-height: 1.4; color: var(--text-2); overflow-wrap: anywhere;
+}
+.rk-sum-note svg { width: 13px; height: 13px; flex-shrink: 0; margin-top: 2px; color: var(--accent); }
 .rk-sum-empty { margin: 0; color: var(--text-2); font-size: var(--fs-text); }
-.rk-sum-actions { display: flex; gap: 8px; }
-.rk-sum-actions .doodle-btn { flex: 1; min-height: 44px; }
+.rk-sum-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.rk-sum-actions .doodle-btn { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 
 /* Tela de dar notas (js/rankingUi.js) */
 .rk-editor { display: flex; flex-direction: column; gap: 14px; }
@@ -104,21 +119,26 @@
 .rk-half:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-sm); }
 
 .rk-tracks { list-style: none; margin: 0; padding: 0; }
-.rk-track { display: grid; grid-template-columns: 3ch 34px 1fr minmax(230px, 280px); align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
-.rk-track-play {
+.rk-track { display: grid; grid-template-columns: 3ch 34px 1fr 32px minmax(230px, 280px); align-items: center; gap: 8px 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.rk-track-play,
+.rk-note-btn {
   width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line);
   background: var(--surface, #16161f); color: var(--text); display: grid; place-items: center;
   cursor: pointer; padding: 0; flex-shrink: 0; touch-action: manipulation;
   transition: transform 130ms var(--spring-press, ease), background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
-.rk-track-play svg { width: 13px; height: 13px; display: block; }
-.rk-track-play:hover { border-color: var(--accent); color: var(--accent); }
-.rk-track-play:active { transform: scale(0.9); }
+.rk-note-btn { background: transparent; border-color: transparent; color: var(--text-2); margin-left: auto; }
+.rk-note-btn.has-note { color: var(--accent); background: rgba(168, 85, 247, 0.14); border-color: rgba(168, 85, 247, 0.3); }
+.rk-track-play svg, .rk-note-btn svg { width: 14px; height: 14px; display: block; }
+@media (hover: hover) and (pointer: fine) {
+  .rk-track-play:hover, .rk-sum-play:hover, .rk-note-btn:hover { border-color: var(--accent); color: var(--accent); }
+}
+.rk-track-play:active, .rk-note-btn:active { transform: scale(0.9); }
 .rk-track-play.playing { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
 @media (max-width: 560px) {
   .rk-track {
-    grid-template-columns: 2.4ch 34px minmax(0, 1fr);
-    column-gap: 10px;
+    grid-template-columns: 2.4ch 34px minmax(0, 1fr) 34px;
+    column-gap: 8px;
     row-gap: 4px;
     padding: 10px 0 6px;
   }
@@ -132,6 +152,59 @@
     max-width: 280px;
   }
 }
+
+/* Rodapé ao final da lista de avaliação: média + Concluir + Postar */
+.rk-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface, #16161F);
+  border: 1px solid var(--line);
+}
+.rk-footer-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.rk-footer-avg {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.rk-footer-avg strong {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.rk-footer-count {
+  font-size: 12.5px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.rk-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.rk-footer-actions .doodle-btn {
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.rk-footer-actions .doodle-btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
 .rk-track:last-child { border-bottom: 0; }
 .rk-track .ranking-place { text-align: right; }
 

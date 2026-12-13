@@ -1695,6 +1695,7 @@ export function pinPost(postId) {
 
 export function deletePost(postId) {
   const posts = JSON.parse(lsGet(STORAGE_KEYS.POSTS)) || [];
+  const targetPost = posts.find(p => p.id === postId);
   const filtered = posts.filter(p => p.id !== postId);
   lsSet(STORAGE_KEYS.POSTS, JSON.stringify(filtered));
   toRemote('deletePost', postId);
@@ -1703,6 +1704,23 @@ export function deletePost(postId) {
   const activeUser = getActiveUser();
   if (activeUser.pinnedPostId === postId) {
     updateUser(activeUser.id, { pinnedPostId: null });
+  }
+
+  // If this was a ranking post by the active user and no other post shares that ranking key,
+  // clear postedUpdatedAt so the "Postar" button is unlocked again.
+  const rkKey = targetPost?.ranking?.key;
+  if (rkKey && targetPost?.authorId === activeUser.id) {
+    const stillPosted = filtered.some(p => p.authorId === activeUser.id && p.ranking?.key === rkKey);
+    if (!stillPosted) {
+      const all = readJson(STORAGE_KEYS.RANKINGS, {});
+      const r = all[activeUser.id]?.[rkKey];
+      if (r && r.postedUpdatedAt) {
+        const { postedUpdatedAt: _drop, ...rest } = r;
+        all[activeUser.id][rkKey] = rest;
+        lsSet(STORAGE_KEYS.RANKINGS, JSON.stringify(all));
+        toRemote('saveRanking', rest);
+      }
+    }
   }
 
   // Clean up bookmarks
@@ -1851,14 +1869,18 @@ export function getFriendsRankings() {
     .sort((a, b) => byNewest(a.ranking, b.ranking));
 }
 
-/** Upsert one item's rating in my ranking (0 removes it); an empty ranking is deleted. */
+/** Upsert one item's rating in my ranking (0 removes it); an empty ranking is deleted. Preserves any saved note. */
 export function setRankingRating(mode, subject, item, rating) {
   const me = getActiveUserId();
   const key = rankingKey(mode, subject?.id);
   const all = readJson(STORAGE_KEYS.RANKINGS, {});
   const mine = all[me] || {};
+  const existing = (mine[key]?.items || []).find(i => i.id === String(item.id));
   const items = (mine[key]?.items || []).filter(i => i.id !== String(item.id));
-  if (rating > 0) items.push({ ...item, rating });
+  if (rating > 0) {
+    const note = typeof item.note === 'string' ? item.note : (existing?.note || '');
+    items.push({ ...item, rating, ...(note ? { note } : {}) });
+  }
   const ranking = cleanRanking({ key, mode, subject, items, updatedAt: new Date().toISOString() });
   if (!ranking) return null;
   if (ranking.items.length) mine[key] = ranking;
@@ -1868,6 +1890,25 @@ export function setRankingRating(mode, subject, item, rating) {
   if (ranking.items.length) { toRemote('saveRanking', ranking); return ranking; }
   toRemote('deleteRanking', key);
   return null;
+}
+
+/** Update or clear a short comment/note on an already-rated ranking item. */
+export function setRankingNote(mode, subject, itemId, note) {
+  const me = getActiveUserId();
+  const key = rankingKey(mode, subject?.id);
+  const all = readJson(STORAGE_KEYS.RANKINGS, {});
+  const mine = all[me] || {};
+  const cur = mine[key];
+  if (!cur?.items?.length) return null;
+  const cleanNote = String(note || '').trim().slice(0, 240);
+  const items = cur.items.map(i => (i.id === String(itemId) ? { ...i, note: cleanNote } : i));
+  const ranking = cleanRanking({ ...cur, items, updatedAt: new Date().toISOString() });
+  if (!ranking) return null;
+  mine[key] = ranking;
+  all[me] = mine;
+  lsSet(STORAGE_KEYS.RANKINGS, JSON.stringify(all));
+  toRemote('saveRanking', ranking);
+  return ranking;
 }
 
 /** Marks my ranking as posted at its current updatedAt; synced with the ranking row so it survives reloads. */
