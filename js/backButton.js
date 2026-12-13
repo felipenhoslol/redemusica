@@ -30,7 +30,7 @@ export function initBackButton({ getTab, switchTab }) {
     const isModal = overlay?.classList.contains('modal-overlay');
     const step = backStep({ dropdown: dropdowns.length > 0, overlay: !!closer || isModal, depth: history.state?.depth || 0, tab: getTab() });
     if (step === 'dropdown') dropdowns.forEach(d => setPopover(d, false));
-    else if (step === 'overlay') closer ? closer.click() : overlay.classList.remove('active');
+    else if (step === 'overlay') closer ? closer.click() : (overlay?.id && window._closeModal ? window._closeModal(overlay.id) : overlay.classList.remove('active'));
     else if (document.body.classList.contains('quiz-playing')) window._quitSpeedQuiz?.();
     else if (step === 'back') history.back(); // the popstate handler in app.js redraws the screen
     else if (step === 'feed') {

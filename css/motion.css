@@ -135,7 +135,10 @@ html { -webkit-tap-highlight-color: transparent; }
 /* ─── Movimento reduzido: menos e mais suave, não zero ─── */
 @media (prefers-reduced-motion: reduce) {
   .btn-post-action:active, .doodle-btn:active, .btn-attach:active, .player-play-btn:active,
-  .featured-play-btn:active, .mobile-tab:active, .poll-vote:active { transform: none; }
+  .featured-play-btn:active, .mobile-tab:active, .poll-vote:active, .pill-btn:active,
+  .modal-close:active, .feed-filter-btn:active, .nav-item:active, .nav-post-btn:active,
+  .poll-play:active, .search-icon-btn:active, .comment-like-btn:active, .comment-reply-btn:active,
+  .player-vol-btn:active { transform: none; }
   .tab-indicator { transition: opacity 150ms ease; }
   .player-bar { transition: opacity 200ms ease !important; transform: none !important; }
   .player-bar.buffering .player-play-btn::after { animation-duration: 1.2s; }

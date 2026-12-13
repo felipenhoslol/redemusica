@@ -3,7 +3,7 @@
 import { esc, jsArg, avatarInner } from './dom.js';
 import { ICONS } from './icons.js';
 import * as Storage from './storage.js';
-import { growFrom, popIcon, reducedMotion } from './motion.js';
+import { enterFrom, growFrom, popIcon, reducedMotion } from './motion.js';
 
 export const CROWN_TITLES = [
   { id: 'crown_feed',     label: 'pessoa feed',     desc: '#1 em posts publicados',              icon: 'feed',        tone: 'purple' },
@@ -546,7 +546,7 @@ export function openTitlesModal(targetUserId, focusId = null) {
 
   document.getElementById('rm-titles-dialog')?.remove();
 
-  const renderContent = (root) => {
+  const renderContent = (root, animate = false) => {
     const standings = getTitleStandings(true);
     const info = standings.byUser.get(user.id) || { crowns: [], achievements: [], all: [], equipped: null, metrics: null };
     const myInfo = me ? (standings.byUser.get(me.id) || { achievements: [], metrics: null }) : null;
@@ -558,6 +558,9 @@ export function openTitlesModal(targetUserId, focusId = null) {
     root.querySelectorAll('[data-ttab]').forEach(b => {
       b.classList.toggle('is-active', b.dataset.ttab === activeTab);
     });
+    if (animate && !reducedMotion()) {
+      enterFrom(body, { opacity: 0, transform: 'translate3d(0, 6px, 0)' }, 'snappy');
+    }
 
     if (activeTab === 'crowns') {
       body.innerHTML = `
@@ -705,14 +708,14 @@ export function openTitlesModal(targetUserId, focusId = null) {
     const t = e.target.closest('button, [data-close]');
     if (!t) return;
     if (t.hasAttribute('data-close')) { close(); return; }
-    if (t.dataset.ttab) {
+    if (t.dataset.ttab && t.dataset.ttab !== activeTab) {
       activeTab = t.dataset.ttab;
-      renderContent(root);
+      renderContent(root, true);
       return;
     }
     if (t.dataset.inspectAch) {
       selectedAchId = selectedAchId === t.dataset.inspectAch ? null : t.dataset.inspectAch;
-      renderContent(root);
+      renderContent(root, true);
       root.querySelector('.titles-modal-body')?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }

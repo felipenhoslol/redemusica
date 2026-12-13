@@ -2119,7 +2119,7 @@
   overflow: hidden;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .titles-panel,
   .ws-post-panel {
     max-width: 100%;

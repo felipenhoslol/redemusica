@@ -1,5 +1,5 @@
 // Music API service: iTunes Search API + rich link previews (Last.fm lives in lastfm.js)
-import { esc, safeUrl, jsArg, avatarInner } from './dom.js';
+import { esc, safeUrl, safeHttpUrl, jsArg, avatarInner } from './dom.js';
 import { dedupeTracks, relevantArtists, rankTracks, rankAlbums, albumKind, cleanAlbumTitle, organizeAlbums } from './musicResults.js';
 
 /**
@@ -402,9 +402,10 @@ async function loadLinkMetadata(url) {
  * @param {boolean|undefined} hasImage from the cache; unknown reserves the cover (the common case)
  */
 export function linkSlotHtml(rawUrl, hasImage) {
-  const url = normalizeLink(rawUrl);
+  const url = safeHttpUrl(normalizeLink(rawUrl));
+  if (!url) return '';
   const domain = linkDomain(url);
-  return `<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer" class="auto-link-slot rich-link-card is-skeleton" data-url="${encodeURIComponent(rawUrl)}" onclick="event.stopPropagation();" aria-busy="true">${richLinkInner({ url, siteName: domain }, hasImage !== false, true)}</a>`;
+  return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="auto-link-slot rich-link-card is-skeleton" data-url="${encodeURIComponent(rawUrl)}" onclick="event.stopPropagation();" aria-busy="true">${richLinkInner({ url, siteName: domain }, hasImage !== false, true)}</a>`;
 }
 
 /**
@@ -448,8 +449,10 @@ function fillLinkSlot(slot, linkData, { animateSpring, toggleCollapse }) {
   }
   const withCover = !!slot.querySelector('.rich-link-cover');
   if (withCover && !linkData.image) linkEmptyCover.add(linkData.url);
+  const cleanHref = safeHttpUrl(linkData.url);
+  if (!cleanHref) { slot.remove(); return; }
   slot.innerHTML = richLinkInner(linkData, withCover);
-  slot.href = safeUrl(linkData.url);
+  slot.href = cleanHref;
   slot.classList.remove('auto-link-slot', 'is-skeleton');
   slot.removeAttribute('aria-busy');
   for (const child of slot.children) animateSpring(child, [{ opacity: 0 }, { opacity: 1 }], 'smooth');
@@ -483,7 +486,10 @@ export function renderRichLinkCard(linkOrUrl) {
     return linkSlotHtml(rawUrl, linkHasImage(normalized));
   }
 
+  const cleanHref = safeHttpUrl(linkData.url);
+  if (!cleanHref) return '';
+
   return `
-    <a href="${safeUrl(linkData.url)}" target="_blank" rel="noopener noreferrer" class="rich-link-card" onclick="event.stopPropagation();">${richLinkInner(linkData, !!linkData.image || linkEmptyCover.has(linkData.url))}
+    <a href="${esc(cleanHref)}" target="_blank" rel="noopener noreferrer" class="rich-link-card" onclick="event.stopPropagation();">${richLinkInner(linkData, !!linkData.image || linkEmptyCover.has(linkData.url))}
     </a>`;
 }

@@ -84,7 +84,7 @@ async function loadSection(section) {
   state.section = section;
   root.querySelectorAll('[data-action="section"]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.section === section)));
   const el = root.querySelector('#admin-section');
-  el.innerHTML = `<div class="admin-empty">Carregando…</div>`;
+  el.innerHTML = `<div class="admin-empty rm-loading-box" aria-busy="true"><span class="rm-loader-bars" aria-hidden="true"><i></i><i></i><i></i></span><span>Carregando…</span></div>`;
   try {
     if (section === 'feedback') {
       state.feedback = await sb.adminListFeedback(state.feedbackFilter);

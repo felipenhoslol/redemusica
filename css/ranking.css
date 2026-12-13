@@ -116,8 +116,21 @@
 .rk-track-play:active { transform: scale(0.9); }
 .rk-track-play.playing { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
 @media (max-width: 560px) {
-  .rk-track { grid-template-columns: 2.5ch 34px 1fr; row-gap: 4px; padding: 8px 0; }
-  .rk-track .rk-stars { grid-column: 2 / -1; max-width: 270px; }
+  .rk-track {
+    grid-template-columns: 2.4ch 34px minmax(0, 1fr);
+    column-gap: 10px;
+    row-gap: 4px;
+    padding: 10px 0 6px;
+  }
+  .rk-track .ranking-title {
+    min-width: 0;
+    font-size: 14.5px;
+    line-height: 1.3;
+  }
+  .rk-track .rk-stars {
+    grid-column: 2 / -1;
+    max-width: 280px;
+  }
 }
 .rk-track:last-child { border-bottom: 0; }
 .rk-track .ranking-place { text-align: right; }
@@ -199,7 +212,4 @@
   .rk-cell { width: 100%; max-width: 260px; justify-self: center; }
   .rk-disco .rk-grid { grid-template-columns: repeat(2, 1fr); }
   .rk-disco .rk-cell { max-width: none; }
-  /* Faixas: estrelas numa linha própria, embaixo do título */
-  .rk-track { grid-template-columns: 3ch 1fr; row-gap: 0; padding-top: 8px; }
-  .rk-track .rk-stars { grid-column: 2; }
 }

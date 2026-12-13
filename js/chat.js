@@ -6,7 +6,7 @@ import { globalAudio, playAttr, playIcon, vinylStage } from './audio.js';
 import { fetchLinkMetadata, renderRichLinkCard, extractFirstUrl } from './api.js';
 import { compressImage, openChatChannel, closeChatChannel, sendTyping, markConversationRead, uploadVideoFile } from './sync.js';
 import { adminBadge } from './badges.js';
-import { animateSpring, reducedMotion, transitionExit } from './motion.js';
+import { animateSpring, enterFrom, reducedMotion, transitionExit } from './motion.js';
 import { RANKING_CHALLENGE_ID, snapshotRanking } from './ranking.js';
 import { openRankingView } from './rankingCard.js';
 import { formatQuizTime } from './speedQuiz.js';
@@ -370,8 +370,15 @@ export function renderChatTab(container = document.getElementById('tab-chat')) {
     }
   }
 
+  const wrap = container.querySelector('.chat-tab-container');
+  const hadConv = wrap?.classList.contains('has-conversation');
+  const hasConv = Boolean(activeContactId);
   renderChatTabMain(activeContactId);
-  container.querySelector('.chat-tab-container')?.classList.toggle('has-conversation', Boolean(activeContactId));
+  wrap?.classList.toggle('has-conversation', hasConv);
+  if (isPhone && wrap && hadConv !== hasConv && !reducedMotion()) {
+    const target = hasConv ? wrap.querySelector('.chat-tab-main') : wrap.querySelector('.chat-tab-sidebar');
+    if (target) enterFrom(target, { opacity: 0, transform: `translate3d(${hasConv ? 16 : -14}px, 0, 0)` }, 'smooth');
+  }
 }
 
 function renderChatTabContacts() {

@@ -1114,6 +1114,8 @@ a {
 
 .post-author {
   gap: 0;
+  min-width: 0;
+  flex: 1;
 }
 
 .post-author>div:last-child {
@@ -1121,6 +1123,7 @@ a {
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: 6px;
+  min-width: 0;
 }
 
 .post-author-name {
@@ -1173,6 +1176,7 @@ a {
   color: var(--text);
   margin-bottom: 10px;
   max-width: none;
+  overflow-wrap: anywhere;
 }
 
 .post-tag {
@@ -1347,6 +1351,7 @@ a {
 
 .comment-text {
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 /* ─── Coluna da direita ─── */
@@ -1991,19 +1996,44 @@ a {
 }
 
 .modal-close {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
   border-radius: 50%;
   color: var(--text);
+  touch-action: manipulation;
+  transition: transform var(--spring-press-dur, 160ms) var(--spring-press, ease), background-color 140ms ease;
 }
 
-.modal-close:hover {
-  background: var(--tint-2);
+.modal-close:active { transform: scale(.92); }
+
+@media (pointer: coarse) {
+  .modal-close { width: 40px; height: 40px; }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .modal-close:hover {
+    background: var(--tint-2);
+  }
 }
 
 .toast-container {
   right: 50%;
   transform: translateX(50%);
   bottom: 96px;
+  max-width: calc(100vw - 32px);
   align-items: center;
+}
+
+@media (max-width: 768px) {
+  .toast-container {
+    bottom: calc(var(--tabbar-h, 58px) + var(--safe-b, 0px) + 12px);
+  }
+  body:has(.player-bar.has-track) .toast-container {
+    bottom: calc(var(--tabbar-h, 58px) + var(--safe-b, 0px) + var(--player-h, 60px) + var(--player-gap, 8px) + 12px);
+  }
 }
 
 .toast {
@@ -3815,7 +3845,7 @@ a.top-artists-service-badge:hover {
 /* Pop-ups de notificação no canto */
 .notif-popups {
   position: fixed;
-  top: 16px;
+  top: calc(16px + var(--sat, 0px));
   right: 16px;
   z-index: 2500;
   /* acima de modais e diálogos (2000) */

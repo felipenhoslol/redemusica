@@ -137,7 +137,7 @@ export function openPollBuilder(initial, onDone) {
     const mySeq = ++seq;
     if (q.length < 2) { results = []; paint(); return; }
     timer = setTimeout(async () => {
-      resultsEl.innerHTML = '<p class="account-hint">Buscando…</p>';
+      resultsEl.innerHTML = '<div class="account-hint rm-loading-box" aria-busy="true"><span class="rm-loader-bars" aria-hidden="true"><i></i><i></i><i></i></span><span>Buscando…</span></div>';
       const found = await searchTracks(q, 8).catch(() => []);
       if (mySeq !== seq) return;
       results = found;

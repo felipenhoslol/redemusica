@@ -12,16 +12,40 @@ export function esc(value) {
   return String(value).replace(/[&<>"']/g, ch => HTML_ESCAPES[ch]);
 }
 
+const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]/;
+const RASTER_DATA_IMAGE_RE = /^data:image\/(png|jpe?g|gif|webp|avif)[;,]/i;
+
 /**
- * Allow only safe URL schemes (http, https, image data URLs, blob, relative) and escape for attributes.
- * Anything else (javascript:, vbscript:, data:text/html...) becomes an empty string.
+ * Validate an external http(s) URL (raw, unescaped — safe for DOM `.href` or wrap with `esc()` in HTML).
+ * Rejects control characters, javascript:/data:/relative/protocol-relative URLs.
+ * @param {string} url
+ * @returns {string}
+ */
+export function safeHttpUrl(url) {
+  if (!url) return '';
+  const clean = String(url).trim();
+  if (!clean || CONTROL_CHARS_RE.test(clean)) return '';
+  if (!/^https?:\/\//i.test(clean)) return '';
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return clean;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Allow only safe URL schemes (http, https, raster image data URLs, blob, relative) and escape for attributes.
+ * Anything else (javascript:, vbscript:, data:text/html, data:image/svg+xml, control chars...) becomes ''.
  * @param {string} url
  * @returns {string}
  */
 export function safeUrl(url) {
   if (!url) return '';
   const clean = String(url).trim();
-  if (/^(https?:|blob:)/i.test(clean) || /^data:image\/[a-z0-9.+-]+[;,]/i.test(clean)) return esc(clean);
+  if (!clean || CONTROL_CHARS_RE.test(clean)) return '';
+  if (/^(https?:|blob:)/i.test(clean) || RASTER_DATA_IMAGE_RE.test(clean)) return esc(clean);
   if (/^[a-z][a-z0-9+.-]*:/i.test(clean)) return '';
   // Protocol-relative ("//host", "/\host", "\\host") would load from another site
   if (/^[\\/]{2}|^\/\\/.test(clean)) return '';
@@ -29,14 +53,15 @@ export function safeUrl(url) {
 }
 
 /**
- * A URL for CSS url(...) inside a style attribute: only http(s)/blob/image data URLs, with quotes, parens,
+ * A URL for CSS url(...) inside a style attribute: only http(s)/blob/raster image data URLs, with quotes, parens,
  * backslashes and spaces percent-encoded so the value can't close url() or the attribute.
  * @param {string} url
  * @returns {string} '' when the URL isn't allowed
  */
 export function cssUrl(url) {
   const clean = String(url || '').trim();
-  if (!/^(https?:|blob:)/i.test(clean) && !/^data:image\/[a-z0-9.+-]+[;,]/i.test(clean)) return '';
+  if (!clean || CONTROL_CHARS_RE.test(clean)) return '';
+  if (!/^(https?:|blob:)/i.test(clean) && !RASTER_DATA_IMAGE_RE.test(clean)) return '';
   return esc(clean.replace(/["'()\\\s<>]/g, ch => '%' + ch.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()));
 }
 

@@ -253,12 +253,13 @@
   #challenge-pills::-webkit-scrollbar { display: none; }
 
   /* Modais em tela cheia a partir de baixo */
-  .doodle-modal, .modal-content { max-width: 100vw; }
+  .modal-box { max-width: 100% !important; max-height: calc(100dvh - 32px - var(--sat) - var(--sab)); }
+  .modal-body { padding-bottom: calc(16px + var(--sab)); }
 }
 
 @media (max-width: 768px) and (prefers-reduced-motion: reduce) {
-  .me-sheet-panel, .me-sheet-scrim { transition: none; }
-  .mobile-tab:active svg, .me-sheet-item:active svg, .mobile-tab-me:active .post-author-avatar { transform: none; }
+  .me-sheet-panel, .me-sheet-scrim, .mobile-fab { transition: none; }
+  .mobile-tab:active svg, .me-sheet-item:active svg, .mobile-tab-me:active .post-author-avatar, .mobile-fab:active { transform: none; }
 }
 
 /* Editar perfil: botões das fotos lado a lado */
@@ -326,7 +327,7 @@ html, body { max-width: 100%; overflow-x: clip; }
     touch-action: manipulation; user-select: none; -webkit-user-select: none;
     transition:
       transform var(--spring-press-dur, 160ms) var(--spring-press, var(--ease-out)),
-      bottom var(--spring-drawer-dur, 360ms) var(--spring-drawer, var(--ease-drawer));
+      translate var(--spring-drawer-dur, 360ms) var(--spring-drawer, var(--ease-drawer));
     -webkit-tap-highlight-color: transparent;
   }
   body[data-tab="feed"]:not(.composing):not(.auth-open):not(:has(#post-view)):not(:has(.notifications-overlay.active)) .mobile-fab {
@@ -335,7 +336,7 @@ html, body { max-width: 100%; overflow-x: clip; }
   .mobile-fab svg { width: 26px; height: 26px; stroke-width: 2.6; }
   .mobile-fab:active { transform: scale(.94); }
   body:has(.player-bar.has-track) .mobile-fab {
-    bottom: calc(var(--tabbar-h) + var(--safe-b) + var(--player-gap) + var(--player-h) + var(--fab-gap));
+    translate: 0 calc(-1 * (var(--player-gap) + var(--player-h)));
   }
 
   /* Sem campo de postar no meio do feed: o "+" abre uma tela só para isso */

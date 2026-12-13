@@ -729,17 +729,9 @@
   .dm-bubble:hover .chat-msg-actions-bar { opacity: 1; transform: none; pointer-events: auto; }
 }
 
-/* Touch: the long-press must not select text or open the system menu; buttons get a finger-sized target */
+/* Touch: the long-press must not select text or open the system menu */
 @media (hover: none) {
   .dm-bubble { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-}
-@media (pointer: coarse) {
-  .chat-action-icon-btn { width: 40px; height: 40px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dm-bubble, .chat-msg-actions-bar, .chat-tool-btn, .chat-send-btn, .chat-song-play, .chat-chip-remove, .chat-main-peer { transition-property: opacity, background-color, color; }
-  .chat-msg-actions-bar, .dm-bubble.is-pressing { transform: none; }
 }
 
 .chat-action-icon-btn {
@@ -760,6 +752,17 @@
 }
 .chat-action-icon-btn svg { width: 16px; height: 16px; }
 .chat-action-icon-btn:active { transform: scale(.9); }
+
+/* Touch: finger-sized target placed after base rule so cascade applies */
+@media (pointer: coarse) {
+  .chat-action-icon-btn { width: 40px; height: 40px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dm-window, .dm-bubble, .chat-msg-actions-bar, .chat-action-icon-btn, .chat-tool-btn, .chat-send-btn, .chat-song-play, .chat-chip-remove, .chat-main-peer { transition-property: opacity, background-color, color; }
+  .chat-msg-actions-bar, .dm-bubble.is-pressing, .chat-action-icon-btn:active { transform: none; }
+  .chat-reply-banner { animation: none; }
+}
 
 @media (hover: hover) and (pointer: fine) {
   .chat-action-icon-btn:hover {

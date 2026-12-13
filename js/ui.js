@@ -544,9 +544,18 @@ export function renderCompareView(container) {
   const allChallenges = storage.getAllChallenges();
 
   let selectedChallengeId = storage.getActiveChallengeId() || allChallenges[0]?.id || 'classic_30';
-  // Only people you follow; first the one picked on a profile, then someone who already answered
-  const following = new Set(storage.getFollowing(activeUser.id));
-  const others = users.filter(u => u.id !== activeUser.id && following.has(u.id));
+  // People you follow (plus any user explicitly opened via openCompareWith)
+  const getOthers = () => {
+    const allUsers = storage.getAllUsers();
+    const followingSet = new Set(storage.getFollowing(activeUser.id));
+    const list = allUsers.filter(u => u.id !== activeUser.id && followingSet.has(u.id));
+    if (compareWithNext && compareWithNext !== activeUser.id && !list.some(u => u.id === compareWithNext)) {
+      const target = allUsers.find(u => u.id === compareWithNext);
+      if (target) list.unshift(target);
+    }
+    return list;
+  };
+  let others = getOthers();
   const answered = (u) => Object.keys(storage.getChallengeAnswers(selectedChallengeId, u.id)).length > 0;
   let compareUserId = (others.find(u => u.id === compareWithNext) || others.find(answered) || others[0])?.id;
   compareWithNext = null;
@@ -583,7 +592,7 @@ export function renderCompareView(container) {
       `;
     }).join('');
 
-    // User Selection Cards
+    // User Selection Strip (compact horizontal chips — never pushes the comparison down)
     const selectorHtml = others.map(u => {
       const uAnswers = storage.getChallengeAnswers(selectedChallengeId, u.id);
       const uCount = Object.keys(uAnswers).length;
@@ -591,23 +600,18 @@ export function renderCompareView(container) {
       const affinityData = storage.calculateMusicalAffinity(activeUser.id, u.id);
       const isSelected = compareUserId === u.id;
 
-      const affinityMarkup = affinityData.hasEnoughData
-        ? `<span class="compare-user-affinity-badge" title="${affinityData.sharedArtists.length} artistas em comum">${ICONS.sparkles} ${affinityData.percentage}% sintonia</span>`
-        : `<span style="font-size:var(--fs-detail);color:var(--muted);">Calculando sintonia...</span>`;
+      const metaText = affinityData.hasEnoughData
+        ? `${uCount}/${totalQ} · ${affinityData.percentage}%`
+        : `${uCount}/${totalQ}`;
 
       return `
-        <div class="compare-user-card${isSelected ? ' selected' : ''}" onclick="window._setCompareUser('${u.id}')">
-          ${getAvatarMarkup(u, 40)}
-          <div class="compare-user-info">
-            <div class="compare-user-name">${esc(u.name)}</div>
-            <div class="compare-user-handle">${esc(u.handle || '')}</div>
-            <div class="compare-user-meta-row">
-              <span class="compare-user-prog-badge">${uCount}/${totalQ}</span>
-              ${affinityMarkup}
-            </div>
-          </div>
-          ${isSelected ? `<div style="color:var(--purple-light);display:flex;align-items:center;">${ICONS.check}</div>` : ''}
-        </div>
+        <button type="button" class="compare-user-card${isSelected ? ' selected' : ''}" onclick="window._setCompareUser(${jsArg(u.id)})" aria-pressed="${isSelected}">
+          ${getAvatarMarkup(u, 32)}
+          <span class="compare-user-info">
+            <span class="compare-user-name">${esc(u.name)}</span>
+            <span class="compare-user-meta-inline">${metaText}</span>
+          </span>
+        </button>
       `;
     }).join('');
 
@@ -688,8 +692,8 @@ export function renderCompareView(container) {
                 <div class="compare-song-play-overlay${playClass(mySong)}" ${playAttr(mySong)}>${playIcon(mySong)}</div>
               </div>
               <div class="compare-song-details">
-                <div class="compare-song-title" title="${esc(mySong.title)}">${esc(mySong.title)}</div>
-                <div class="compare-song-artist" title="${esc(mySong.artist)}">${esc(mySong.artist)}</div>
+                <button type="button" class="compare-song-title" onclick="window._compareSearch(${jsArg(`${mySong.title} ${mySong.artist || ''}`.trim())}, 'musicas')" title="Pesquisar ${esc(mySong.title)}">${esc(mySong.title)}</button>
+                <button type="button" class="compare-song-artist" onclick="window._compareSearch(${jsArg(mySong.artist || mySong.title)}, 'artistas')" title="Pesquisar ${esc(mySong.artist)}">${esc(mySong.artist)}</button>
               </div>
             </div>
 
@@ -737,7 +741,7 @@ export function renderCompareView(container) {
         theirSideHtml = `
           <div class="compare-choice-box">
             <div class="compare-choice-header">
-              <span>${esc(compareUser.name)}</span>
+              <button type="button" class="compare-user-link" onclick="window._goToProfile?.(${jsArg(compareUser.id)})" title="Ver perfil de ${esc(compareUser.name)}">${esc(compareUser.name)}</button>
               <span style="color:var(--purple-light);">#${q.id}</span>
             </div>
             <div class="compare-song-stage">
@@ -746,8 +750,8 @@ export function renderCompareView(container) {
                 <div class="compare-song-play-overlay${playClass(theirSong)}" ${playAttr(theirSong)}>${playIcon(theirSong)}</div>
               </div>
               <div class="compare-song-details">
-                <div class="compare-song-title" title="${esc(theirSong.title)}">${esc(theirSong.title)}</div>
-                <div class="compare-song-artist" title="${esc(theirSong.artist)}">${esc(theirSong.artist)}</div>
+                <button type="button" class="compare-song-title" onclick="window._compareSearch(${jsArg(`${theirSong.title} ${theirSong.artist || ''}`.trim())}, 'musicas')" title="Pesquisar ${esc(theirSong.title)}">${esc(theirSong.title)}</button>
+                <button type="button" class="compare-song-artist" onclick="window._compareSearch(${jsArg(theirSong.artist || theirSong.title)}, 'artistas')" title="Pesquisar ${esc(theirSong.artist)}">${esc(theirSong.artist)}</button>
               </div>
             </div>
             ${myReview ? `
@@ -833,17 +837,17 @@ export function renderCompareView(container) {
           <div class="battle-pair-col">
             <div class="battle-avatars-wrap">
               ${getAvatarMarkup(activeUser, 44)}
-              <div class="battle-avatar-item target">
+              <button type="button" class="battle-avatar-item target" onclick="window._goToProfile?.(${jsArg(compareUser.id)})" title="Ver perfil de ${esc(compareUser.name)}" aria-label="Ver perfil de ${esc(compareUser.name)}" style="padding:0;cursor:pointer;">
                 ${isImageAvatar(compareUser.avatar)
                   ? `<img src="${safeUrl(compareUser.avatar)}" alt="${esc(compareUser.name)}">`
                   : `<span>${esc(compareUser.avatar || compareUser.name?.[0] || 'U')}</span>`}
-              </div>
+              </button>
             </div>
             <div>
-              <div style="font-size:var(--fs-detail);font-weight:800;color:var(--white);display:flex;align-items:center;gap:6px;">
+              <div style="font-size:var(--fs-detail);font-weight:800;color:var(--white);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <span>Você</span>
                 <span style="color:var(--purple-light);">${ICONS.compare}</span>
-                <span>${esc(compareUser.name)}</span>
+                <button type="button" class="compare-user-link is-head" onclick="window._goToProfile?.(${jsArg(compareUser.id)})" title="Ver perfil de ${esc(compareUser.name)}">${esc(compareUser.name)}</button>
               </div>
               ${affinityData.hasEnoughData ? `
                 <button type="button" class="compare-affinity-trigger" onclick="window._openAffinityBreakdown(${jsArg(compareUserId)})" title="Ver detalhes da sintonia">
@@ -962,11 +966,34 @@ export function renderCompareView(container) {
     animateCompareTransition('list', nextIdx >= prevIdx ? 1 : -1);
   };
 
+  const scrollSelectedChip = () => {
+    requestAnimationFrame(() => {
+      container.querySelector('.compare-user-card.selected')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' });
+    });
+  };
+
+  window._compareSearch = (query, tab = 'tudo') => {
+    const q = String(query || '').trim();
+    if (!q) return;
+    import('./search.js').then(s => s.openSearch(q, tab)).catch(() => {});
+  };
+
   window._refreshCompareView = () => {
+    others = getOthers();
+    if (compareWithNext) {
+      const target = others.find(u => u.id === compareWithNext);
+      if (target) compareUserId = target.id;
+      compareWithNext = null;
+      activeFilter = 'all';
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
     buildHtml();
+    scrollSelectedChip();
+    animateCompareTransition('pair', 0);
   };
 
   buildHtml();
+  scrollSelectedChip();
   animateCompareTransition('pair', 0);
 }
 
@@ -1106,7 +1133,7 @@ export function renderChallengePills(container, onSwitch) {
     <button class="pill-btn pill-btn-quiz${specialChallengeMode === 'speed_quiz' ? ' active' : ''}" onclick="window._switchChallenge('${SPEED_QUIZ_CHALLENGE_ID}')">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:3px;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>Quiz Relâmpago (10 músicas)
     </button>` + all.map(c => `
-    <button class="pill-btn${c.id === activeId ? ' active' : ''}" onclick="window._switchChallenge('${c.id}')">
+    <button class="pill-btn${c.id === activeId ? ' active' : ''}" onclick="window._switchChallenge(${jsArg(c.id)})">
       ${esc(c.title)}
     </button>`).join('') + `
     <button class="pill-btn${specialChallengeMode === 'ranking' ? ' active' : ''}" onclick="window._switchChallenge('${RANKING_CHALLENGE_ID}')">
@@ -1124,8 +1151,8 @@ export function renderChallengePills(container, onSwitch) {
       specialChallengeMode = null;
       storage.setActiveChallengeId(id);
     }
-    if (onSwitch) onSwitch(id);
     renderChallengePills(container, onSwitch);
+    if (onSwitch) onSwitch(id);
   };
 }
 

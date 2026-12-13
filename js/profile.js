@@ -883,7 +883,7 @@ export function openAffinityBreakdownModal(targetUserId) {
     }
     if (t.dataset.affCompare) {
       close();
-      window._compareWithUser?.(t.dataset.affCompare);
+      window._compareWith?.(t.dataset.affCompare);
     }
   });
 
@@ -1517,7 +1517,7 @@ function loadProfileTab(tabId, userId, opts = {}) {
                 Respondendo a <strong>${esc(parentAuthor?.handle || parentAuthor?.name || 'alguém')}</strong>
                 ${p.text ? ` · “${esc(p.text.slice(0, 64))}${p.text.length > 64 ? '…' : ''}”` : ''}
               </div>
-              <div class="profile-reply-body">${esc(c.text || (c.song ? `🎵 ${c.song.title}` : c.gifUrl ? 'GIF' : 'Imagem'))}</div>
+              <div class="profile-reply-body">${c.text ? esc(c.text) : (c.song ? `<span style="display:inline-flex;align-items:center;gap:5px;vertical-align:middle;">${ICONS.music}<span>${esc(c.song.title)}</span></span>` : (c.gifUrl ? 'GIF' : 'Imagem'))}</div>
               <div class="profile-reply-meta">${esc(c.createdAt || '')}</div>
             </article>`).join('')}
         </div>` : '';

@@ -1,7 +1,7 @@
 // Feed module — post creation, rendering, interactions, lyric cards
 import { esc, safeUrl, jsArg, avatarInner, isImageAvatar } from './dom.js';
 import * as Storage from './storage.js';
-import { toggleCollapse, isCollapseOpen, setPopover, growFrom } from './motion.js';
+import { toggleCollapse, isCollapseOpen, setPopover, growFrom, popIcon, rollNumber } from './motion.js';
 import { withTransition, withReturn } from './viewTransition.js';
 import { globalAudio, playAttr, playIcon, vinylStage } from './audio.js';
 import { ICONS, getStarSVG, renderRatingStars } from './icons.js';
@@ -1419,6 +1419,9 @@ window._likeComment = (postId, commentId, btn) => {
   btn.setAttribute('aria-pressed', String(liked));
   btn.setAttribute('aria-label', liked ? 'Descurtir comentário' : 'Curtir comentário');
   btn.innerHTML = `${liked ? ICONS.heartFilled : ICONS.heartEmpty}<span class="comment-like-count">${comment.likes.length || ''}</span>`;
+  popIcon(btn);
+  const countEl = btn.querySelector('.comment-like-count');
+  if (countEl && comment.likes.length) rollNumber(countEl, comment.likes.length, liked ? 1 : -1);
 };
 
 let pendingDeleteCommentTarget = null;
@@ -1729,7 +1732,7 @@ document.addEventListener('keydown', (e) => {
 
 // ─── Photo viewer: tap a post picture to see it big (zoom animation, pan/drag, pinch & wheel zoom, download) ───
 window._openPhotoViewer = (urls, start = 0, fromEl = null) => {
-  const list = (urls || []).filter(u => /^(https:\/\/|data:image\/)/.test(u));
+  const list = (urls || []).filter(u => typeof u === 'string' && !/[\u0000-\u001F\u007F]/.test(u) && /^(https:\/\/|data:image\/(png|jpe?g|gif|webp|avif)[;,])/i.test(u));
   if (!list.length) return;
   document.getElementById('photo-viewer')?.remove();
   let i = Math.min(Math.max(0, start), list.length - 1);

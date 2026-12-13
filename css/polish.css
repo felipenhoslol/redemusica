@@ -149,7 +149,7 @@ strong, b { font-weight: 800; }
    Ícones em 2 tamanhos: 24px nas barras, 20px nas ações; nada de caixas emolduradas dentro das páginas. */
 #mobile-tabbar svg, #mobile-header svg:not(.cat) { width: 24px; height: 24px; }
 .app-sidebar .nav-item svg { width: 20px; height: 20px; }
-.tab-view-content svg[stroke="currentColor"], #post-view svg[stroke="currentColor"] { width: 20px; height: 20px; }
+:where(.tab-view-content, #post-view) :where(svg[stroke="currentColor"]) { width: 20px; height: 20px; }
 .tab-view-content .empty-icon svg, .tab-view-content .empty-state svg { width: 32px; height: 32px; } /* ilustração de tela vazia, não é ação */
 .post-attached-song { border: 0 !important; background: color-mix(in srgb, var(--bg) 52%, var(--surface)); }
 /* ─── Sem bordas/caixas fechadas ao redor de posts, anexos e cards de perfil ─── */
@@ -856,7 +856,7 @@ strong, b { font-weight: 800; }
 .search-head-count {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-3, #71717A);
+  color: var(--text-2, #A1A1AA);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1152,11 +1152,21 @@ strong, b { font-weight: 800; }
 .share-sheet-panel {
   width: 100%;
   max-width: 440px;
+  margin-inline: auto;
   border-radius: 22px 22px 0 0;
-  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(16px + var(--sab, env(safe-area-inset-bottom, 0px)));
 }
 
-@media (min-width: 641px) {
+@media (max-width: 768px) {
+  .share-sheet-panel,
+  .player-sheet-panel,
+  .affinity-panel {
+    max-width: 100%;
+    border-radius: 20px 20px 0 0;
+  }
+}
+
+@media (min-width: 769px) {
   .share-sheet-panel {
     border-radius: 20px;
     padding-bottom: 16px;
@@ -1271,15 +1281,16 @@ strong, b { font-weight: 800; }
 .player-sheet-panel {
   width: 100%;
   max-width: 440px;
+  margin-inline: auto;
   max-height: 92dvh;
   overflow-y: auto;
   border-radius: 24px 24px 0 0;
-  padding: 0 18px calc(22px + env(safe-area-inset-bottom, 0px));
-  background: #121218;
+  padding: 0 18px calc(22px + var(--sab, env(safe-area-inset-bottom, 0px)));
+  background: var(--bg, #121218);
   border-top: 1px solid rgba(168, 85, 247, 0.25);
 }
 
-@media (min-width: 641px) {
+@media (min-width: 769px) {
   .player-sheet-panel {
     border-radius: 22px;
     border: 1px solid rgba(168, 85, 247, 0.24);
@@ -1589,6 +1600,7 @@ strong, b { font-weight: 800; }
 .affinity-panel {
   width: 100%;
   max-width: 440px;
+  margin-inline: auto;
   border-radius: 20px;
 }
 

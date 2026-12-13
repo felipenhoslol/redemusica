@@ -1107,7 +1107,7 @@ function renderDesafiosTab(firstDraw = false) {
 
   let prevPillIdx = -1;
   const activePillIndex = () => {
-    const pills = [...tab.querySelectorAll('#challenge-pills .challenge-pill')];
+    const pills = [...tab.querySelectorAll('#challenge-pills .pill-btn')];
     return pills.findIndex(p => p.classList.contains('active'));
   };
 
@@ -2232,10 +2232,14 @@ function bindGlobalHandlers() {
     }
   });
 
-  // Close modals on overlay click
+  // Close modals on overlay click (using closeModal for smooth exit animation)
+  window._closeModal = closeModal;
   document.querySelectorAll('.modal-overlay').forEach(overlay => {
     overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) overlay.classList.remove('active');
+      if (e.target === overlay) {
+        if (overlay.id) closeModal(overlay.id);
+        else overlay.classList.remove('active');
+      }
     });
   });
 

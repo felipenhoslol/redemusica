@@ -187,11 +187,14 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.24);
   overflow: hidden;
-  transition: height 0.14s ease;
+  transform-origin: center;
+  transition: transform var(--spring-press-dur, 160ms) var(--spring-press, var(--ease-out));
 }
 
-.rm-video-progress-wrap:hover .rm-video-progress-bg {
-  height: 6px;
+@media (hover: hover) and (pointer: fine) {
+  .rm-video-progress-wrap:hover .rm-video-progress-bg {
+    transform: scaleY(1.5);
+  }
 }
 
 .rm-video-progress-buf {
@@ -557,7 +560,10 @@
   .rm-video-controls,
   .rm-video-mute-pill,
   .rm-video-badge-dur,
-  .rm-video-btn {
+  .rm-video-btn,
+  .rm-video-progress-bg,
+  .rm-video-lightbox,
+  .rm-video-lightbox-box {
     transition: none;
   }
 }

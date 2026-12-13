@@ -88,6 +88,10 @@ export function openPlayerSheet() {
     if (!startY) return;
     startY = 0;
     if (dy > 90) {
+      if (panel) {
+        panel.style.transition = '';
+        panel.style.transform = '';
+      }
       close();
     } else if (panel) {
       panel.style.transition = '';

@@ -215,6 +215,14 @@ function messageTime(iso) {
   return sameDay ? hm : `${d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })} ${hm}`;
 }
 
+function cleanLink(raw) {
+  const isSafe = (u) => typeof u === 'string' && !/[\u0000-\u001F\u007F]/.test(u) && /^https?:\/\//i.test(u.trim());
+  if (typeof raw === 'string') return isSafe(raw) ? raw.trim() : null;
+  const o = obj(raw);
+  if (!o || !isSafe(o.url)) return null;
+  return { ...o, url: o.url.trim() };
+}
+
 function fromMessageRow(r) {
   const b = r.body || {};
   return {
@@ -222,7 +230,7 @@ function fromMessageRow(r) {
     text: str(b.text), song: obj(b.song), imageUrl: str(b.imageUrl), gifUrl: str(b.gifUrl),
     video: Storage.cleanVideo(b.video),
     width: Number(b.width) || 0, height: Number(b.height) || 0,
-    link: obj(b.link) || (typeof b.link === 'string' ? b.link : null), replyTo: obj(b.replyTo),
+    link: cleanLink(b.link), replyTo: obj(b.replyTo),
     challengeInvite: obj(b.challengeInvite),
     edited: Boolean(r.edited), createdAt: messageTime(r.created_at), createdAtIso: r.created_at, synced: true,
     readAt: r.read_at || null
