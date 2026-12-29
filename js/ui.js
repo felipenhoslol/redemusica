@@ -1128,25 +1128,32 @@ function renderReviewModal(targetUserId, challengeId, questionId) {
 // CHALLENGE PILLS
 // ──────────────────────────────────────────
 
-// The ranking, speed quiz & songless challenges have no 30-day questions: they never become the stored active challenge (Comparar reads that)
-let specialChallengeMode = null; // 'ranking' | 'speed_quiz' | 'songless' | null
+// The ranking, speed quiz, songless & letrar challenges have no 30-day questions: they never become the stored active challenge (Comparar reads that)
+let specialChallengeMode = null; // 'ranking' | 'speed_quiz' | 'songless' | 'letrar' | null
 export const isRankingView = () => specialChallengeMode === 'ranking';
 export const isSpeedQuizView = () => specialChallengeMode === 'speed_quiz';
 export const isSonglessView = () => specialChallengeMode === 'songless';
+export const isLetrarView = () => specialChallengeMode === 'letrar';
 export const setSpecialChallengeMode = (mode) => { specialChallengeMode = mode; };
 
 export function renderChallengePills(container, onSwitch) {
   const all = storage.getAllChallenges();
   const SONGLESS_ID = storage.SONGLESS_CHALLENGE_ID;
+  const LETRAR_ID = storage.LETRAR_CHALLENGE_ID;
   const activeId = specialChallengeMode === 'ranking'
     ? RANKING_CHALLENGE_ID
     : specialChallengeMode === 'speed_quiz'
       ? SPEED_QUIZ_CHALLENGE_ID
       : specialChallengeMode === 'songless'
         ? SONGLESS_ID
-        : storage.getActiveChallengeId();
+        : specialChallengeMode === 'letrar'
+          ? LETRAR_ID
+          : storage.getActiveChallengeId();
 
   container.innerHTML = `
+    <button class="pill-btn pill-btn-letrar${specialChallengeMode === 'letrar' ? ' active' : ''}" onclick="window._switchChallenge('${LETRAR_ID}')">
+      ${ICONS.quote}Letrar
+    </button>
     <button class="pill-btn pill-btn-songless${specialChallengeMode === 'songless' ? ' active' : ''}" onclick="window._switchChallenge('${SONGLESS_ID}')">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg>Songless (0,5s)
     </button>
@@ -1167,6 +1174,7 @@ export function renderChallengePills(container, onSwitch) {
     if (id === RANKING_CHALLENGE_ID) specialChallengeMode = 'ranking';
     else if (id === SPEED_QUIZ_CHALLENGE_ID) specialChallengeMode = 'speed_quiz';
     else if (id === SONGLESS_ID) specialChallengeMode = 'songless';
+    else if (id === LETRAR_ID) specialChallengeMode = 'letrar';
     else {
       specialChallengeMode = null;
       storage.setActiveChallengeId(id);

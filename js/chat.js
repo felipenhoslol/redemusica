@@ -413,7 +413,7 @@ function renderChatTabContacts() {
     const unread = Storage.getUnreadMessageCount(activeUser.id, u.id);
     let previewText = 'Iniciar conversa';
     if (last) {
-      if (last.challengeInvite) previewText = `Desafio: ${last.challengeInvite.title || (last.challengeInvite.kind === 'speed_quiz' ? 'Quiz Relâmpago' : last.challengeInvite.kind === 'songless' ? 'Songless' : last.challengeInvite.kind === 'ranking' ? 'Ranking' : '30 Dias')}`;
+      if (last.challengeInvite) previewText = `Desafio: ${last.challengeInvite.title || (last.challengeInvite.kind === 'speed_quiz' ? 'Quiz Relâmpago' : last.challengeInvite.kind === 'songless' ? 'Songless' : (last.challengeInvite.kind === 'letrar' || last.challengeInvite.type === 'letrar') ? 'Letrar' : last.challengeInvite.kind === 'ranking' ? 'Ranking' : '30 Dias')}`;
       else if (last.text) previewText = last.text;
       else if (last.song) previewText = `Música: ${last.song.title}`;
       else if (last.imageUrl) previewText = 'Foto';
@@ -620,14 +620,22 @@ function renderChallengeInviteCard(invite, msgId, isSent, peerId, activeUserId) 
   chatChallengeRegistry.set(msgId, { invite, peerId });
   const isSpeedQuiz = invite.kind === 'speed_quiz';
   const isSongless = invite.kind === 'songless';
+  const isLetrar = invite.kind === 'letrar' || invite.type === 'letrar';
   const isRanking = invite.kind === 'ranking';
-  const badge = isSpeedQuiz ? 'Quiz Relâmpago' : isSongless ? 'Songless (0,5s)' : isRanking ? 'Ranking por Estrelas' : 'Desafio de 30 Dias';
-  const icon = isSpeedQuiz ? QUIZ_BOLT_SVG : isSongless ? ICONS.headphones : isRanking ? ICONS.star : ICONS.trophy;
+  const badge = isSpeedQuiz ? 'Quiz Relâmpago' : isSongless ? 'Songless (0,5s)' : isLetrar ? 'Letrar' : isRanking ? 'Ranking por Estrelas' : 'Desafio de 30 Dias';
+  const icon = isSpeedQuiz ? QUIZ_BOLT_SVG : isSongless ? ICONS.headphones : isLetrar ? ICONS.quote : isRanking ? ICONS.star : ICONS.trophy;
 
   let statusText = '';
   let actionsHtml = '';
 
-  if (isSongless) {
+  if (isLetrar) {
+    const hits = Number(invite.solvedCount ?? invite.solved ?? 0) || 0;
+    const total = Number(invite.totalRounds) || 5;
+    const pts = Number(invite.totalScore ?? invite.score ?? 0) || 0;
+    statusText = `${hits}/${total} versos · ${pts} pts`;
+    actionsHtml = `
+      <button type="button" class="chat-challenge-btn is-primary" onclick="window._openChatChallenge(${jsArg(msgId)}, 'accept')">Jogar Letrar</button>`;
+  } else if (isSongless) {
     const hits = Number(invite.solvedCount ?? (invite.solved ? 1 : 0)) || 0;
     const total = Number(invite.totalRounds) || 5;
     const pts = Number(invite.totalPoints ?? invite.points) || 0;
@@ -1432,6 +1440,17 @@ window._openChatChallenge = (msgId, action) => {
   // Accept / Respond: navigate cleanly to Desafios on the target challenge
   if (matchMedia('(max-width: 768px)').matches) {
     document.querySelector('.chat-tab-container')?.classList.remove('has-conversation');
+  }
+  if (invite.kind === 'letrar' || invite.type === 'letrar') {
+    const peerUser = peerId ? Storage.getUserById(peerId) : null;
+    window._openLetrar?.({
+      artistName: invite.artistName || invite.artist || '',
+      artistId: invite.artistId || '',
+      solved: Number(invite.solvedCount ?? invite.solved ?? 0) || 0,
+      score: Number(invite.totalScore ?? invite.score ?? 0) || 0,
+      fromName: invite.by || peerUser?.handle || peerUser?.name || '',
+    });
+    return;
   }
   if (invite.kind === 'songless') {
     const peerUser = peerId ? Storage.getUserById(peerId) : null;

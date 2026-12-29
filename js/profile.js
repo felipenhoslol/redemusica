@@ -128,13 +128,9 @@ const hiResArtwork = (url) => (typeof url === 'string' && url
 
 function resolveVinylWallBlocks(user, isMe) {
   if (Array.isArray(user.vinylWall)) {
-    return user.vinylWall;
+    return user.vinylWall.filter(b => b && b.type !== 'artists' && b.type !== 'listening');
   }
   const blocks = [];
-  const topArtists = (user.topArtistsMonth || (user.topArtist ? [user.topArtist] : [])).slice(0, 5);
-  if (topArtists.length || isMe) {
-    blocks.push({ id: 'auto_artists', type: 'artists' });
-  }
   (user.songShowcase || []).slice(0, 8).forEach((song, idx) => {
     blocks.push({
       id: `auto_song_${song.id || idx}`,
@@ -375,38 +371,7 @@ function vinylGifCardHtml(block, idx, editMode) {
     </article>`;
 }
 
-function vinylArtistsCardHtml(block, idx, user, isMe, editMode) {
-  const topArtists = (user.topArtistsMonth || (user.topArtist ? [user.topArtist] : [])).slice(0, 4);
-  if (!topArtists.length) {
-    if (!isMe) return '';
-    return `
-      <article class="vw-card vw-card-artists vw-card-artists-empty" data-vw-idx="${idx}" data-vw-id="${esc(block.id)}">
-        ${minusBtnHtml(idx, editMode)}
-        <div class="vw-artists-head">
-          <span class="vw-artists-kicker">Top Artistas</span>
-        </div>
-        <p class="vw-artists-empty-text">Conecte seu Last.fm ou escolha seus artistas favoritos.</p>
-        ${!editMode ? `<button type="button" class="doodle-btn doodle-btn-primary doodle-btn-sm vw-artists-cta" onclick="window._openSpotifyModal()">
-          ${ICONS.lastfm}<span>Conectar</span>
-        </button>` : ''}
-      </article>`;
-  }
-  return `
-    <article class="vw-card vw-card-artists" data-vw-idx="${idx}" data-vw-id="${esc(block.id)}">
-      ${minusBtnHtml(idx, editMode)}
-      <div class="vw-artists-head">
-        <span class="vw-artists-kicker">Top Artistas</span>
-        ${isMe && !editMode ? `<button type="button" class="vw-artists-sync" onclick="window._openSpotifyModal()" title="Atualizar Top Artistas" aria-label="Atualizar Top Artistas">${ICONS.edit}</button>` : ''}
-      </div>
-      <div class="vw-artists-grid" data-count="${topArtists.length}">
-        ${topArtists.map(a => `
-          <button type="button" class="vw-artist-tile" ${editMode ? 'tabindex="-1"' : `onclick="window._searchArtistInCatalog(${jsArg(a.name)})"`} title="Ver músicas de ${esc(a.name)}">
-            ${artistPhotoHtml(a, 'vw-artist-photo')}
-            <span class="vw-artist-name">${esc(a.name)}</span>
-          </button>`).join('')}
-      </div>
-    </article>`;
-}
+
 
 function buildMasonryColumnsHtml(blocks, user, isMe, editMode, dragId = null) {
   const rendered = blocks.map((b, idx) => {
@@ -430,9 +395,6 @@ function buildMasonryColumnsHtml(blocks, user, isMe, editMode, dragId = null) {
     } else if (b.type === 'gif') {
       html = vinylGifCardHtml(b, idx, editMode);
       weight = 1.08;
-    } else if (b.type === 'artists') {
-      html = vinylArtistsCardHtml(b, idx, user, isMe, editMode);
-      weight = 1.24;
     }
     if (!html) return null;
     if (dragId && b.id === dragId) {
@@ -458,7 +420,6 @@ function blockWeight(b) {
   if (b.type === 'review') return 1.18;
   if (b.type === 'photo') return b.size === 'compact' ? 1.02 : 1.38;
   if (b.type === 'gif') return 1.08;
-  if (b.type === 'artists') return 1.24;
   return 1;
 }
 
@@ -1304,35 +1265,7 @@ function buildShowcaseHtml(user, isMe) {
     </section>`;
 }
 
-function buildTopArtistsMonthHtml(user, isMe) {
-  const topArtists = (user.topArtistsMonth || (user.topArtist ? [user.topArtist] : [])).slice(0, 5);
-  const isLastFm = (user.musicService || 'lastfm') === 'lastfm';
 
-  if (!topArtists.length) {
-    if (!isMe) return '';
-    return `
-      <section class="top5 top5-empty">
-        <div class="top5-head"><h3>Top 5 artistas</h3></div>
-        <p>Conecte seu Last.fm para mostrar seus artistas mais ouvidos aqui.</p>
-        <button class="doodle-btn doodle-btn-primary doodle-btn-sm" onclick="window._openSpotifyModal()">Conectar Last.fm</button>
-      </section>`;
-  }
-
-  return `
-    <section class="top5" aria-label="Top 5 artistas">
-      <div class="top5-head">
-        <h3>Top 5 artistas</h3>
-        ${isMe ? `<button type="button" class="top5-edit" onclick="window._openSpotifyModal()">${isLastFm ? 'Atualizar' : 'Editar'}</button>` : ''}
-      </div>
-      <div class="top5-row">
-        ${topArtists.map(a => `
-          <button type="button" class="top5-item" onclick="window._searchArtistInCatalog(${jsArg(a.name)})" title="Ver músicas de ${esc(a.name)}">
-            ${artistPhotoHtml(a, 'top5-photo')}
-            <span class="top5-name">${esc(a.name)}</span>
-          </button>`).join('')}
-      </div>
-    </section>`;
-}
 
 // Top tracks synced from Last.fm (cover + 30s preview when found on iTunes)
 
@@ -1667,16 +1600,11 @@ export function renderWallAddModal(initialCategory = 'artista') {
     let panelHtml = '';
 
     if (category === 'artista') {
-      const hasTopCard = resolveVinylWallBlocks(Storage.getActiveUser(), true).some(b => b.type === 'artists');
       panelHtml = `
         <div class="vw-add-panel">
           <div class="vw-add-search-row">
             <input id="vw-artist-search" class="doodle-input" type="search" placeholder="Buscar artista (ex: Frank Ocean, Björk...)" autocomplete="off">
           </div>
-          ${!hasTopCard ? `
-            <button type="button" class="doodle-btn doodle-btn-secondary doodle-btn-sm vw-add-full-btn" onclick="window._vwAddTopArtistsCard()">
-              ${ICONS.crown}<span>Adicionar card “Top Artistas”</span>
-            </button>` : ''}
           <div id="vw-artist-results" class="vw-add-results">
             <div class="vw-add-hint">Digite o nome de um artista para adicionar o card ao mural.</div>
           </div>
@@ -1966,9 +1894,7 @@ export function renderWallAddModal(initialCategory = 'artista') {
     }, `Artista adicionado: ${a.name}`);
   };
 
-  window._vwAddTopArtistsCard = () => {
-    appendBlock({ id: `vw_artists_${Date.now()}`, type: 'artists' }, 'Card Top Artistas adicionado!');
-  };
+
 
   window._vwPickMusicBlock = () => {
     vinylTrackPickPurpose = 'music';

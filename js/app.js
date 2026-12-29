@@ -7,7 +7,7 @@ import {
   createPost, setFeaturedSong, addToShowcase, removeFromShowcase,
   getUnreadNotificationCount, getUnreadMessageCount, getFeedPosts, getChallengeAnswers,
   getActiveChallengeId, getChallengeAnswers as getAnswers,
-  updateUserMusicStats, updateUser, addAdminId, getAllPlaylists, getPlaylistById, publishChallengeAnswers,
+  updateUser, addAdminId, getAllPlaylists, getPlaylistById, publishChallengeAnswers,
   getFollowers, getFollowing, getUserRankings, getLocalReviewsBy,
   SPEED_QUIZ_CHALLENGE_ID, getSpeedQuizStats
 } from './storage.js';
@@ -45,17 +45,18 @@ import { adminBadge } from './badges.js';
 import { renderAdminTab } from './admin.js';
 import { renderDailyLyric, renderMobileDailyLyric } from './dailyLyric.js';
 import { searchTracks } from './api.js';
-import { fetchLastFmUserTop, getArtistImage } from './lastfm.js';
+import { getArtistImage } from './lastfm.js';
 import {
   openDoodleModal, closeDoodleModal, showDoodleToast,
   initSearchModal, openSearchModalForFeed, openSearchModalForLyrics, openSearchModalForFeaturedSong,
   openSearchModalForChat, openSearchModalForShowcase, openSearchModalForVinylWall,
-  renderMusicAskGrid, renderChallengePills, isRankingView, isSpeedQuizView, isSonglessView, setSpecialChallengeMode, renderCompareView, openCompareWith,
+  renderMusicAskGrid, renderChallengePills, isRankingView, isSpeedQuizView, isSonglessView, isLetrarView, setSpecialChallengeMode, renderCompareView, openCompareWith,
   renderNotificationsPanel, renderPlayerBar, showNotificationPopups
 } from './ui.js';
 import { renderRankingChallenge } from './rankingUi.js';
 import { renderSpeedQuizChallenge, setPendingQuizBanner, cleanupSpeedQuiz } from './speedQuiz.js';
 import { renderSonglessChallenge, setPendingSonglessBanner, cleanupSongless, SONGLESS_CHALLENGE_ID } from './songless.js';
+import { renderLetrarChallenge, setPendingLetrarBanner, cleanupLetrar, LETRAR_CHALLENGE_ID } from './letrar.js';
 import { initVideoPlayers } from './videoPlayer.js';
 import {
   renderPostCreator, renderFeed, feedView,
@@ -223,6 +224,20 @@ function parseAppRoute(pathname = location.pathname, search = location.search) {
     } : null;
     return { type: 'songless', banner, query: search || '' };
   }
+  if (/^\/desafio\/letrar\/?$/i.test(path)) {
+    const params = new URLSearchParams(search || '');
+    const score = Number(params.get('score') || 0);
+    const solved = Number(params.get('solved') || 0);
+    const artistName = params.get('artist') || '';
+    const banner = (score > 0 || solved > 0 || artistName || params.get('by')) ? {
+      artistName,
+      artistId: params.get('artistId') || '',
+      solved,
+      score,
+      fromName: params.get('by') || '',
+    } : null;
+    return { type: 'letrar', banner, query: search || '' };
+  }
   return null;
 }
 
@@ -236,6 +251,9 @@ function urlForScreen(screen) {
   }
   if (screen?.tab === 'desafios' && isSonglessView()) {
     return '/desafio/songless';
+  }
+  if (screen?.tab === 'desafios' && isLetrarView()) {
+    return '/desafio/letrar';
   }
   if (screen?.tab === 'profile' && screen.uid) {
     const u = getUserById(screen.uid);
@@ -273,6 +291,19 @@ async function openRouteFromUrl(route = parseAppRoute(location.pathname, locatio
     restoringHistory = false;
     if (location.protocol.startsWith('http')) {
       history.replaceState({ tab: 'desafios', depth: 0 }, '', `/desafio/songless${route.query || ''}`);
+    }
+    syncBackButton();
+    return;
+  }
+  if (route.type === 'letrar') {
+    setPendingLetrarBanner(route.banner || null);
+    setSpecialChallengeMode('letrar');
+    restoringHistory = true;
+    switchTab('desafios');
+    window._switchChallenge?.(LETRAR_CHALLENGE_ID);
+    restoringHistory = false;
+    if (location.protocol.startsWith('http')) {
+      history.replaceState({ tab: 'desafios', depth: 0 }, '', `/desafio/letrar${route.query || ''}`);
     }
     syncBackButton();
     return;
@@ -839,7 +870,7 @@ const setPageTitle = (name) => { document.title = `${name} · rede de música se
 
 function switchTab(tabName) {
   if (tabName === 'admin' && !auth.isAdmin) tabName = 'feed';
-  if (activeTab === 'desafios' && tabName !== 'desafios') { cleanupSpeedQuiz(); cleanupSongless(); }
+  if (activeTab === 'desafios' && tabName !== 'desafios') { cleanupSpeedQuiz(); cleanupSongless(); cleanupLetrar(); }
   const uid = tabName === 'profile' ? (nextProfileId || getActiveUser().id) : undefined;
   nextProfileId = null;
   const from = screenKey(activeTab, currentProfileUserId);
@@ -1121,17 +1152,18 @@ function renderDesafiosTab(firstDraw = false) {
       : 0;
     if (nextIdx >= 0) prevPillIdx = nextIdx;
 
-    if (isSpeedQuizView()) { cleanupSongless(); renderSpeedQuizChallenge(grid); }
-    else if (isSonglessView()) { cleanupSpeedQuiz(); renderSonglessChallenge(grid); }
-    else if (isRankingView()) { cleanupSpeedQuiz(); cleanupSongless(); renderRankingChallenge(grid); }
-    else { cleanupSpeedQuiz(); cleanupSongless(); renderMusicAskGrid(grid, id, undefined, first); }
+    if (isSpeedQuizView()) { cleanupSongless(); cleanupLetrar(); renderSpeedQuizChallenge(grid); }
+    else if (isSonglessView()) { cleanupSpeedQuiz(); cleanupLetrar(); renderSonglessChallenge(grid); }
+    else if (isLetrarView()) { cleanupSpeedQuiz(); cleanupSongless(); renderLetrarChallenge(grid); }
+    else if (isRankingView()) { cleanupSpeedQuiz(); cleanupSongless(); cleanupLetrar(); renderRankingChallenge(grid); }
+    else { cleanupSpeedQuiz(); cleanupSongless(); cleanupLetrar(); renderMusicAskGrid(grid, id, undefined, first); }
 
     if (dir && !reducedMotion()) {
       animatePanel(grid, dir);
     } else if (id && !first && !reducedMotion()) {
       animateSpring(grid, [{ opacity: 0, transform: 'translate3d(0, 8px, 0)' }, { opacity: 1, transform: 'none' }], 'snappy');
     }
-    if (id && !isSpeedQuizView() && !isSonglessView()) stagger(grid.querySelectorAll(LIST_ITEMS.desafios)); // a pill tapped: another list (the tab's first draw staggers in switchTab)
+    if (id && !isSpeedQuizView() && !isSonglessView() && !isLetrarView()) stagger(grid.querySelectorAll(LIST_ITEMS.desafios)); // a pill tapped: another list (the tab's first draw staggers in switchTab)
     if (location.protocol.startsWith('http') && activeTab === 'desafios' && !restoringHistory) {
       history.replaceState(history.state, '', urlForScreen({ tab: 'desafios' }) || '/');
     }
@@ -1968,227 +2000,7 @@ function bindGlobalHandlers() {
   };
   window._openBannerModal = window._editBanner;
 
-  // ──────────────────────────────────────────
-  // SPOTIFY / LAST.FM / CUSTOM TOP ARTISTS HANDLERS
-  // ──────────────────────────────────────────
-  let currentMusicServiceTab = 'lastfm';
-  let tempPickerArtists = [];
 
-  window._openSpotifyModal = () => {
-    const user = getActiveUser();
-    const input = document.getElementById('music-service-input');
-    if (input) input.value = user.spotifyUsername || '';
-    tempPickerArtists = user.topArtistsMonth ? [...user.topArtistsMonth] : [];
-    const syncError = document.getElementById('music-service-error');
-    if (syncError) { syncError.textContent = ''; syncError.hidden = true; }
-    renderPickerSelectedList();
-    window._setMusicServiceTab(user.musicService || 'lastfm');
-    openModal('spotify-modal');
-  };
-
-  window._setMusicServiceTab = (service) => {
-    currentMusicServiceTab = service === 'picker' ? 'picker' : 'lastfm';
-    const btnLm = document.getElementById('tab-btn-lastfm');
-    const btnPk = document.getElementById('tab-btn-picker');
-    const inputMode = document.getElementById('service-input-mode');
-    const pickerMode = document.getElementById('service-picker-mode');
-    const label = document.getElementById('music-service-label');
-    const hint = document.getElementById('music-service-hint');
-
-    // Reset styles
-    [btnLm, btnPk].forEach(b => { if (b) b.className = 'doodle-btn doodle-btn-secondary doodle-btn-sm'; });
-
-    if (currentMusicServiceTab === 'picker') {
-      if (btnPk) btnPk.className = 'doodle-btn doodle-btn-primary doodle-btn-sm';
-      if (inputMode) inputMode.style.display = 'none';
-      if (pickerMode) pickerMode.style.display = 'block';
-    } else {
-      if (btnLm) btnLm.className = 'doodle-btn doodle-btn-primary doodle-btn-sm';
-      if (inputMode) inputMode.style.display = 'block';
-      if (pickerMode) pickerMode.style.display = 'none';
-      if (label) label.textContent = 'Nome de usuário no Last.fm (scrobbles)';
-      if (hint) hint.innerHTML = 'Dica: Busca seus <strong>Top 5 Artistas do Mês</strong> e scrobbles reais em tempo real via Last.fm API.';
-    }
-  };
-
-  function renderPickerSelectedList() {
-    const listEl = document.getElementById('picker-selected-list');
-    if (!listEl) return;
-
-    if (!tempPickerArtists.length) {
-      listEl.innerHTML = `<div style="font-size:var(--fs-detail);color:var(--muted);padding:6px;">Nenhum artista selecionado ainda. Pesquise acima!</div>`;
-      return;
-    }
-
-    listEl.innerHTML = tempPickerArtists.map((a, i) => `
-      <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--bg-card);border:var(--border);border-radius:var(--radius-md);">
-        <span style="font-size:var(--fs-detail);font-weight:800;color:var(--purple-light);width:18px;">#${i + 1}</span>
-        <img alt="" src="${safeUrl(a.imageUrl || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=600&auto=format&fit=crop&q=80')}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;">
-        <div style="flex:1;min-width:0;">
-          <div style="font-size:var(--fs-detail);font-weight:800;color:var(--white);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(a.name)}</div>
-          <div style="font-size:var(--fs-detail);color:var(--muted);">${esc(a.genre || 'Artista')}</div>
-        </div>
-        <button class="doodle-btn doodle-btn-ghost doodle-btn-sm" style="padding:2px 6px;color:var(--danger);" onclick="window._removeArtistFromPicker(${i})">&times;</button>
-      </div>
-    `).join('');
-  }
-
-  window._removeArtistFromPicker = (idx) => {
-    tempPickerArtists.splice(idx, 1);
-    tempPickerArtists.forEach((a, i) => { a.rank = i + 1; });
-    renderPickerSelectedList();
-  };
-
-  window._searchArtistForPicker = async () => {
-    const inp = document.getElementById('picker-artist-search');
-    const q = inp ? inp.value.trim() : '';
-    const resEl = document.getElementById('picker-search-results');
-    if (!q || !resEl) return;
-
-    resEl.innerHTML = `<div style="font-size:var(--fs-detail);color:var(--purple-light);padding:8px;">Buscando "${esc(q)}" no catálogo...</div>`;
-
-    try {
-      const tracks = await searchTracks(q, 8);
-      if (!tracks.length) {
-        resEl.innerHTML = `<div style="font-size:var(--fs-detail);color:var(--muted);padding:8px;">Nenhum artista encontrado para "${esc(q)}".</div>`;
-        return;
-      }
-
-      // Deduplicate artists
-      const uniqueArtists = [];
-      const seen = new Set();
-      tracks.forEach(t => {
-        if (!seen.has(t.artist.toLowerCase())) {
-          seen.add(t.artist.toLowerCase());
-          uniqueArtists.push({
-            name: t.artist,
-            imageUrl: t.artwork,
-            genre: t.genre || 'Música'
-          });
-        }
-      });
-
-      // Real artist photos instead of album covers (falls back to the cover when none is found)
-      await Promise.all(uniqueArtists.map(async a => {
-        a.imageUrl = (await getArtistImage(a.name)) || a.imageUrl;
-      }));
-
-      resEl.innerHTML = uniqueArtists.map(a => `
-        <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--bg-card);border:var(--border);border-radius:var(--radius-md);margin-bottom:4px;">
-          <img alt="" src="${safeUrl(a.imageUrl)}" style="width:32px;height:32px;border-radius:50%;object-fit:cover;">
-          <div style="flex:1;min-width:0;">
-            <div style="font-size:var(--fs-detail);font-weight:800;color:var(--white);">${esc(a.name)}</div>
-            <div style="font-size:var(--fs-detail);color:var(--muted);">${esc(a.genre)}</div>
-          </div>
-          <button class="doodle-btn doodle-btn-primary doodle-btn-sm" onclick="window._addArtistToPicker(${jsArg(a)})">+ Adicionar</button>
-        </div>
-      `).join('');
-    } catch (err) {
-      resEl.innerHTML = `<div style="font-size:var(--fs-detail);color:var(--danger);padding:8px;">Erro na busca: ${esc(err.message)}</div>`;
-    }
-  };
-
-  window._addArtistToPicker = (artist) => {
-    if (tempPickerArtists.length >= 5) {
-      showToast('Seu Top 5 já está completo. Remova um para adicionar outro.');
-      return;
-    }
-    if (tempPickerArtists.some(a => a.name.toLowerCase() === artist.name.toLowerCase())) {
-      showToast('Este artista já está na lista.');
-      return;
-    }
-
-    tempPickerArtists.push({
-      rank: tempPickerArtists.length + 1,
-      name: artist.name,
-      imageUrl: artist.imageUrl,
-      genre: artist.genre,
-      playcount: 0
-    });
-
-    renderPickerSelectedList();
-    showToast(`"${artist.name}" adicionado ao Top 5!`);
-  };
-
-  window._submitMusicServiceSync = async () => {
-    const input = document.getElementById('music-service-input');
-    const username = input ? input.value.trim() : '';
-    const btn = document.getElementById('btn-sync-music-service');
-    const activeUser = getActiveUser();
-
-    if (currentMusicServiceTab === 'picker') {
-      if (tempPickerArtists.length === 0) {
-        showToast('Adicione pelo menos 1 artista à lista.');
-        return;
-      }
-
-      updateUserMusicStats(activeUser.id, {
-        service: 'custom',
-        username: activeUser.handle || 'me',
-        topArtist: tempPickerArtists[0],
-        topArtistsMonth: tempPickerArtists,
-        topTracksMonth: []
-      });
-
-      closeModal('spotify-modal');
-      showToast('Top 5 Artistas atualizados com sucesso!');
-      if (activeTab !== 'profile') {
-        switchTab('profile');
-      } else {
-        renderProfileTab(activeUser.id);
-      }
-      return;
-    }
-
-    const errorEl = document.getElementById('music-service-error');
-    const showSyncError = (msg) => {
-      if (errorEl) { errorEl.textContent = msg; errorEl.hidden = !msg; }
-    };
-    showSyncError('');
-
-    if (!username) {
-      showSyncError('Digite seu nome de usuário do Last.fm.');
-      input?.focus();
-      return;
-    }
-
-    if (btn) {
-      btn.textContent = 'Buscando no Last.fm…';
-      btn.disabled = true;
-    }
-
-    try {
-      const result = await fetchLastFmUserTop(username);
-
-      updateUserMusicStats(activeUser.id, {
-        service: 'lastfm',
-        username: result.username,
-        profileUrl: result.profileUrl,
-        period: result.period,
-        periodLabel: result.periodLabel,
-        topArtist: result.topArtist,
-        topArtistsMonth: result.topArtistsMonth,
-        topTracksMonth: result.topTracksMonth
-      });
-
-      closeModal('spotify-modal');
-      showToast(`Last.fm de ${result.username} sincronizado!`);
-
-      if (activeTab !== 'profile') {
-        switchTab('profile');
-      } else {
-        renderProfileTab(activeUser.id);
-      }
-    } catch (err) {
-      console.warn('Last.fm sync failed:', err);
-      showSyncError(err.message || 'Não foi possível sincronizar com o Last.fm.');
-    } finally {
-      if (btn) {
-        btn.textContent = 'Sincronizar Artistas';
-        btn.disabled = false;
-      }
-    }
-  };
 
   window._refreshProfile = () => {
     if (activeTab === 'profile') renderProfileTab(currentProfileUserId);
@@ -2274,6 +2086,14 @@ function bindGlobalHandlers() {
     setSpecialChallengeMode('songless');
     switchTab('desafios');
     window._switchChallenge?.(SONGLESS_CHALLENGE_ID);
+  };
+
+  window._openLetrar = (opts = null) => {
+    if (document.getElementById('post-view')) document.querySelector('#post-view [data-close]')?.click();
+    setPendingLetrarBanner(opts || null);
+    setSpecialChallengeMode('letrar');
+    switchTab('desafios');
+    window._switchChallenge?.(LETRAR_CHALLENGE_ID);
   };
 
   window._onSpeedQuizPosted = () => {

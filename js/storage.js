@@ -266,7 +266,7 @@ export function upsertPostsCache(posts) {
 /** Add or refresh other people's public profiles in the local user list. */
 // Profile data kept in profiles.extras on the server (everything that isn't its own column)
 export const PROFILE_EXTRA_KEYS = [
-  'instagram', 'twitter', 'lastfm', 'socials', 'featuredSong', 'songShowcase', 'vinylWall', 'speedQuizStats', 'songlessStats', 'pinnedPostId', 'bioFont',
+  'instagram', 'twitter', 'lastfm', 'socials', 'featuredSong', 'songShowcase', 'vinylWall', 'speedQuizStats', 'songlessStats', 'letrarStats', 'pinnedPostId', 'bioFont',
   'topArtist', 'topArtistsMonth', 'topTracksMonth', 'musicService', 'spotifyUsername', 'spotifyConnected',
   'musicPeriod', 'musicPeriodLabel', 'musicProfileUrl', 'musicSyncedAt', 'challengeAnswers', 'easterEgg2016',
   'notifReadAt', 'notifReadIds', 'equippedTitle'
@@ -280,7 +280,7 @@ export const PROFILE_EXTRA_KEYS = [
 // Extras are written by each person's own browser, so anyone can put anything there:
 // keep only the shapes the app expects (a wrong type would break the profile page for everyone)
 const EXTRA_ARRAY_KEYS = new Set(['songShowcase', 'vinylWall', 'topArtistsMonth', 'topTracksMonth']);
-const EXTRA_OBJECT_KEYS = new Set(['socials', 'featuredSong', 'challengeAnswers', 'speedQuizStats', 'songlessStats']);
+const EXTRA_OBJECT_KEYS = new Set(['socials', 'featuredSong', 'challengeAnswers', 'speedQuizStats', 'songlessStats', 'letrarStats']);
 const isoMs = (v) => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? Date.parse(v) : 0);
 function cleanExtra(key, value) {
   if (value === null || value === undefined) return null;
@@ -893,6 +893,101 @@ export function getPostById(postId) {
 
 export const SPEED_QUIZ_CHALLENGE_ID = 'speed_quiz_10';
 export const SONGLESS_CHALLENGE_ID = 'songless_daily';
+export const LETRAR_CHALLENGE_ID = 'letrar_lyrics';
+
+export function cleanLetrarPost(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const artistName = String(raw.artistName || raw.artist || '').trim().slice(0, 80);
+  const totalScore = Math.max(0, Math.min(50000, Math.round(Number(raw.totalScore) || 0)));
+  const totalRounds = Math.max(1, Math.min(10, Math.round(Number(raw.totalRounds) || 5)));
+  const maxScore = Math.max(totalRounds * 1000, Math.round(Number(raw.maxScore) || totalRounds * 1000));
+  const solvedCount = Math.max(0, Math.min(totalRounds, Math.round(Number(raw.solvedCount) || 0)));
+  const artistId = String(raw.artistId || '').trim().slice(0, 60);
+  const artistPhoto = typeof raw.artistPhoto === 'string' && /^https:\/\//.test(raw.artistPhoto) ? raw.artistPhoto.slice(0, 500) : '';
+  const roundsSummary = Array.isArray(raw.roundsSummary)
+    ? raw.roundsSummary.slice(0, 10).map(r => ({
+        title: String(r?.title || '').trim().slice(0, 100),
+        solved: Boolean(r?.solved),
+        score: Math.max(0, Math.min(1000, Math.round(Number(r?.score) || 0)))
+      }))
+    : [];
+  if (!artistName) return null;
+  return { artistId, artistName, artistPhoto, totalScore, maxScore, solvedCount, totalRounds, roundsSummary };
+}
+
+export function getLetrarStats(userId = getActiveUserId()) {
+  const user = getUserById(userId);
+  const raw = user?.letrarStats;
+  if (!raw || typeof raw !== 'object') {
+    return { gamesPlayed: 0, bestScore: 0, byArtist: {}, history: [] };
+  }
+  return {
+    gamesPlayed: Math.max(0, Number(raw.gamesPlayed) || 0),
+    bestScore: Math.max(0, Number(raw.bestScore) || 0),
+    byArtist: raw.byArtist && typeof raw.byArtist === 'object' ? raw.byArtist : {},
+    history: Array.isArray(raw.history) ? raw.history.slice(0, 20) : []
+  };
+}
+
+export function saveLetrarResult(summary, { artistId = '', artistPhoto = '' } = {}) {
+  const user = getActiveUser();
+  if (!user || !summary?.artistName) return null;
+  const prev = getLetrarStats(user.id);
+  const artistKey = String(summary.artistName).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  const playedAt = new Date().toISOString();
+  const score = Math.max(0, Math.round(Number(summary.totalScore) || 0));
+  const solved = Math.max(0, Math.round(Number(summary.solvedCount) || 0));
+  const totalRounds = Math.max(1, Math.round(Number(summary.totalRounds) || 5));
+  const prevArtist = prev.byArtist[artistKey] || { games: 0, bestScore: 0, bestSolved: 0 };
+  const isNewBest = score > (prevArtist.bestScore || 0);
+  const nextByArtist = {
+    ...prev.byArtist,
+    [artistKey]: {
+      artistName: summary.artistName,
+      artistId: artistId || prevArtist.artistId || '',
+      artistPhoto: artistPhoto || prevArtist.artistPhoto || '',
+      games: (prevArtist.games || 0) + 1,
+      bestScore: Math.max(prevArtist.bestScore || 0, score),
+      bestSolved: score >= (prevArtist.bestScore || 0) ? solved : (prevArtist.bestSolved || 0),
+      totalRounds,
+      updatedAt: playedAt
+    }
+  };
+  const entry = { artistName: summary.artistName, artistId, score, solved, totalRounds, playedAt };
+  const next = {
+    gamesPlayed: prev.gamesPlayed + 1,
+    bestScore: Math.max(prev.bestScore, score),
+    byArtist: nextByArtist,
+    history: [entry, ...prev.history].slice(0, 20),
+    updatedAt: playedAt
+  };
+  updateUser(user.id, { letrarStats: next });
+  return { stats: next, isNewBest, entry };
+}
+
+export function getLetrarLeaderboard(artistName) {
+  const key = String(artistName || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  if (!key) return [];
+  const meId = getActiveUserId();
+  const rows = [];
+  getAllUsers().forEach(u => {
+    if (!u?.id) return;
+    const rec = getLetrarStats(u.id).byArtist?.[key];
+    if (!rec || !rec.games) return;
+    rows.push({
+      userId: u.id,
+      name: u.name || 'Usuário',
+      handle: u.handle || '',
+      avatar: u.avatar || '',
+      bestScore: rec.bestScore || 0,
+      bestSolved: rec.bestSolved || 0,
+      totalRounds: rec.totalRounds || 5,
+      games: rec.games || 1,
+      isMe: u.id === meId
+    });
+  });
+  return rows.sort((a, b) => b.bestScore - a.bestScore || b.bestSolved - a.bestSolved).slice(0, 10);
+}
 
 export function cleanSonglessPost(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -1498,6 +1593,7 @@ export function createPost(postData) {
     ranking: postData.ranking ? snapshotRanking(postData.ranking) : null,
     speedQuiz: cleanSpeedQuizPost(postData.speedQuiz),
     songless: cleanSonglessPost(postData.songless),
+    letrar: cleanLetrarPost(postData.letrar),
     wrapped: cleanWrappedPost(postData.wrapped),
     votes: {},
     imageUrl: postData.imageUrl || (postData.images || [])[0] || '',

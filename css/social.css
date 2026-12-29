@@ -3518,19 +3518,14 @@ a.top-artists-service-badge:hover {
   justify-content: center;
 }
 
-/* Coluna da direita fixa: cabe acima do player (72px) e rola por dentro se for maior que a tela */
+/* Coluna da direita acompanha o fluxo da página sem cortar cards na parte de baixo */
 .right-sidebar {
-  max-height: calc(100dvh - 12px - 84px);
-  overflow-y: auto;
-  scrollbar-width: none;
-  overscroll-behavior: contain;
+  position: static;
+  max-height: none;
+  overflow: visible;
+  padding-bottom: 24px;
 }
 
-.right-sidebar::-webkit-scrollbar {
-  display: none;
-}
-
-/* Os cards não encolhem para caber na altura (overflow: hidden os deixava cortados): a coluna rola */
 .right-sidebar>* {
   flex-shrink: 0;
 }
@@ -4678,10 +4673,11 @@ img[data-zoom],
   }
 }
 
-/* Layout unificado entre abas: coluna central consistente + coluna direita fixa no desktop */
+/* Layout unificado entre abas: coluna central consistente + coluna direita sem corte no desktop */
 .app-main {
   justify-content: center;
   padding: 0 24px;
+  max-width: calc(100% - var(--sidebar-w));
 }
 
 .app-content {
@@ -4701,8 +4697,34 @@ img[data-zoom],
 
 .right-sidebar {
   flex: none;
-  width: 320px;
-  min-width: 280px;
+  width: 310px;
+  min-width: 0;
+}
+
+@media (max-width: 1360px) and (min-width: 1101px) {
+  .app-main {
+    padding: 0 16px;
+  }
+
+  .app-content {
+    gap: 20px;
+  }
+
+  .right-sidebar {
+    width: 276px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .app-content {
+    max-width: 680px;
+  }
+}
+
+@media (max-width: 768px) {
+  .app-main {
+    max-width: 100%;
+  }
 }
 
 body[data-tab="chat"] #app-right-sidebar,

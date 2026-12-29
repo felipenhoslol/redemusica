@@ -30,7 +30,8 @@ const ERROR_MESSAGES = {
   29: () => 'O Last.fm limitou as requisições por agora. Tente de novo em alguns minutos.',
   11: () => 'O Last.fm está fora do ar no momento. Tente de novo em alguns minutos.',
   16: () => 'O Last.fm não conseguiu responder agora. Tente de novo em instantes.',
-  17: (p) => `O perfil "${p.user || ''}" é privado no Last.fm. Deixe o histórico público nas configurações de privacidade do Last.fm.`
+  17: (p) => `O perfil "${p.user || ''}" é privado no Last.fm. Deixe o histórico público nas configurações de privacidade do Last.fm.`,
+  33: () => 'O Last.fm passou a exigir assinatura Pro na chave da API.'
 };
 
 const responseCache = new Map(); // url → { at, data }

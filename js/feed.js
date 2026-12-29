@@ -406,6 +406,51 @@ function songlessPostHtml(post) {
     </div>`;
 }
 
+function letrarPostHtml(post) {
+  const lt = post.letrar;
+  if (!lt || typeof lt !== 'object' || !lt.artistName) return '';
+  const author = Storage.getUserById(post.authorId);
+  const by = author?.handle || author?.name || '';
+  const artistPhoto = safeUrl(lt.artistPhoto || '');
+  const solvedCount = Number(lt.solvedCount) || 0;
+  const totalRounds = Number(lt.totalRounds) || 5;
+  const totalScore = Number(lt.totalScore) || 0;
+  const payload = {
+    artistId: lt.artistId || '',
+    artistName: lt.artistName,
+    fromName: by,
+    score: totalScore,
+    solved: solvedCount
+  };
+  const bars = Array.isArray(lt.roundsSummary) && lt.roundsSummary.length
+    ? `<div class="post-sl-bars" aria-hidden="true">${lt.roundsSummary.map(r => `<span class="post-sl-bar is-${r.solved ? 'hit' : 'miss'}"></span>`).join('')}</div>`
+    : '';
+  return `
+    <div class="post-letrar" onclick="event.stopPropagation()">
+      <div class="post-sl-top">
+        ${artistPhoto ? `
+          <div class="post-sl-artist-photo">
+            <img src="${artistPhoto}" alt="${esc(lt.artistName)}" loading="lazy" decoding="async">
+          </div>` : `
+          <div class="post-sl-artist-photo" data-sq-post-photo="${esc(lt.artistName)}">
+            <span class="post-sl-icon" aria-hidden="true">${ICONS.quote}</span>
+          </div>`}
+        <div class="post-sl-info">
+          <div class="post-sq-kicker">Letrar · ${esc(lt.artistName)}</div>
+          <div class="post-sq-metrics">
+            <strong>${solvedCount}<span>/${totalRounds} versos</span></strong>
+            <span class="post-sq-dot" aria-hidden="true">·</span>
+            <strong class="is-time">${totalScore} pts</strong>
+          </div>
+        </div>
+        <button type="button" class="post-sq-cta-btn" onclick="window._openLetrar(${jsArg(payload)})">
+          Jogar
+        </button>
+      </div>
+      ${bars}
+    </div>`;
+}
+
 function speedQuizPostHtml(post) {
   const sq = post.speedQuiz;
   if (!sq || typeof sq !== 'object' || !sq.timeMs) return '';
@@ -566,6 +611,7 @@ export function renderPostCard(post, options = {}) {
       ${rankingPostHtml(post)}
       ${speedQuizPostHtml(post)}
       ${songlessPostHtml(post)}
+      ${letrarPostHtml(post)}
       ${wrappedPostHtml(post)}
       ${playlistHtml}
       ${linkHtml}
