@@ -6,6 +6,7 @@ import { ICONS } from './icons.js';
 import { searchTracks, searchArtists, searchAlbums, lookupArtist, lookupAlbum } from './api.js';
 import { organizeAlbums } from './musicResults.js';
 import { fetchLastFmTrendingTracks, getArtistImage } from './lastfm.js';
+import { getPersonalMusicProfile, fetchPersonalRecommendations, boostPersonalTracks } from './recommendations.js';
 import { searchPeople, searchPosts, refreshProfiles } from './sync.js';
 import { renderPostCard } from './feed.js';
 import { adminBadge } from './badges.js';
@@ -261,10 +262,23 @@ async function renderExplore(mySeq) {
       </div>
       <div id="search-suggestions-list">${suggestions.map(personRow).join('')}</div>
     </section>
+    <section class="search-section" id="search-foryou"${getPersonalMusicProfile(6).tracks.length ? '' : ' hidden'}>
+      ${sectionHead('Para você')}
+      <div id="search-foryou-list">${getPersonalMusicProfile(6).tracks.map(t => songRow(t)).join('')}</div>
+    </section>
     <section class="search-section">
       ${sectionHead('Em alta no mundo')}
       <div id="search-trending">${loading('Carregando as mais ouvidas…')}</div>
     </section>`, mySeq);
+
+  fetchPersonalRecommendations(6).then(({ tracks: recTracks }) => {
+    if (mySeq !== seq || state.view || state.q.trim()) return;
+    const sec = root?.querySelector('#search-foryou');
+    const listEl = root?.querySelector('#search-foryou-list');
+    if (!sec || !listEl || !recTracks.length) return;
+    sec.hidden = false;
+    listEl.innerHTML = recTracks.map(t => songRow(t)).join('');
+  }).catch(() => {});
 
   refreshProfiles().then(changed => {
     if (mySeq !== seq || state.view || state.q.trim()) return;
@@ -315,7 +329,10 @@ async function renderAll(q, mySeq) {
 
   await Promise.all([
     findPeople(q, 4).then(r => fill('pessoas', 'Pessoas', r.slice(0, 3).map(personRow).join(''), r.length)),
-    searchTracks(q, 6).then(r => fill('musicas', 'Músicas', r.slice(0, 5).map(t => songRow(t)).join(''), r.length)).catch(() => fill('musicas', '', '', 0)),
+    searchTracks(q, 12).then(r => {
+      const ranked = boostPersonalTracks(r, q);
+      fill('musicas', 'Músicas', ranked.slice(0, 5).map(t => songRow(t)).join(''), ranked.length);
+    }).catch(() => fill('musicas', '', '', 0)),
     searchArtists(q, 8).then(r => fill('artistas', 'Artistas', `<div class="search-artist-row">${r.slice(0, 8).map(artistCard).join('')}</div>`, r.length)).catch(() => fill('artistas', '', '', 0)),
     findPosts(q, 3).then(r => fill('posts', 'Posts', postsList(r.slice(0, 3)), r.length)),
     searchAlbums(q, 24).then(r => {
@@ -337,7 +354,7 @@ async function renderTab(q, tab, mySeq) {
       paint(r.length ? postsList(r) : emptyResults('Procure por palavras do post, uma música, um artista ou uma #tag.'), mySeq);
     } else if (tab === 'musicas') {
       const limit = SONG_PAGES[state.songPage];
-      const r = await searchTracks(q, limit);
+      const r = boostPersonalTracks(await searchTracks(q, limit), q);
       const more = r.length >= limit && state.songPage < SONG_PAGES.length - 1;
       paint(r.length ? `
         <section class="search-section">

@@ -1804,11 +1804,48 @@ window._openPhotoViewer = (urls, start = 0, fromEl = null) => {
     scale = 1; tx = 0; ty = 0;
     img.src = list[i];
     applyTransform(false);
+    img.style.opacity = '1';
     const c = root.querySelector('.photo-viewer-count');
     if (c) c.textContent = `${i + 1} / ${list.length}`;
   };
 
-  const step = (d) => { i = (i + d + list.length) % list.length; show(); };
+  let stepToken = 0;
+  const step = (d, fromSwipe = false) => {
+    if (list.length <= 1) return;
+    const token = ++stepToken;
+    const nextIdx = (i + d + list.length) % list.length;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if (reduced) {
+      i = nextIdx;
+      show();
+      return;
+    }
+    const shift = Math.min(110, Math.round(window.innerWidth * 0.24));
+    const exitX = -d * (fromSwipe ? Math.max(shift, Math.round(window.innerWidth * 0.38)) : shift);
+    img.style.transition = 'transform 135ms cubic-bezier(0.4, 0, 1, 1), opacity 125ms ease-out';
+    img.style.transform = `translate3d(${exitX}px, 0, 0) scale(0.97)`;
+    img.style.opacity = '0';
+
+    setTimeout(() => {
+      if (closed || token !== stepToken) return;
+      i = nextIdx;
+      scale = 1; tx = 0; ty = 0;
+      const c = root.querySelector('.photo-viewer-count');
+      if (c) c.textContent = `${i + 1} / ${list.length}`;
+      if (zoomLabel) zoomLabel.textContent = '1x';
+      img.style.transition = 'none';
+      img.style.transform = `translate3d(${d * shift}px, 0, 0) scale(0.97)`;
+      img.style.opacity = '0';
+      img.src = list[i];
+      void img.offsetWidth;
+      requestAnimationFrame(() => {
+        if (closed || token !== stepToken) return;
+        img.style.transition = 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out';
+        img.style.transform = 'translate3d(0, 0, 0) scale(1)';
+        img.style.opacity = '1';
+      });
+    }, 130);
+  };
 
   let closed = false;
   const close = () => {
@@ -1893,14 +1930,15 @@ window._openPhotoViewer = (urls, start = 0, fromEl = null) => {
     img.style.cursor = scale > 1 ? 'grab' : 'zoom-in';
   });
 
-  // Touch: pinch-to-zoom, 1-finger pan when zoomed, swipe when 1x, double-tap to zoom
-  let touchX = null, touchPan = null, pinch = null;
+  // Touch: pinch-to-zoom, 1-finger pan when zoomed, live lateral swipe when 1x, double-tap to zoom
+  let touchX = null, swipeDx = 0, touchPan = null, pinch = null;
   stage.addEventListener('touchstart', (e) => {
     if (e.touches.length === 2) {
       const [a, b] = e.touches;
       pinch = { dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), scale };
       touchPan = null;
       touchX = null;
+      swipeDx = 0;
     } else if (e.touches.length === 1) {
       const t = e.touches[0];
       const now = Date.now();
@@ -1911,7 +1949,7 @@ window._openPhotoViewer = (urls, start = 0, fromEl = null) => {
       }
       lastTap = now;
       if (scale > 1) touchPan = { x: t.clientX - tx, y: t.clientY - ty };
-      else touchX = t.clientX;
+      else { touchX = t.clientX; swipeDx = 0; }
     }
   }, { passive: true });
 
@@ -1927,6 +1965,15 @@ window._openPhotoViewer = (urls, start = 0, fromEl = null) => {
       tx = t.clientX - touchPan.x;
       ty = t.clientY - touchPan.y;
       applyTransform(false);
+    } else if (e.touches.length === 1 && touchX !== null && list.length > 1 && scale === 1) {
+      const dx = e.touches[0].clientX - touchX;
+      if (Math.abs(dx) > 6) {
+        e.preventDefault();
+        swipeDx = dx;
+        img.style.transition = 'none';
+        img.style.transform = `translate3d(${dx}px, 0, 0)`;
+        img.style.opacity = String(Math.max(0.55, 1 - Math.abs(dx) / (window.innerWidth * 1.4)));
+      }
     }
   }, { passive: false });
 
@@ -1935,10 +1982,17 @@ window._openPhotoViewer = (urls, start = 0, fromEl = null) => {
     if (e.touches.length === 0) {
       touchPan = null;
       if (touchX !== null && list.length > 1 && scale === 1) {
-        const dx = e.changedTouches[0].clientX - touchX;
-        if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1);
+        const dx = swipeDx || (e.changedTouches[0].clientX - touchX);
+        if (Math.abs(dx) > 50) {
+          step(dx < 0 ? 1 : -1, true);
+        } else if (swipeDx) {
+          img.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out';
+          img.style.transform = 'translate3d(0, 0, 0)';
+          img.style.opacity = '1';
+        }
       }
       touchX = null;
+      swipeDx = 0;
     }
   }, { passive: true });
 

@@ -10,6 +10,7 @@ import { globalAudio, playAttr, playIcon, playClass } from './audio.js';
 import { openPlayerSheet, syncPlayerSheet } from './playerSheet.js';
 import { searchTracks, searchArtists, lookupArtist, lookupAlbum } from './api.js';
 import { getArtistImage } from './lastfm.js';
+import { getPersonalMusicProfile, fetchPersonalRecommendations, boostPersonalTracks } from './recommendations.js';
 import { renderProfileView, renderFollowListModal, openModal, closeModal, showToast } from './profile.js';
 import { ICONS, renderRatingStars, getStarSVG } from './icons.js';
 import { RANKING_CHALLENGE_ID } from './ranking.js';
@@ -148,13 +149,31 @@ export function openSearchModalForComment(postId) {
 }
 
 
+function renderModalRecommendations() {
+  const results = document.getElementById('search-results');
+  const input = document.getElementById('search-input');
+  if (!results) return;
+  const mySeq = ++searchModalSeq;
+  const paintRecs = (tracks) => {
+    if (!tracks.length) { results.innerHTML = MODAL_HINT; return; }
+    modalTracks.clear();
+    results.innerHTML = `
+      <div class="msearch-section">Recomendadas para você <span class="msearch-tip">com base no que você posta e ouve</span></div>
+      ${tracks.map(t => modalTrackRow(t)).join('')}`;
+  };
+  paintRecs(getPersonalMusicProfile(10).tracks);
+  fetchPersonalRecommendations(10).then(({ tracks }) => {
+    if (mySeq !== searchModalSeq || (input && input.value.trim().length >= 2)) return;
+    if (tracks.length) paintRecs(tracks);
+  }).catch(() => {});
+}
+
 function resetSearchModal() {
   const input = document.getElementById('search-input');
-  const results = document.getElementById('search-results');
   modalView = null;
   modalLastQuery = '';
   if (input) { input.value = ''; input.focus(); }
-  if (results) results.innerHTML = MODAL_HINT;
+  renderModalRecommendations();
 }
 
 // ─── Modal music search: songs + artists, and drill into an artist or album ───
@@ -206,7 +225,7 @@ export function initSearchModal() {
     const q = input.value.trim();
     if (q.length < 2) {
       modalView = null;
-      document.getElementById('search-results').innerHTML = MODAL_HINT;
+      renderModalRecommendations();
       return;
     }
     searchDebounceTimer = setTimeout(() => { modalView = null; performSearch(q); }, 380);
@@ -251,11 +270,12 @@ async function performSearch(query, limit = 20) {
   container.innerHTML = modalMsg('Buscando...');
 
   try {
-    const [tracks, artists] = await Promise.all([
+    const [rawTracks, artists] = await Promise.all([
       searchTracks(query, limit),
       searchArtists(query, 6).catch(() => [])
     ]);
     if (mySeq !== searchModalSeq) return;
+    const tracks = boostPersonalTracks(rawTracks || [], query);
     if (!tracks?.length && !artists.length) {
       container.innerHTML = modalMsg('Nenhuma música encontrada.');
       return;

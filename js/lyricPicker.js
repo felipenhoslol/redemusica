@@ -4,6 +4,8 @@ import { esc, safeUrl, searchKeyboard } from './dom.js';
 import { growFrom } from './motion.js';
 import { ICONS } from './icons.js';
 import { searchTracks } from './api.js';
+import { rankTracks } from './musicResults.js';
+import { getPersonalMusicProfile, fetchPersonalRecommendations, boostPersonalTracks } from './recommendations.js';
 
 export const EXCERPT_MAX_LINES = 4;
 export const EXCERPT_MAX_CHARS = 280;
@@ -130,15 +132,38 @@ export function openLyricPicker({
     const input = body.querySelector('input');
     const list = body.querySelector('.lyric-results');
     searchKeyboard(input, list); // list is rebuilt with each search screen, so listeners don't pile up
+
+    const renderSongRows = (items, heading = '') => {
+      results = items;
+      list.innerHTML = items.length ? `
+        ${heading ? `<div class="msearch-section" style="margin-top:4px;">${esc(heading)}</div>` : ''}
+        ${items.map((t, i) => `
+          <button type="button" class="poll-row poll-row-add" data-song="${i}" aria-label="Ver a letra de ${esc(t.title)}, ${esc(t.artist)}">
+            ${t.artwork ? `<img class="poll-cover" src="${safeUrl(t.artwork)}" alt="">` : `<span class="poll-cover" style="display:grid;place-items:center;color:var(--accent);">${ICONS.music}</span>`}
+            <span class="poll-text"><span class="poll-title">${esc(t.title)}</span><span class="poll-artist">${esc(t.artist)}</span></span>
+            <span class="poll-add-icon" aria-hidden="true">${ICONS.chevronRight}</span>
+          </button>`).join('')}` : '';
+    };
+
+    const showPersonalRecs = (mySeq) => {
+      const local = getPersonalMusicProfile(10).tracks;
+      if (local.length) renderSongRows(local, 'Recomendadas para você');
+      else list.innerHTML = '';
+      fetchPersonalRecommendations(10).then(({ tracks }) => {
+        if (mySeq !== seq || input.value.trim().length >= 2 || !list.isConnected) return;
+        if (tracks.length) renderSongRows(tracks, 'Recomendadas para você');
+      }).catch(() => {});
+    };
+
     const run = () => {
       clearTimeout(timer);
       const term = input.value.trim();
       const mySeq = ++seq;
-      if (term.length < 2) { list.innerHTML = ''; return; }
+      if (term.length < 2) { showPersonalRecs(mySeq); return; }
       timer = setTimeout(async () => {
         list.innerHTML = '<div class="rm-loading-box" style="padding:14px;color:var(--text-2);"><span class="rm-loader-bars" aria-hidden="true"><i></i><i></i><i></i></span><span>Buscando músicas e letras…</span></div>';
         const [itunesFound, lrcFound] = await Promise.all([
-          searchTracks(term, 12).catch(() => []),
+          searchTracks(term, 25).catch(() => []),
           lrclib({ q: term }).catch(() => [])
         ]);
         if (mySeq !== seq) return;
@@ -164,7 +189,7 @@ export function openLyricPicker({
         }
         // Add LRCLIB hits not returned by iTunes (e.g., searching by lyric line or niche tracks)
         for (const [k, r] of lrcByKey.entries()) {
-          if (merged.length >= 14) break;
+          if (merged.length >= 28) break;
           if (seen.has(k)) continue;
           if (/karaoke|tribute|cover/i.test(`${r.artistName} ${r.albumName || ''}`)) continue;
           seen.add(k);
@@ -179,17 +204,19 @@ export function openLyricPicker({
           });
         }
 
-        results = merged;
-        list.innerHTML = merged.length ? merged.map((t, i) => `
-          <button type="button" class="poll-row poll-row-add" data-song="${i}" aria-label="Ver a letra de ${esc(t.title)}, ${esc(t.artist)}">
-            ${t.artwork ? `<img class="poll-cover" src="${safeUrl(t.artwork)}" alt="">` : `<span class="poll-cover" style="display:grid;place-items:center;color:var(--accent);">${ICONS.music}</span>`}
-            <span class="poll-text"><span class="poll-title">${esc(t.title)}</span><span class="poll-artist">${esc(t.artist)}</span></span>
-            <span class="poll-add-icon" aria-hidden="true">${ICONS.chevronRight}</span>
-          </button>`).join('') : '<p class="account-hint">Nenhuma música encontrada.</p>';
+        // Apply the exact same search relevance engine as the main Search tab + personal listening boost
+        const ranked = boostPersonalTracks(rankTracks(merged, term), term).slice(0, 18);
+        if (!ranked.length) {
+          results = [];
+          list.innerHTML = '<p class="account-hint">Nenhuma música encontrada.</p>';
+          return;
+        }
+        renderSongRows(ranked);
       }, 280);
     };
     input.addEventListener('input', run);
     if (q) run();
+    else showPersonalRecs(++seq);
     setTimeout(() => input.focus({ preventScroll: true }), 0);
   }
 
