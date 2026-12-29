@@ -2,7 +2,7 @@
 // 5-round lyric-completion challenge per artist with audio preview, progressive
 // word-level fuzzy matching, hints, personal/artist records, and Feed/Chat/Link sharing.
 
-import { esc, safeUrl, avatarInner } from './dom.js';
+import { esc, safeUrl, jsArg, avatarInner } from './dom.js';
 import * as Storage from './storage.js';
 import { searchArtists, lookupArtistSongs } from './api.js';
 import { getArtistImage } from './lastfm.js';
@@ -354,7 +354,7 @@ function renderSetupScreen(container) {
     (u) => String(u?.handle || '').replace(/^@/, '').toLowerCase() === 'minorbutmajor'
   );
   const creditHtml = creditUser
-    ? `<button type="button" class="lt-credit-link" onclick="window._openUserProfile && window._openUserProfile(${jsArg(creditUser.id)})">@minorbutmajor</button>`
+    ? `<button type="button" class="lt-credit-link" onclick="window._goToProfile && window._goToProfile(${jsArg(creditUser.id)})">@minorbutmajor</button>`
     : `<span class="lt-credit-link">@minorbutmajor</span>`;
 
   const token = asyncToken;
