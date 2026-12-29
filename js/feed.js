@@ -3,7 +3,7 @@ import { esc, safeUrl, jsArg, avatarInner, isImageAvatar } from './dom.js';
 import * as Storage from './storage.js';
 import { toggleCollapse, isCollapseOpen, setPopover, growFrom, popIcon, rollNumber } from './motion.js';
 import { withTransition, withReturn } from './viewTransition.js';
-import { globalAudio, playAttr, playIcon, vinylStage } from './audio.js';
+import { globalAudio, playAttr, playIcon, playClass, vinylStage } from './audio.js';
 import { ICONS, getStarSVG, renderRatingStars } from './icons.js';
 import { searchTracks, renderRichLinkCard, extractFirstUrl } from './api.js';
 import { fetchLastFmTrendingTracks, lastFmUserOf, getArtistImage } from './lastfm.js';
@@ -184,7 +184,7 @@ export const MUSIC_GIFS = [
   { category: 'react', title: 'Comemoração', url: 'https://media.giphy.com/media/l0MYEqEzwMWFCg8rm/giphy.gif' }
 ];
 
-export function renderCommentRow(c, postId, isMaximized = false) {
+export function renderCommentRow(c, postId, isMaximized = false, replyTarget = null) {
   const activeUser = Storage.getActiveUser();
   const post = postId ? Storage.getPostById(postId) : null;
   // Your own comments, or any comment for an admin; a post's author can't delete other people's comments
@@ -203,7 +203,7 @@ export function renderCommentRow(c, postId, isMaximized = false) {
           <div class="post-song-artist">${esc(c.song.artist)}</div>
         </div>
       </div>
-      <button type="button" class="doodle-btn doodle-btn-ghost doodle-btn-sm" ${playAttr(c.song)} onclick="event.stopPropagation();window._playTrack(${jsArg(c.song)})" title="Tocar prévia" aria-label="Tocar ${esc(c.song.title)}">${playIcon(c.song)}</button>
+      <button type="button" class="post-song-play-btn${playClass(c.song)}" ${playAttr(c.song)} onclick="event.stopPropagation();window._playTrack(${jsArg(c.song)})" title="Tocar prévia" aria-label="Tocar ${esc(c.song.title)}">${playIcon(c.song)}</button>
     </div>` : '';
 
   const imageAttachmentHtml = !c.imageUrl && c.imageLazy ? `
@@ -225,29 +225,41 @@ export function renderCommentRow(c, postId, isMaximized = false) {
     </div>` : '';
 
   const deleteBtnHtml = canDelete ? `
-    <button class="comment-delete-btn" title="Excluir comentário" onclick="event.stopPropagation();window._deleteComment('${postId}', '${c.id}')">
-      ${ICONS.trash || '✕'}
+    <button type="button" class="comment-delete-btn" title="Excluir comentário" aria-label="Excluir comentário" onclick="event.stopPropagation();window._deleteComment(${jsArg(postId)}, ${jsArg(c.id)})">
+      ${ICONS.trash}
     </button>` : '';
 
   const commentLikes = Array.isArray(c.likes) ? c.likes : [];
   const commentLiked = commentLikes.includes(activeUser.id);
   const likeBtnHtml = c.id && postId ? `
-    <button type="button" class="comment-like-btn${commentLiked ? ' liked' : ''}" onclick="event.stopPropagation();window._likeComment('${postId}', '${c.id}', this)"
-      aria-pressed="${commentLiked}" aria-label="${commentLiked ? 'Descurtir comentário' : 'Curtir comentário'}">
-      ${commentLiked ? ICONS.heartFilled : ICONS.heartEmpty}<span class="comment-like-count">${commentLikes.length || ''}</span>
-    </button>` : '';
+    <span class="comment-like-group">
+      <button type="button" class="comment-like-btn${commentLiked ? ' liked' : ''}" onclick="event.stopPropagation();window._likeComment(${jsArg(postId)}, ${jsArg(c.id)}, this)"
+        aria-pressed="${commentLiked}" aria-label="${commentLiked ? 'Descurtir comentário' : 'Curtir comentário'}">
+        ${commentLiked ? ICONS.heartFilled : ICONS.heartEmpty}
+      </button>
+      <button type="button" class="comment-like-count-btn" data-comment-likes-count="${esc(c.id)}" ${commentLikes.length ? '' : 'hidden'}
+        onclick="event.stopPropagation();window._showCommentLikes(${jsArg(postId)}, ${jsArg(c.id)})"
+        title="Ver quem curtiu este comentário" aria-label="Ver quem curtiu (${commentLikes.length})">${commentLikes.length || ''}</button>
+    </span>` : '';
+
+  const replyIndicatorHtml = replyTarget ? `
+    <div class="comment-reply-to">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>
+      <span>Respondendo a <strong>${esc(replyTarget.userName || 'alguém')}</strong></span>
+    </div>` : '';
 
   return `
-    <div class="comment-row" id="comment-${c.id || ''}">
-      <div class="comment-avatar" onclick="window._goToProfile('${c.userId || ''}')" style="cursor:pointer;" title="Ver perfil de ${esc(c.userName)}">${cAvatar}</div>
+    <div class="comment-row${replyTarget ? ' is-reply' : ''}" id="comment-${esc(c.id || '')}">
+      <div class="comment-avatar" onclick="window._goToProfile(${jsArg(c.userId || '')})" style="cursor:pointer;" title="Ver perfil de ${esc(c.userName)}">${cAvatar}</div>
       <div class="comment-content" style="flex:1;min-width:0;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-          <div class="comment-name" onclick="window._goToProfile('${c.userId || ''}')" style="cursor:pointer;">${esc(c.userName)}${adminBadge(c.userId)}</div>
+          <div class="comment-name" onclick="window._goToProfile(${jsArg(c.userId || '')})" style="cursor:pointer;">${esc(c.userName)}${adminBadge(c.userId)}</div>
           <div style="display:flex;align-items:center;gap:6px;">
             <span style="font-size:var(--fs-detail);color:var(--muted);">${esc(c.createdAt || '')}</span>
             ${deleteBtnHtml}
           </div>
         </div>
+        ${replyIndicatorHtml}
         ${c.text ? `<div class="comment-text" style="word-break:break-word;">${linkMentions(esc(c.text))}</div>` : ''}
         ${songAttachmentHtml}
         ${imageAttachmentHtml}
@@ -259,7 +271,7 @@ export function renderCommentRow(c, postId, isMaximized = false) {
     })()}
         <div class="comment-actions">
           ${likeBtnHtml}
-          ${c.id && postId ? `<button type="button" class="comment-reply-btn" title="Responder" aria-label="Responder" onclick="event.stopPropagation();window._replyToComment('${postId}', '${c.id}', this)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg></button>` : ''}
+          ${c.id && postId ? `<button type="button" class="comment-reply-btn" title="Responder" aria-label="Responder" onclick="event.stopPropagation();window._replyToComment(${jsArg(postId)}, ${jsArg(c.id)}, this)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg></button>` : ''}
         </div>
       </div>
     </div>`;
@@ -267,7 +279,7 @@ export function renderCommentRow(c, postId, isMaximized = false) {
 
 const NO_COMMENTS_HTML = '<div class="no-comments-msg" style="font-size:var(--fs-detail);color:var(--muted);text-align:center;padding:12px 0;">Seja o primeiro a comentar!</div>';
 
-/** Comments with their replies indented under them (one level; a reply whose comment was deleted shows on its own). */
+/** Comments with their replies indented under them (one level; nested replies show who they replied to). */
 export function renderCommentThreadHtml(comments, postId) {
   const list = comments || [];
   const byId = new Map(list.map(c => [c.id, c]));
@@ -285,8 +297,8 @@ export function renderCommentThreadHtml(comments, postId) {
   });
   return roots.map(c => {
     const kids = replies.get(c.id) || [];
-    return renderCommentRow(c, postId) + (kids.length
-      ? `<div class="comment-replies">${kids.map(r => renderCommentRow(r, postId)).join('')}</div>` : '');
+    return renderCommentRow(c, postId, false, null) + (kids.length
+      ? `<div class="comment-replies">${kids.map(r => renderCommentRow(r, postId, false, byId.get(r.parentId) || c)).join('')}</div>` : '');
   }).join('') || NO_COMMENTS_HTML;
 }
 
@@ -482,7 +494,7 @@ export function renderPostCard(post, options = {}) {
           <div class="post-song-artist">${esc(post.song.artist)}${Number(post.song.startAt) > 0 ? ` · a partir de 0:${String(Math.round(post.song.startAt)).padStart(2, '0')}` : ''}</div>
         </div>
       </div>
-      <button class="doodle-btn doodle-btn-ghost doodle-btn-sm" ${playAttr(post.song)} onclick="window._playTrack(${jsArg(post.song)})" aria-label="Tocar ${esc(post.song.title)}">${playIcon(post.song)}</button>
+      <button type="button" class="post-song-play-btn${playClass(post.song)}" ${playAttr(post.song)} onclick="event.stopPropagation();window._playTrack(${jsArg(post.song)})" title="Tocar prévia" aria-label="Tocar ${esc(post.song.title)}">${playIcon(post.song)}</button>
     </div>` : '';
 
   const playlistHtml = renderPostPlaylistCard(post);
@@ -532,20 +544,16 @@ export function renderPostCard(post, options = {}) {
       </div>
       <div id="post-options-${post.id}" class="post-options-dropdown" data-open="false">
         ${isOwner ? `
-          <button class="post-options-item" onclick="window._openEditPost('${post.id}')">Editar post</button>
-          <button class="post-options-item" onclick="window._pinPost('${post.id}')">
-            ${isPinned ? 'Desfixar do perfil' : 'Fixar no perfil'}
-          </button>
-          <button class="post-options-item danger" onclick="window._deletePost('${post.id}')">Excluir post</button>
+          <button type="button" class="post-options-item" onclick="window._openEditPost(${jsArg(post.id)})"><span class="post-opt-ico" aria-hidden="true">${ICONS.edit}</span><span>Editar post</span></button>
+          <button type="button" class="post-options-item" onclick="window._pinPost(${jsArg(post.id)})"><span class="post-opt-ico" aria-hidden="true">${ICONS.pin}</span><span>${isPinned ? 'Desfixar do perfil' : 'Fixar no perfil'}</span></button>
+          <button type="button" class="post-options-item danger" onclick="window._deletePost(${jsArg(post.id)})"><span class="post-opt-ico" aria-hidden="true">${ICONS.trash}</span><span>Excluir post</span></button>
         ` : ''}
-        <button class="post-options-item" onclick="window._copyPostLink(${jsArg(post.id)})">Copiar link do post</button>
-        <button class="post-options-item" onclick="window._bookmarkPost('${post.id}')">
-          ${bookmarked ? 'Remover dos salvos' : 'Salvar post'}
-        </button>
-        <button class="post-options-item" onclick="window._showPostPeople('${post.id}', 'likes')">Ver quem curtiu</button>
-        <button class="post-options-item" onclick="window._showPostPeople('${post.id}', 'reposts')">Ver quem repostou</button>
-        ${!isOwner ? `<button class="post-options-item danger" onclick="window._reportUser('${post.authorId}')">Reportar</button>` : ''}
-        ${!isOwner && auth.isAdmin ? `<button class="post-options-item danger" onclick="window._deletePost('${post.id}')">Excluir post (admin)</button>` : ''}
+        <button type="button" class="post-options-item" onclick="window._copyPostLink(${jsArg(post.id)})"><span class="post-opt-ico" aria-hidden="true">${ICONS.share}</span><span>Copiar link do post</span></button>
+        <button type="button" class="post-options-item" onclick="window._bookmarkPost(${jsArg(post.id)})"><span class="post-opt-ico" aria-hidden="true">${bookmarked ? ICONS.bookmarkFilled : ICONS.bookmark}</span><span>${bookmarked ? 'Remover dos salvos' : 'Salvar post'}</span></button>
+        <button type="button" class="post-options-item" onclick="window._showPostPeople(${jsArg(post.id)}, 'likes')"><span class="post-opt-ico" aria-hidden="true">${ICONS.heartEmpty}</span><span>Ver quem curtiu</span></button>
+        <button type="button" class="post-options-item" onclick="window._showPostPeople(${jsArg(post.id)}, 'reposts')"><span class="post-opt-ico" aria-hidden="true">${ICONS.repost}</span><span>Ver quem repostou</span></button>
+        ${!isOwner ? `<button type="button" class="post-options-item danger" onclick="window._reportUser(${jsArg(post.authorId)})"><span class="post-opt-ico" aria-hidden="true">${ICONS.shield}</span><span>Reportar</span></button>` : ''}
+        ${!isOwner && auth.isAdmin ? `<button type="button" class="post-options-item danger" onclick="window._deletePost(${jsArg(post.id)})"><span class="post-opt-ico" aria-hidden="true">${ICONS.trash}</span><span>Excluir post (admin)</span></button>` : ''}
       </div>
 
       ${post.text ? `<div class="post-text">${linkMentions(esc(post.text))}</div>` : ''}
@@ -614,7 +622,8 @@ export function renderPostCreator(containerEl) {
       <!-- Only on the phone's full-screen composer (body.composing) -->
       <div class="compose-head">
         <button type="button" class="compose-close" onclick="window._closeCompose()" aria-label="Fechar">${ICONS.close}</button>
-        <button type="button" class="doodle-btn doodle-btn-primary compose-post" onclick="window._submitPost()">Postar</button>
+        <span class="compose-head-title">Novo post</span>
+        <span style="width:36px;" aria-hidden="true"></span>
       </div>
       <div class="create-post-top">
         <div class="creator-avatar">${creatorAvatarHtml}</div>
@@ -641,8 +650,6 @@ export function renderPostCreator(containerEl) {
           <button type="button" class="btn-attach btn-attach-icon" title="Música" aria-label="Música" onclick="window._creatorOpenSearch()">${ICONS.music}</button>
           <button type="button" class="btn-attach btn-attach-icon" title="Letra" aria-label="Letra" onclick="window._creatorToggleLyrics()">${ICONS.quote}</button>
           <button type="button" class="btn-attach btn-attach-icon" title="Mídia (foto ou vídeo)" aria-label="Mídia" onclick="window._creatorOpenImagePicker()">${ICONS.image}</button>
-          <button type="button" class="btn-attach btn-attach-icon" title="Votação" aria-label="Votação" onclick="window._creatorOpenPoll()">${ICONS.poll}</button>
-          <button type="button" class="btn-attach btn-attach-icon" title="Nota" aria-label="Nota" onclick="window._creatorToggleRating()">${ICONS.star}</button>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
           <button class="doodle-btn doodle-btn-primary" style="padding:8px 22px;" onclick="window._submitPost()">Postar</button>
@@ -652,6 +659,14 @@ export function renderPostCreator(containerEl) {
 
   const creatorTextEl = containerEl.querySelector('#creator-text');
   attachMentionAutocomplete(creatorTextEl);
+  if (creatorTextEl && !creatorTextEl._autoGrowBound) {
+    creatorTextEl._autoGrowBound = true;
+    const fitHeight = () => {
+      creatorTextEl.style.height = 'auto';
+      creatorTextEl.style.height = `${Math.min(creatorTextEl.scrollHeight, 320)}px`;
+    };
+    creatorTextEl.addEventListener('input', fitHeight);
+  }
   // Colar mídia (imagem/screenshot ou vídeo) direto na barra de post (Ctrl+V / colar)
   if (creatorTextEl && !creatorTextEl._pasteBound) {
     creatorTextEl._pasteBound = true;
@@ -783,15 +798,15 @@ export function renderPostCreator(containerEl) {
     creatorState.lyricsArt = track?.artwork || '';
     el.style.display = 'block';
     el.innerHTML = `
-      <div class="creator-lyrics-box">
+      <div class="creator-lyrics-box creator-lyrics-card">
         <div class="creator-lyrics-header">
-          <div style="display:flex;align-items:center;gap:6px;">
-            ${ICONS.music}
-            <span style="font-weight:800;color:var(--text);font-size:var(--fs-detail);">Trecho da letra</span>
+          <div class="creator-lyrics-kicker">
+            ${ICONS.quote}
+            <span>Trecho da letra</span>
           </div>
-          <div style="display:flex;gap:6px;">
-            <button type="button" class="btn-attach" onclick="window._creatorToggleLyrics()">Trocar trecho</button>
-            <button type="button" class="btn-attach" style="color:var(--danger);" onclick="window._creatorRemoveLyrics()">Remover ${ICONS.close}</button>
+          <div class="creator-lyrics-actions">
+            <button type="button" class="btn-attach creator-lyrics-act" onclick="window._creatorToggleLyrics()" title="Trocar trecho">Trocar</button>
+            <button type="button" class="btn-attach creator-lyrics-rm" onclick="window._creatorRemoveLyrics()" aria-label="Remover trecho" title="Remover">${ICONS.close}</button>
           </div>
         </div>
         <blockquote class="creator-lyrics-readonly">${esc(lyrics)}</blockquote>
@@ -799,10 +814,10 @@ export function renderPostCreator(containerEl) {
         <div id="creator-lyrics-song-row" class="creator-lyrics-song">
           <div id="creator-lyrics-song-info" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;">
             ${track ? `
-              <img id="creator-lyrics-preview-img" src="${safeUrl(track.artwork)}" alt="" style="width:42px;height:42px;border-radius:6px;object-fit:cover;flex-shrink:0;">
+              ${track.artwork ? `<img id="creator-lyrics-preview-img" src="${safeUrl(track.artwork)}" alt="" style="width:40px;height:40px;border-radius:8px;object-fit:cover;flex-shrink:0;">` : ''}
               <div style="min-width:0;flex:1;">
-                <div id="creator-lyrics-preview-title" style="font-size:var(--fs-detail);font-weight:800;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(creatorState.lyricsSong)}</div>
-                <div style="font-size:var(--fs-detail);color:var(--text-2);">Música do trecho</div>
+                <div id="creator-lyrics-preview-title" style="font-size:var(--fs-detail);font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(track.title)}</div>
+                <div style="font-size:12.5px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(track.artist)}</div>
               </div>
             ` : `
               <div id="creator-lyrics-preview-title" style="font-size:var(--fs-detail);color:var(--text-2);">Nenhuma música vinculada</div>
@@ -945,8 +960,9 @@ export function forgetCreatorSizes(attached = []) {
 export function postPhotoStyle(post) {
   if (!(post.width > 0 && post.height > 0)) return '';
   const r = post.width / post.height;
-  const [w, h] = r < 0.75 ? [3, 4] : r > 2 ? [2, 1] : [post.width, post.height];
-  return `aspect-ratio: ${w} / ${h}; width: min(100%, calc(var(--post-photo-max) * ${w} / ${h})); min-height: 0`;
+  // Preserve full natural aspect ratio (only clamp extreme slivers) so photos aren't cropped
+  const [w, h] = r < 0.45 ? [9, 20] : r > 3.2 ? [16, 5] : [post.width, post.height];
+  return `aspect-ratio: ${w} / ${h}; width: min(100%, calc(var(--post-photo-max, 540px) * ${w} / ${h})); min-height: 0`;
 }
 
 function renderCreatorImages() {
@@ -1411,6 +1427,14 @@ window._showPostPeople = (postId, kind) => {
     kind === 'reposts' ? 'Ninguém repostou ainda.' : 'Ninguém curtiu ainda.'));
 };
 
+window._showCommentLikes = (postId, commentId) => {
+  const post = Storage.getPostById(postId);
+  const comment = post?.comments?.find(c => c.id === commentId);
+  if (!comment) return;
+  const ids = [...(comment.likes || [])].reverse();
+  import('./profile.js').then(m => m.renderPeopleListModal('Curtido por', ids, 'Ninguém curtiu este comentário ainda.'));
+};
+
 window._likeComment = (postId, commentId, btn) => {
   const comment = Storage.toggleLikeComment(postId, commentId);
   if (!comment || !btn) return;
@@ -1418,10 +1442,16 @@ window._likeComment = (postId, commentId, btn) => {
   btn.classList.toggle('liked', liked);
   btn.setAttribute('aria-pressed', String(liked));
   btn.setAttribute('aria-label', liked ? 'Descurtir comentário' : 'Curtir comentário');
-  btn.innerHTML = `${liked ? ICONS.heartFilled : ICONS.heartEmpty}<span class="comment-like-count">${comment.likes.length || ''}</span>`;
+  btn.innerHTML = liked ? ICONS.heartFilled : ICONS.heartEmpty;
   popIcon(btn);
-  const countEl = btn.querySelector('.comment-like-count');
-  if (countEl && comment.likes.length) rollNumber(countEl, comment.likes.length, liked ? 1 : -1);
+  const countBtn = btn.parentElement?.querySelector('.comment-like-count-btn');
+  if (countBtn) {
+    const n = comment.likes.length;
+    countBtn.hidden = !n;
+    countBtn.setAttribute('aria-label', `Ver quem curtiu (${n})`);
+    if (n) rollNumber(countBtn, n, liked ? 1 : -1);
+    else countBtn.textContent = '';
+  }
 };
 
 let pendingDeleteCommentTarget = null;

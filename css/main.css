@@ -49,9 +49,11 @@
 
 html {
   font-family: var(--font);
+  line-height: 1.45;
   background: var(--bg-body);
   color: var(--white);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   height: 100%;
 }
 

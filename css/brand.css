@@ -1,19 +1,19 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    Marca: uma linguagem só para logo, tipografia e ícones.
    - O gatinho kawaii é o único elemento ilustrado; o resto fica calmo em volta dele.
-   - Uma família arredondada (M PLUS Rounded 1c, em tokens.css): a hierarquia vem do peso.
+   - Uma família geométrica suave (Plus Jakarta Sans, em tokens.css): a hierarquia vem do peso.
    - Ícones de traço 2 com pontas redondas, a mesma linha do rosto do gatinho.
    Carregado por último para valer sobre os estilos antigos.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ─── Wordmark: "rede de música" sempre igual (barra lateral, topo do celular, login) ─── */
 .sidebar-logo-text h1, .mobile-brand-name, .auth-title {
-  font-family: var(--f-display); font-weight: 900; letter-spacing: -.02em;
+  font-family: var(--f-display); font-weight: 800; letter-spacing: -.02em;
   text-transform: lowercase; color: var(--text);
 }
-.sidebar-logo-text h1 { font-size: var(--fs-name); line-height: 1.05; }
-.mobile-brand-name { font-size: var(--fs-name); }
-.auth-title { font-size: 2.4rem; line-height: 1; }
+.sidebar-logo-text h1 { font-size: var(--fs-name); line-height: 1.2; }
+.mobile-brand-name { font-size: var(--fs-name); line-height: 1.2; }
+.auth-title { font-size: 2.35rem; line-height: 1.12; }
 .sidebar-logo-text span, .auth-title span {
   font-family: var(--f-display); font-weight: 800; letter-spacing: -.01em; color: var(--accent);
 }

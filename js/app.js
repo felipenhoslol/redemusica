@@ -12,7 +12,7 @@ import {
   SPEED_QUIZ_CHALLENGE_ID, getSpeedQuizStats
 } from './storage.js';
 
-import { globalAudio } from './audio.js';
+import { globalAudio, playAttr, playIcon, playClass } from './audio.js';
 import { ICONS } from './icons.js';
 import { catLogoHtml, setCatMood, initCatLogo } from './logo.js';
 import { auth, initAuth, logout, emailReminderUnread, identityId } from './auth.js';
@@ -1806,14 +1806,17 @@ function bindGlobalHandlers() {
     el.style.display = 'block';
     el.innerHTML = `
       <div class="creator-attached-song">
-        <div style="display:flex;align-items:center;gap:6px;">
-          ${track.artwork ? `<img alt="" src="${safeUrl(track.artwork)}" style="width:32px;height:32px;border-radius:5px;object-fit:cover;">` : ''}
-          <div>
-            <div style="font-size:var(--fs-detail);font-weight:800;color:var(--white)">${esc(track.title)}</div>
-            <div style="font-size:var(--fs-detail);color:var(--muted)">${esc(track.artist)}</div>
+        <div class="creator-attached-song-info">
+          ${track.artwork ? `<img alt="" src="${safeUrl(track.artwork)}" class="creator-attached-song-art">` : ''}
+          <div class="creator-attached-song-meta">
+            <div class="creator-attached-song-title">${esc(track.title)}</div>
+            <div class="creator-attached-song-artist">${esc(track.artist)}</div>
           </div>
         </div>
-        <button class="doodle-btn doodle-btn-ghost doodle-btn-sm" onclick="window._removeCreatorSong()">Remover</button>
+        <div class="creator-attached-song-actions">
+          <button type="button" class="post-song-play-btn${playClass(track)}" ${playAttr(track)} onclick="window._playTrack(${jsArg(track)})" title="Ouvir prévia" aria-label="Ouvir ${esc(track.title)}">${playIcon(track)}</button>
+          <button type="button" class="btn-attach creator-lyrics-rm" onclick="window._removeCreatorSong()" aria-label="Remover música" title="Remover">${ICONS.close}</button>
+        </div>
       </div>`;
   };
 

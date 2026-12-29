@@ -259,9 +259,12 @@ export function openLyricPicker({
     </div>`;
 
   function paintSelection() {
+    const linesWrap = body.querySelector('.lyric-lines');
+    const hasSel = Boolean(sel);
+    linesWrap?.classList.toggle('has-selection', hasSel);
     body.querySelectorAll('.lyric-line').forEach(b => {
       const i = Number(b.dataset.line);
-      const on = Boolean(sel) && i >= sel[0] && i <= sel[1];
+      const on = hasSel && i >= sel[0] && i <= sel[1];
       b.classList.toggle('selected', on);
       b.setAttribute('aria-pressed', String(on));
     });
@@ -270,8 +273,9 @@ export function openLyricPicker({
     const counter = body.querySelector('.lyric-counter');
     if (counter) {
       counter.textContent = count
-        ? `${count} de ${EXCERPT_MAX_LINES} linhas · ${chars}/${EXCERPT_MAX_CHARS} caracteres`
-        : `Toque nas linhas que quer postar (até ${EXCERPT_MAX_LINES}).`;
+        ? `${count}/${EXCERPT_MAX_LINES} linhas · ${chars}/${EXCERPT_MAX_CHARS}`
+        : `Toque nas linhas que quer postar (até ${EXCERPT_MAX_LINES})`;
+      counter.classList.toggle('has-count', count > 0);
       counter.classList.remove('over');
     }
     useBtn.disabled = !count;

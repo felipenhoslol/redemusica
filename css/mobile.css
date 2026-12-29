@@ -354,7 +354,9 @@ html, body { max-width: 100%; overflow-x: clip; }
     display: flex; align-items: center; justify-content: space-between;
     position: sticky; top: 0; z-index: 1; margin: 0 -16px 8px; padding: 8px 12px; background: var(--bg); /* top 0: o sticky já conta a partir do padding-top (--sat) do #creator-wrap */
     box-shadow: 0 calc(-1 * var(--sat)) 0 var(--bg); /* cobre a faixa da barra de status ao rolar */
+    border-bottom: 1px solid var(--line);
   }
+  .compose-head-title { font-size: var(--fs-name); font-weight: 800; color: var(--text); }
   .compose-close {
     display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%;
     background: none; color: var(--text); cursor: pointer;

@@ -68,16 +68,14 @@
   --accent-soft:   color-mix(in srgb, var(--accent) 14%, transparent);
   --accent-softer: color-mix(in srgb, var(--accent) 8%, transparent);
 
-  /* Tipo: a fonte do sistema, como as redes sociais grandes */
-  /* Uma família arredondada para tudo, combinando com o gatinho; o sistema entra só enquanto ela carrega */
-  --f-ui: "M PLUS Rounded 1c", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Tipografia: Plus Jakarta Sans — geométrica suave com x-height generoso e acentos nítidos em PT-BR */
+  --f-ui: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --f-display: var(--f-ui);
-  /* Escala de texto */
-  /* Os 4 tamanhos do site (docs/superpowers/specs/2026-10-19-visual-refresh-design.md) */
-  --fs-detail: .8125rem; /* 13px: @, horários, contagens, legendas */
-  --fs-text: .9375rem;   /* 15px: posts, comentários, bio */
-  --fs-name: 1rem;       /* 16px: nomes, títulos de item */
-  --fs-title: 1.375rem;  /* 22px: nome no perfil, título de página */
+  /* Escala de texto confortável (PC + mobile) */
+  --fs-detail: .84375rem; /* 13.5px: @, horários, contagens, legendas */
+  --fs-text: .96875rem;   /* 15.5px: posts, comentários, bio */
+  --fs-name: 1.03125rem;  /* 16.5px: nomes, títulos de item */
+  --fs-title: 1.4375rem;  /* 23px: nome no perfil, título de página */
   --fs-xs: var(--fs-detail);
   --fs-sm: var(--fs-detail);
   --fs-base: var(--fs-text);

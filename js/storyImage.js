@@ -10,7 +10,7 @@ const S = 3;                 // mockup px → story px
 const PAD_X = 28 * S;
 const PAD_TOP = 40 * S;
 const INNER_W = STORY_W - PAD_X * 2;
-const FONT = '"M PLUS Rounded 1c", system-ui, sans-serif';
+const FONT = '"Plus Jakarta Sans", system-ui, sans-serif';
 const STAR = 'M12 2L15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26Z';
 
 const DARK = { bg: '#0b0a10', hover: '#1c1925', line: '#2a2633', text: '#f1ecf8', text2: '#a59db3', accent: '#b56cff' };

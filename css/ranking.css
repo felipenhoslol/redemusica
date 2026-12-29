@@ -13,14 +13,14 @@
 .ranking-avg-hero strong { font-size: 24px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .ranking-avg-hero span { font-size: var(--fs-detail); font-weight: 600; color: var(--text-2); }
 .ranking-kicker { font-size: var(--fs-detail); color: var(--text-2); }
-.ranking-subject { font-size: var(--fs-name); font-weight: 800; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranking-subject { font-size: var(--fs-name); font-weight: 800; line-height: 1.3; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Caixa da capa com tamanho fixo antes da imagem chegar: nada pula */
 .ranking-cover, .ranking-album-cover { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: var(--radius-sm); background: var(--hover); }
 .ranking-cover img, .ranking-album-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 .ranking-place { font-size: var(--fs-detail); font-weight: 800; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.ranking-title { font-size: var(--fs-detail); font-weight: 800; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranking-title { font-size: var(--fs-detail); font-weight: 700; line-height: 1.35; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ranking-meta { font-size: var(--fs-detail); color: var(--text-2); }
 
 /* Artista: 2º, 1º, 3º; o 1º maior e no meio */
@@ -95,7 +95,7 @@
 .rk-editor[data-mode="album"] .rk-header { grid-template-columns: minmax(96px, 30%) 1fr; align-items: end; }
 .rk-editor[data-mode="album"] .rk-header > :not(.rk-album-cover):not(.rk-head-text) { grid-column: 1 / -1; }
 .rk-head-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.rk-subject { font-size: var(--fs-title); font-weight: 800; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-subject { font-size: var(--fs-title); font-weight: 800; line-height: 1.25; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rk-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rk-count { margin-right: auto; font-size: var(--fs-detail); color: var(--text-2); }
 .rk-count-n { display: inline-block; min-width: 2ch; text-align: right; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }

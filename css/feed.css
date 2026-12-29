@@ -197,21 +197,31 @@
   }
 }
 
-/* Apagar comentário: mesmo tamanho visual, área de toque de 40px sem a linha crescer */
+/* Apagar comentário: ícone 16px igual aos demais, área de toque de 40px sem a linha crescer */
 .comment-delete-btn {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
   background: transparent;
   border: none;
   color: var(--muted);
   cursor: pointer;
-  padding: 2px 4px;
-  font-size: var(--fs-detail);
-  line-height: 1;
-  border-radius: 4px;
-  opacity: .6;
+  padding: 0;
+  line-height: 0;
+  border-radius: 6px;
+  opacity: .72;
   transition-property: transform, color, opacity;
   transition-duration: var(--spring-press-dur, 160ms), 150ms, 150ms;
   transition-timing-function: var(--spring-press, var(--ease-out)), ease, ease;
+}
+.comment-delete-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  flex-shrink: 0;
 }
 
 .comment-delete-btn::before {
@@ -688,12 +698,15 @@
   color: var(--muted);
 }
 
-/* Post image */
+/* Post image: exibe a imagem inteira sem cortar topo/base */
 .post-attached-image {
-  width: 100%;
-  max-height: 420px;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 540px;
   border-radius: var(--radius-md);
-  object-fit: cover;
+  object-fit: contain;
+  background: var(--surface);
   border: var(--border);
   margin-bottom: 12px;
   display: block;
